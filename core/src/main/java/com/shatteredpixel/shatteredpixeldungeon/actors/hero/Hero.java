@@ -2891,6 +2891,7 @@ public class Hero extends Char {
 		if (newMob) {
 			if (resting){
 				Dungeon.observe();
+				resting = false;
 			}
 			interrupt();
 		}

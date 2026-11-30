@@ -214,7 +214,9 @@ public abstract class ChampionEnemy extends Buff {
 
 		@Override
 		public boolean canAttackWithExtraReach(Char enemy) {
-			return target.fieldOfView[enemy.pos] && Dungeon.level.distance(target.pos, enemy.pos) <= 2;
+			return target.fieldOfView[enemy.pos]
+					&& Dungeon.level.distance(target.pos, enemy.pos) <= 2
+					&& new Ballistica(target.pos, enemy.pos, Ballistica.PROJECTILE).collisionPos == enemy.pos;
 		}
 
 
