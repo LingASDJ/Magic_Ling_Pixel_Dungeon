@@ -63,7 +63,6 @@ public class InjectSoulTrap extends Trap {
             }
 
             if (target == hero) {
-                // 玩家不会被秒杀，只积累 20% 死亡侵蚀
                 DeathBuff deathBuff = hero.buff(DeathBuff.class);
                 if (deathBuff == null) {
                     deathBuff = Buff.affect(hero, DeathBuff.class);
@@ -72,8 +71,6 @@ public class InjectSoulTrap extends Trap {
             } else if (target.properties.contains(Char.Property.UNDEAD)) {
                 target.HP = target.HT;
                 target.sprite.emitter().burst( Speck.factory( Speck.HEALING ), target.HT );
-            } else {
-                target.die(true);
             }
         }
 
