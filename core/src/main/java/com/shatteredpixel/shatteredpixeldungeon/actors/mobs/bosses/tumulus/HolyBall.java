@@ -8,6 +8,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.effects.CellEmitter;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfSun;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
@@ -133,7 +134,7 @@ public class HolyBall extends Mob {
         }
 
         boolean correct;
-        if (src instanceof Wand) {
+        if (src instanceof Wand || src instanceof WandOfSun.MiniSun) {
             correct = colorType == BLUE;
         } else if (Dungeon.hero != null
                 && Dungeon.hero.belongings.thrownWeapon instanceof MissileWeapon) {
