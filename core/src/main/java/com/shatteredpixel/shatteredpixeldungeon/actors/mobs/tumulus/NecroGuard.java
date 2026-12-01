@@ -39,12 +39,11 @@ public class NecroGuard extends Mob {
 
     private int getGuardBonus() {
         int bonus = 0;
-        int range = 2;
         for (Mob mob : Dungeon.level.mobs.toArray(new Mob[0])) {
-            if (mob == this) continue;
+            if (mob == this || !mob.isAlive()) continue;
             if (!(mob instanceof NecroArcher) && !(mob instanceof NecroGuard)) continue;
-            int dist = Dungeon.level.distance(pos, mob.pos);
-            if (dist <= range) {
+            // 5×5 死灵光环范围：切比雪夫距离 ≤ 2，与弩手的光环一致
+            if (NecroArcher.withinAura(pos, mob.pos)) {
                 bonus += Random.NormalIntRange(1, 4);
                 if (mob instanceof NecroGuard) {
                     bonus += Random.NormalIntRange(1, 4);
