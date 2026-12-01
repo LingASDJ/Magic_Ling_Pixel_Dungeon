@@ -32,14 +32,19 @@ public class AuraParticle extends PixelParticle.Shrinking {
         public void emit( Emitter emitter, int index, float x, float y ) {
             ((AuraParticle)emitter.recycle( AuraParticle.class )).reset( x, y );
         }
+        @Override
+        public boolean lightMode() {
+            return true;
+        }
     };
 
     public AuraParticle() {
         super();
 
-        lifespan = 0.6f;
+        lifespan = 0.8f;
 
-        color( 0x00FFFF );
+        // 死灵光环使用偏冷的深蓝色，避免纯青色在暗色地牢里过于刺眼
+        color( 0x3AA0FF );
     }
 
     public void reset( float x, float y){
@@ -49,16 +54,17 @@ public class AuraParticle extends PixelParticle.Shrinking {
         this.y = y;
 
         left = lifespan;
-        size = 8;
+        size = 6;
 
-        speed.set( Random.Float( -8, +8 ), Random.Float( -16, -32 ) );
+        speed.set( Random.Float( -5, +5 ), Random.Float( -10, -22 ) );
     }
 
     @Override
     public void update() {
         super.update();
 
-        am = 1 - left / lifespan;
+        // 随寿命渐隐，而不是原实现的渐显后突然消失
+        am = left / lifespan;
     }
 
 }

@@ -48,10 +48,10 @@ public class NecroArcher extends Mob {
     private boolean legionSpawned = false;
 
     // 连击状态
-    private int comboCount = 0;
+    private int comboCount = 0;          // 本次连击还剩多少次攻击（含已经发起、正在等动画结算的那一次）
     private Char comboEnemy = null;
-    private boolean isComboing = false;   // 标记动画正在播放
-    private int comboWait = 0;            // 等待动画回调的回合数，防止回调丢失后卡死
+    private boolean isComboing = false;  // 标记动画正在播放
+    private int comboWait = 0;           // 等待动画回调的回合数，防止回调丢失后卡死
 
     private static final String KNOCKBACK_CD = "knockback_cooldown";
     private static final String LEGION_SPAWN = "legion_spawn";
@@ -108,10 +108,7 @@ public class NecroArcher extends Mob {
         if (isComboing) {
             if (++comboWait >= 2) {
                 // 等了一个完整回合仍没有动画回调，视为丢失，强制收尾
-                isComboing = false;
-                comboCount = 0;
-                comboEnemy = null;
-                comboWait = 0;
+                resetCombo();
             }
             spend(TICK);
             return true;
@@ -128,92 +125,128 @@ public class NecroArcher extends Mob {
     // ---------- doAttack 覆盖 ----------
     @Override
     public boolean doAttack(Char enemy) {
-        // 如果已经在连击过程中（由 onAttackComplete 驱动），直接发起攻击，不再重新计算
+        // 连击过程中如果又被外部调用，直接沿用当前动画流程，不要重新计算连击数。
         if (comboCount > 0) {
-            isComboing = true;
-            comboWait = 0;
-            boolean result = super.doAttack(enemy);
-            if (!result) {
-                isComboing = false;
-                comboCount = 0;
-                comboEnemy = null;
-            }
-            return result;
+            return super.doAttack(enemy);
         }
 
-        // 计算连击数
+        // 计算连击数：自身 1 击 + 5×5 范围内每个死灵同伴 1 击（最多 +3）
         int strikeBonus = getStrikeBonus();
         int strikeTimes = 1 + strikeBonus;
-        if(strikeTimes > 1){
-            FloatingText.show(sprite.x, sprite.y, strikeTimes + Messages.get(Combo.class,"name"), strikeTimes > 2 ? CharSprite.NEGATIVE : CharSprite.WARNING);
+        if (strikeTimes > 1) {
+            FloatingText.show(sprite.x, sprite.y, strikeTimes + Messages.get(Combo.class, "name"),
+                    strikeTimes > 2 ? CharSprite.NEGATIVE : CharSprite.WARNING);
         }
-
 
         // 单次攻击，正常执行
         if (strikeTimes <= 1) {
             return super.doAttack(enemy);
         }
 
-        // 多次连击：初始化状态，执行第一次攻击
-        comboCount = strikeTimes;
+        // 多次连击：先发起第一击。
+        // 注意 Mob.doAttack 的返回值语义：false = 攻击动画刚开始，伤害会在
+        // onAttackComplete 结算；true = 没有动画，已经立刻结算并 spend 过延迟。
         comboEnemy = enemy;
+        comboCount = strikeTimes;
         isComboing = true;
         comboWait = 0;
-        boolean result = super.doAttack(enemy);
-        if (!result) {
-            isComboing = false;
-            comboCount = 0;
-            comboEnemy = null;
+
+        boolean immediate = super.doAttack(enemy);
+        if (immediate) {
+            // 没有动画，第一击已经结算，继续处理剩余攻击
+            comboCount--;
+            performComboStrike();
         }
-        return result;
+        return immediate;
     }
 
     // ---------- onAttackComplete 覆盖 ----------
     @Override
     public void onAttackComplete() {
-        // 清除动画标志（本次攻击动画已结束）
+        // 本次攻击动画已结束
         isComboing = false;
 
-        // 执行本次攻击（造成伤害，并设置正常的攻击延迟 spend）
+        // 结算当前这一击，并设置正常的攻击延迟
         super.onAttackComplete();
 
-        // 如果还有剩余攻击次数且目标存活
-        if (comboCount > 1 && comboEnemy != null && comboEnemy.isAlive() && canAttack(comboEnemy)) {
+        if (comboCount > 0) {
             comboCount--;
+        }
 
-            // ★ 覆盖 spend 为 0，使当前角色立即继续行动，其他实体不会插队
+        // 还有剩余攻击次数且目标仍然可打，继续下一击；
+        // 否则收尾，保留 super.onAttackComplete 设置的正常攻击延迟。
+        if (comboCount > 0
+                && comboEnemy != null
+                && comboEnemy.isAlive()
+                && canAttack(comboEnemy)) {
+            performComboStrike();
+        } else {
+            resetCombo();
+        }
+    }
+
+    /**
+     * 连续发起剩余连击。
+     *
+     * <p>有动画时 Mob.doAttack 返回 false，伤害会在回调里结算，此时必须直接返回等待；
+     * 没有动画时返回 true，说明这一击已经立刻结算，可以继续循环下一击。
+     * 每发起一击前 spend(0)，避免多次攻击延迟叠加，只由最后一击保留正常攻击延迟。
+     */
+    private void performComboStrike() {
+        while (comboCount > 0
+                && comboEnemy != null
+                && comboEnemy.isAlive()
+                && canAttack(comboEnemy)) {
+
             spend(0);
-
-            // 发起下一次攻击（播放动画，并在完成后再次调用 onAttackComplete）
             isComboing = true;
             comboWait = 0;
+
             if (!super.doAttack(comboEnemy)) {
-                isComboing = false;
-                comboCount = 0;
-                comboEnemy = null;
-                spend(TICK);
+                // 攻击动画已开始，等待 onAttackComplete 继续
+                return;
             }
-        } else {
-            // 连击结束或目标死亡，清除状态
-            comboCount = 0;
-            comboEnemy = null;
-            comboWait = 0;
+
+            // 无动画，这一击已经立即结算
+            comboCount--;
         }
+
+        resetCombo();
+    }
+
+    private void resetCombo() {
+        comboCount = 0;
+        comboEnemy = null;
+        isComboing = false;
+        comboWait = 0;
     }
 
     private int getStrikeBonus() {
         int count = 0;
-        int range = 2;
         for (Mob mob : Dungeon.level.mobs.toArray(new Mob[0])) {
-            if (mob == this) continue;
+            if (mob == this || !mob.isAlive()) continue;
             if (!(mob instanceof NecroArcher) && !(mob instanceof NecroGuard)) continue;
-            int dist = Dungeon.level.distance(pos, mob.pos);
-            if (dist <= range) {
+            if (withinAura(pos, mob.pos)) {
                 count++;
                 if (count >= 3) break;
             }
         }
         return count;
+    }
+
+    /**
+     * 5×5 死灵光环范围：以自身所在格为中心，切比雪夫距离 ≤ 2。
+     * 注意这里不能用 Dungeon.level.distance（曼哈顿距离），否则对角线/同轴远端的
+     * 同伴会被漏掉，导致连击数与实际光环范围不一致。
+     */
+    public static boolean withinAura(int from, int to) {
+        if (Dungeon.level == null) return false;
+        int w = Dungeon.level.width();
+        int fromX = from % w;
+        int fromY = from / w;
+        int toX = to % w;
+        int toY = to / w;
+        return Math.abs(fromX - toX) <= 2 && Math.abs(fromY - toY) <= 2;
     }
 
     @Override
@@ -259,11 +292,11 @@ public class NecroArcher extends Mob {
     }
 
     public boolean hasNearbyAllies() {
-        int range = 2; // 曼哈顿距离 ≤ 2 → 5×5 范围
+        // 5×5 光环范围，与 getStrikeBonus / NecroAuraBuff 使用同一判定
         for (Mob mob : Dungeon.level.mobs.toArray(new Mob[0])){
-            if (mob == this) continue;
+            if (mob == this || !mob.isAlive()) continue;
             if (!(mob instanceof NecroArcher) && !(mob instanceof NecroGuard)) continue;
-            if (Dungeon.level.distance(pos, mob.pos) <= range) {
+            if (withinAura(pos, mob.pos)) {
                 return true;
             }
         }
@@ -282,6 +315,10 @@ public class NecroArcher extends Mob {
     public static class NecroAuraBuff extends Buff {
 
         private static final int RANGE = 2; // 正方形范围半径
+        // 原先是 0.04，5×5 边界同时存在多个发射器时粒子过于密集；
+        // 适当放慢发射频率，保留轮廓感的同时降低开销。
+        private static final float EMIT_INTERVAL = 0.075f;
+
         private HashSet<Integer> previousBorder = new HashSet<>();
         private boolean lastHasAllies = false;
         private int lastPos = -1;
@@ -291,14 +328,14 @@ public class NecroArcher extends Mob {
         }
 
         private static class AuraManager {
-            private static HashMap<Integer, Emitter> emitters = new HashMap<>();
-            private static HashMap<Integer, Integer> counts = new HashMap<>();
+            private static final HashMap<Integer, Emitter> emitters = new HashMap<>();
+            private static final HashMap<Integer, Integer> counts = new HashMap<>();
 
             public static void addCell(int cell) {
                 int count = counts.getOrDefault(cell, 0);
                 if (count == 0) {
                     Emitter e = CellEmitter.get(cell);
-                    e.pour(AuraParticle.FACTORY, 0.04f);
+                    e.pour(AuraParticle.FACTORY, EMIT_INTERVAL);
                     emitters.put(cell, e);
                 }
                 counts.put(cell, count + 1);
@@ -316,19 +353,11 @@ public class NecroArcher extends Mob {
                     counts.put(cell, count - 1);
                 }
             }
-
-            public static void clearAll() {
-                for (Emitter e : emitters.values()) {
-                    e.on = false;
-                }
-                emitters.clear();
-                counts.clear();
-            }
         }
 
         @Override
         public boolean act() {
-            if (!(target instanceof NecroArcher)) {
+            if (!(target instanceof NecroArcher) || !target.isAlive()) {
                 detach();
                 return true;
             }
@@ -385,14 +414,12 @@ public class NecroArcher extends Mob {
             }
 
             // 3. 对比新旧边界，更新全局管理器
-            // 新增的格子
             HashSet<Integer> added = new HashSet<>(newBorder);
             added.removeAll(previousBorder);
             for (int cell : added) {
                 AuraManager.addCell(cell);
             }
 
-            // 移除的格子
             HashSet<Integer> removed = new HashSet<>(previousBorder);
             removed.removeAll(newBorder);
             for (int cell : removed) {
