@@ -112,6 +112,7 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard.MagicDiman
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard.StandardRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard.exit.GoldBurretyRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.tomb.DemonShopRoom;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.tomb.TombHiddenRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.BlazingTrap;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.BurningTrap;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.ChillingTrap;
@@ -419,8 +420,16 @@ public abstract class RegularLevel extends Level {
 		}
 
 		//TEST
-		if(Statistics.Tomb_Reach && depth == 11){
-			initRooms.add(new DemonShopRoom());
+		if(Statistics.Tomb_Reach){
+			switch (depth){
+				case 11:
+					initRooms.add(new DemonShopRoom());
+				break;
+				case 16:
+					initRooms.add(new TombHiddenRoom());
+				break;
+			}
+
 		}
 
 

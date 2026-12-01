@@ -63,6 +63,8 @@ public class Assets {
 		public static final String Tomb_DemonRoom_MapLua      = "lua/tomb/demonshoproom.lua";
 
 		public static final String Tomb_DeathTower_MapLua      = "lua/tomb/deadtowerroom.lua";
+
+		public static final String Tomb_DIY_PLAYER_ONE      = "lua/tomb/diy/tombplayerdiyone.lua";
 	}
 
 	public static class Environment {
