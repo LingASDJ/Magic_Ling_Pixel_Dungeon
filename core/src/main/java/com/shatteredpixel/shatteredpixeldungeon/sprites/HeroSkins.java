@@ -1,8 +1,12 @@
 package com.shatteredpixel.shatteredpixeldungeon.sprites;
 
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
+import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.QuickSlot;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
+import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.SpiritBow;
 import com.shatteredpixel.shatteredpixeldungeon.ui.TextEffect;
 import com.watabou.noosa.Image;
 import com.watabou.noosa.TextureFilm;
@@ -21,6 +25,7 @@ import java.util.function.Supplier;
  *   <li><b>splashPath</b> + <b>splashFrameW/H</b>：皮肤选择界面的大立绘预览图</li>
  *   <li><b>spriteFactory</b>：游戏内精灵类（帧布局不同于默认 HeroSprite 时）</li>
  *   <li><b>avatarFactory</b>：小头像（StatusPane、WndHero 等）</li>
+ *   <li><b>formRule</b>：双形态判定（默认形态 / 备用形态），由 {@link FormRule} 决定</li>
  * </ul>
  *
  * 新增皮肤只需在 static 块里 register 一行，无需修改 GameScene、WndSelectSkin、
@@ -29,6 +34,70 @@ import java.util.function.Supplier;
 public final class HeroSkins {
 
     private HeroSkins() {}
+
+    /**
+     * 皮肤形态判定：返回 true 表示当前应使用备用（第二）形态。
+     *
+     * <p>判定只允许读取战斗状态，不能修改任何数据：它会被逐帧调用。
+     * 目前可用的判定来源包括任意快捷栏物品检查（{@link #quickslotHas}）、
+     * 武技 duelistAbility 与英雄 Action 造成的装备/快捷栏变化。</p>
+     */
+    public interface FormRule {
+
+        boolean useAltForm(Hero hero);
+
+        /**
+         * 任意快捷栏槽位里存在指定类型的物品时使用备用形态。
+         *
+         * <p>数量为 0 的占位符不计入，避免道具用完后形态卡住。
+         * 需要和其它条件组合时直接用 lambda 拼装即可。</p>
+         *
+         * @param itemClass 要检查的物品类型。
+         * @return 形态判定规则。
+         */
+        static FormRule quickslotHas(Class<? extends Item> itemClass) {
+            return hero -> quickslotContains(itemClass);
+        }
+
+        /**
+         * 任意快捷栏槽位里都不存在指定类型的物品时使用备用形态。
+         *
+         * <p>与 {@link #quickslotHas} 相反，用于“有道具是默认形态、没道具才是备用形态”
+         * 的皮肤，例如群星契约（有 SpiritBow 时保持带弓形态）。</p>
+         *
+         * @param itemClass 要检查的物品类型。
+         * @return 形态判定规则。
+         */
+        static FormRule quickslotMissing(Class<? extends Item> itemClass) {
+            return hero -> !quickslotContains(itemClass);
+        }
+    }
+
+    /**
+     * 任意快捷栏槽位里是否存在指定类型的可用物品。
+     *
+     * <p>供形态判定直接使用；数量为 0 的占位符不计入。
+     * 武技（duelistAbility）或其它动作想在触发前预判时也可以直接调用。</p>
+     *
+     * @param itemClass 物品类型；null 返回 false。
+     * @return 存在返回 true。
+     */
+    public static boolean quickslotContains(Class<? extends Item> itemClass) {
+        if (itemClass == null) return false;
+        for (int i = 0; i < QuickSlot.SIZE; i++) {
+            Item item = Dungeon.quickslot.getItem(i);
+            if (item != null && item.quantity() > 0 && itemClass.isInstance(item)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** 支持多形态切换的英雄精灵。 */
+    public interface FormAwareSprite {
+        /** 重新计算形态并换帧；形态没有变化时必须直接返回，不要重建动画。 */
+        void refreshForm();
+    }
 
     /** 单个皮肤的全部配置。所有字段可为 null，表示使用默认行为。 */
     public static final class SkinDef {
@@ -48,6 +117,18 @@ public final class HeroSkins {
          * 只有特殊皮肤才按需设置（例如群星契约用 GALAXY）。
          */
         public TextEffect titleEffect = TextEffect.NORMAL;
+
+        /**
+         * 形态判定规则；null 表示单形态皮肤（永远使用默认形态）。
+         * 通过 {@link #form(FormRule)} 链式注册。
+         */
+        private FormRule formRule;
+
+        /**
+         * 是否启用 SpiritBow 星空特效：物品图标常驻动态帧 + 箭矢幻蓝星空 shader 拖尾。
+         * 目前由群星契约使用。
+         */
+        private boolean spiritBowFx;
 
         // ---- 自定义 sprite 纹理与帧布局（供 MirrorSprite/PrismaticSprite 等克隆体使用） ----
         /** 游戏内精灵纹理路径；null 表示用默认职业 spritesheet */
@@ -111,6 +192,45 @@ public final class HeroSkins {
             return this;
         }
 
+        /**
+         * 链式配置形态判定，例如
+         * {@code SkinDef.full(...).form(FormRule.quickslotMissing(SpiritBow.class))}，
+         * 表示快捷栏里没有 SpiritBow 时使用备用形态。
+         *
+         * @param rule 形态判定；null 表示单形态。
+         * @return 当前配置，便于继续链式调用。
+         */
+        public SkinDef form(FormRule rule) {
+            this.formRule = rule;
+            return this;
+        }
+
+        /** 该皮肤是否配置了备用形态。 */
+        public boolean hasAltForm() {
+            return formRule != null;
+        }
+
+        /** 当前是否应使用备用形态；单形态皮肤恒为 false。 */
+        public boolean useAltForm(Hero hero) {
+            return formRule != null && formRule.useAltForm(hero);
+        }
+
+        /**
+         * 链式开启 SpiritBow 星空特效：快捷栏/背包里的 SpiritBow 图标常驻动态，
+         * 射出的箭矢带有幻蓝星空 shader 拖尾。
+         *
+         * @return 当前配置，便于继续链式调用。
+         */
+        public SkinDef spiritBowFx() {
+            this.spiritBowFx = true;
+            return this;
+        }
+
+        /** 该皮肤是否启用 SpiritBow 星空特效。 */
+        public boolean hasSpiritBowFx() {
+            return spiritBowFx;
+        }
+
         /** 注册大立绘 + 特殊 sprite + 头像的完整构造器。 */
         public static SkinDef full(String path, int w, int h,
                                    Supplier<HeroSprite> spriteFactory,
@@ -170,6 +290,51 @@ public final class HeroSkins {
     public static boolean isCustomSkin(Hero hero) {
         SkinDef def = get(hero.heroClass, hero.skinIndex());
         return def != null && def.spriteFactory != null;
+    }
+
+    /**
+     * 该英雄当前皮肤是否启用 SpiritBow 星空特效（群星契约）。
+     *
+     * @param hero 目标英雄；null 返回 false。
+     * @return 启用返回 true。
+     */
+    public static boolean hasSpiritBowFx(Hero hero) {
+        if (hero == null) return false;
+        SkinDef def = get(hero.heroClass, hero.skinIndex());
+        return def != null && def.hasSpiritBowFx();
+    }
+
+    /**
+     * 当前英雄应使用的形态序号：0 = 默认形态，1 = 备用形态。
+     * 未配置形态判定的皮肤始终返回 0。
+     *
+     * @param hero 目标英雄；null 返回 0。
+     * @return 形态序号。
+     */
+    public static int formIndex(Hero hero) {
+        if (hero == null) return 0;
+        SkinDef def = get(hero.heroClass, hero.skinIndex());
+        return def != null && def.useAltForm(hero) ? 1 : 0;
+    }
+
+    /**
+     * 立即重新计算并应用英雄的皮肤形态。
+     *
+     * <p>适用于形态依赖的状态在“动作之外”发生变化的情况，例如快捷栏改动、
+     * 武技（duelistAbility）临时切换武器后需要立刻换帧。形态没有变化时不会
+     * 重建动画，可以安全地高频调用。真正支持换帧的精灵实现
+     * {@link FormAwareSprite}，镜像/虹卫等克隆体不在此列。</p>
+     *
+     * <p>内部会改动精灵纹理与动画，请在渲染线程调用；战斗线程里的状态变化
+     * 由精灵自己逐帧同步，不需要在这里补调用。</p>
+     *
+     * @param hero 目标英雄；null 或没有形态配置时什么也不做。
+     */
+    public static void refreshForm(Hero hero) {
+        if (hero == null || !(hero.sprite instanceof FormAwareSprite)) return;
+        SkinDef def = get(hero.heroClass, hero.skinIndex());
+        if (def == null || !def.hasAltForm()) return;
+        ((FormAwareSprite) hero.sprite).refreshForm();
     }
 
     /** 返回某职业所有已注册的皮肤序号（升序）。 */
@@ -385,6 +550,6 @@ public final class HeroSkins {
                 new int[]{14,15,16,17,18,19},
                 new int[]{20,21,22,23,24},
                 4, 20, 8, 15
-        ).titleEffect(TextEffect.GALAXY));
+        ).form(FormRule.quickslotMissing(SpiritBow.class)).spiritBowFx().titleEffect(TextEffect.GALAXY));
     }
 }

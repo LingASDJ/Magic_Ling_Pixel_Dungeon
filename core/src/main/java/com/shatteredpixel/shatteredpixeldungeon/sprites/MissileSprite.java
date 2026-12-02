@@ -91,6 +91,10 @@ public class MissileSprite extends ItemSprite implements Tweener.Listener {
 		if (item == null)   view(0, null);
 		else                view( item,true );
 
+		// 投掷物是世界空间精灵，物品自带的粒子（如群星契约星空拖尾）要挂在这里；
+		// UI 图标不能挂，否则粒子会画在屏幕坐标上
+		attachItemEmitter( item );
+
 		setup( from,
 				to,
 				item,

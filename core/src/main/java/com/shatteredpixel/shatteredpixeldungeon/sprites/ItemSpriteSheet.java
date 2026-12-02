@@ -22,11 +22,13 @@
 package com.shatteredpixel.shatteredpixeldungeon.sprites;
 
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
+import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.watabou.noosa.MovieClip;
 import com.watabou.noosa.TextureFilm;
 import com.watabou.utils.RectF;
 
 import java.util.HashMap;
+import java.util.function.BooleanSupplier;
 
 public class ItemSpriteSheet {
 
@@ -55,6 +57,11 @@ public class ItemSpriteSheet {
     public static final HashMap<Integer, MovieClip.Animation> ANIMATIONS = new HashMap<>();
     /** 双状态物品的第二组动画（如 CommRelay 拨通后的 toidle 姿态） */
     public static final HashMap<Integer, MovieClip.Animation> ANIMATIONS_ALT = new HashMap<>();
+    /**
+     * 动画启用条件：只有条件为真时该图标才播动画。
+     * 用于只在特定皮肤下才有的动态图标（群星契约的 SpiritBow）。
+     */
+    public static final HashMap<Integer, BooleanSupplier> ANIMATION_CONDITIONS = new HashMap<>();
 
     /**
      * 注册一个循环动画，帧直接从 items.png 的 film 上切。
@@ -65,6 +72,21 @@ public class ItemSpriteSheet {
      * @param frames  帧格子序号序列（可重复，如 {0,0,1,1,2,2,2,3,3}）
      */
     private static void assignItemAnimation(int image, int fps, boolean looped, int... frames) {
+        assignItemAnimation(image, fps, looped, null, frames);
+    }
+
+    /**
+     * 注册带启用条件的动画。条件为 false 时图标保持静态帧，
+     * 条件为 null 表示始终启用。
+     *
+     * @param image     物品图标序号
+     * @param fps       播放帧率
+     * @param looped    是否循环
+     * @param condition 启用条件
+     * @param frames    帧格子序号序列
+     */
+    private static void assignItemAnimation(int image, int fps, boolean looped,
+                                            BooleanSupplier condition, int... frames) {
         MovieClip.Animation anim = new MovieClip.Animation(fps, looped);
         anim.frames = new RectF[frames.length];
         for (int i = 0; i < frames.length; i++) {
@@ -76,6 +98,14 @@ public class ItemSpriteSheet {
             anim.frames[i] = r;
         }
         ANIMATIONS.put(image, anim);
+        if (condition != null) {
+            ANIMATION_CONDITIONS.put(image, condition);
+        }
+    }
+
+    /** 该图标是否注册了动画（含只在特定条件下播放的动画）。 */
+    public static boolean hasAnimation(int image) {
+        return ANIMATIONS.containsKey(image);
     }
 
     private static final int PLACEHOLDERS   =                               xy(1, 1);   //16 slots
@@ -1857,6 +1887,16 @@ public class ItemSpriteSheet {
     private static final int DSN_F4  = DSN_BASE + 4;
     private static final int DSN_F5  = DSN_BASE + 5;
     private static final int DSN_F6  = DSN_BASE + 6;
+
+    public static final int SRB_F1  = DSN_BASE + 8;
+    private static final int SRB_F2  = DSN_BASE + 9;
+    private static final int SRB_F3  = DSN_BASE + 10;
+    private static final int SRB_F4  = DSN_BASE + 11;
+    private static final int SRB_F5  = DSN_BASE + 12;
+    private static final int SRB_F6 = DSN_BASE + 13;
+    private static final int SRB_F7 = DSN_BASE + 14;
+    private static final int SRL_F8 = DSN_BASE + 15;
+
     private static final int DSN_F7  = xy(1, 70);
     private static final int DSN_F8  = DSN_F7 + 1;
     private static final int DSN_F9  = DSN_F7 + 2;
@@ -1938,6 +1978,13 @@ public class ItemSpriteSheet {
                 SRL_F5, SRL_F5,
                 SRL_F6, SRL_F6,
                 SRL_F7, SRL_F7
+        );
+
+        // 群星契约：静态图标直接用星空弓第一帧，动画也从这一帧开始；
+        // 只在当前英雄使用该皮肤时播放，其它皮肤保持原版静态弓。
+        assignItemAnimation(SRB_F1, 6, true,
+                () -> HeroSkins.hasSpiritBowFx(Dungeon.hero),
+                SRB_F1, SRB_F2, SRB_F3, SRB_F4, SRB_F5, SRB_F6, SRB_F7
         );
     }
 

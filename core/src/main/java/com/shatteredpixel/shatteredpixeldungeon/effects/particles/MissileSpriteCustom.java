@@ -44,6 +44,9 @@ public class MissileSpriteCustom extends ItemSprite implements Tweener.Listener 
         if (item == null)   view(0, null);
         else                view( item );
 
+        // 世界空间投掷物：挂上物品自带的粒子发射器
+        attachItemEmitter( item );
+
         setup( from,
                 to,
                 item,
