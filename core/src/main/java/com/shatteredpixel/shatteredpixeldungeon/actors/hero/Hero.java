@@ -370,6 +370,12 @@ public class Hero extends Char {
 
 	public boolean ready = false;
 	public boolean damageInterrupt = true;
+
+	/**
+	 * 塔罗牌变身特效播放中：暂停英雄行动，同时暂停世界推进。
+	 * 由 {@code GalaxyLinkSprite} 在形态切换时置位，特效结束后清除。
+	 */
+	public volatile boolean transforming = false;
 	public HeroAction curAction = null;
 	public HeroAction lastAction = null;
 
@@ -1389,6 +1395,15 @@ public class Hero extends Char {
 	@Override
 	public boolean act() {
 		actedThisTurn = false;
+
+		// 塔罗牌变身特效播放中：英雄与整个世界都暂停，玩家无法行动。
+		// 必须先 next() 清掉 current，否则退出场景时 Actor.processing() 会一直为 true，
+		// GameScene 等待 actor 线程超时就会卡死。
+		if (transforming) {
+			curAction = null;
+			next();
+			return false;
+		}
 
 		// 手起刀落只对击杀的那一次行动生效；若击杀动作本身已经不消耗回合
 		// （例如顺劈类武技直接调用 next()），清理残留标记，避免影响后续移动/攻击。

@@ -2,6 +2,7 @@ package com.shatteredpixel.shatteredpixeldungeon.sprites;
 
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.effects.TarotTransform;
 import com.watabou.noosa.MovieClip;
 import com.watabou.noosa.TextureFilm;
 
@@ -74,6 +75,9 @@ public class GalaxyLinkSprite extends HeroSprite implements HeroSkins.FormAwareS
      */
     private int appliedForm;
 
+    /** 变身特效播放中：期间英雄本体隐藏，由塔罗牌代替 */
+    private boolean transforming;
+
     @Override
     public void updateArmor() {
         applyForm(HeroSkins.formIndex(owner()), false);
@@ -93,8 +97,38 @@ public class GalaxyLinkSprite extends HeroSprite implements HeroSkins.FormAwareS
         Hero hero = owner();
         if (hero == null) return;
         int form = HeroSkins.formIndex(hero);
-        if (form != appliedForm) {
-            applyForm(form, true);
+        if (form != appliedForm && !transforming) {
+            int from = appliedForm;
+            transforming = true;
+
+            // 变身期间英雄本体消失，由塔罗牌在本体位置代替；
+            // 同时暂停英雄行动与世界推进（Hero.act 里会直接返回）
+            visible = false;
+            hero.transforming = true;
+            hero.busy();
+
+            boolean started = parent != null
+                    && TarotTransform.play( parent, center(), from, form, () -> {
+                        // 翻面完成后换到新形态，并把本体显示回来、恢复行动
+                        transforming = false;
+                        hero.transforming = false;
+                        visible = true;
+
+                        if (parent != null) {
+                            appliedForm = -1;
+                            applyForm( form, true );
+                        }
+
+                        // 唤醒在 Hero.act 里等待的 actor 线程
+                        hero.next();
+                    } );
+
+            if (!started) {
+                transforming = false;
+                hero.transforming = false;
+                visible = true;
+                applyForm( form, true );
+            }
         }
     }
 

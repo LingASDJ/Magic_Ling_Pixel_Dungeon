@@ -1888,13 +1888,14 @@ public class ItemSpriteSheet {
     private static final int DSN_F5  = DSN_BASE + 5;
     private static final int DSN_F6  = DSN_BASE + 6;
 
-    private static final int SRB_F1  = DSN_BASE + 8;
+    public static final int SRB_F1  = DSN_BASE + 8;
     private static final int SRB_F2  = DSN_BASE + 9;
     private static final int SRB_F3  = DSN_BASE + 10;
     private static final int SRB_F4  = DSN_BASE + 11;
     private static final int SRB_F5  = DSN_BASE + 12;
     private static final int SRB_F6 = DSN_BASE + 13;
     private static final int SRB_F7 = DSN_BASE + 14;
+    private static final int SRL_F8 = DSN_BASE + 15;
 
     private static final int DSN_F7  = xy(1, 70);
     private static final int DSN_F8  = DSN_F7 + 1;
@@ -1979,9 +1980,9 @@ public class ItemSpriteSheet {
                 SRL_F7, SRL_F7
         );
 
-        // 群星契约：快捷栏/背包里的 SpiritBow 图标常驻星空动态帧（SRB 系列共 8 帧），
-        // 只在当前英雄使用该皮肤时播放；其它皮肤保持原版静态弓图标。
-        assignItemAnimation(SPIRIT_BOW, 6, true,
+        // 群星契约：静态图标直接用星空弓第一帧，动画也从这一帧开始；
+        // 只在当前英雄使用该皮肤时播放，其它皮肤保持原版静态弓。
+        assignItemAnimation(SRB_F1, 6, true,
                 () -> HeroSkins.hasSpiritBowFx(Dungeon.hero),
                 SRB_F1, SRB_F2, SRB_F3, SRB_F4, SRB_F5, SRB_F6, SRB_F7
         );

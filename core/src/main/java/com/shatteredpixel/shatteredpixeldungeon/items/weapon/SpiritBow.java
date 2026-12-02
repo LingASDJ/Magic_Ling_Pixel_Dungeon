@@ -66,12 +66,22 @@ public class SpiritBow extends Weapon {
 	
 	{
 		image = ItemSpriteSheet.SPIRIT_BOW;
-		
+
 		defaultAction = AC_SHOOT;
 		usesTargeting = true;
-		
+
 		unique = true;
 		bones = false;
+	}
+
+	@Override
+	public int image() {
+		// 群星契约皮肤下，静态图标就是星空弓的第一帧；
+		// 其它皮肤/没有英雄时保持原版弓图标。
+		if (HeroSkins.hasSpiritBowFx(Dungeon.hero)) {
+			return ItemSpriteSheet.SRB_F1;
+		}
+		return super.image();
 	}
 	
 	public boolean sniperSpecial = false;
