@@ -10,6 +10,7 @@ import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
 import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
+import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
@@ -220,6 +221,8 @@ public class WndSelectSkin extends Window {
         Char target = Dungeon.hero;
         GameScene.rebuildHeroSprite();
         GameScene.updateAvatar();
+        // 皮肤专属的动态图标（如群星契约的 SpiritBow）需要跟着立即换帧
+        if (Dungeon.hero != null) Item.updateQuickslot();
         super.hide();
     }
 

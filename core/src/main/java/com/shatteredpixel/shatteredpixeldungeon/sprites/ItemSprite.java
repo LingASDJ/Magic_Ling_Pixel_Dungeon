@@ -49,6 +49,7 @@ import com.watabou.utils.Random;
 import com.watabou.utils.RectF;
 
 import java.nio.Buffer;
+import java.util.function.BooleanSupplier;
 
 public class ItemSprite extends MovieClip {
 
@@ -224,10 +225,16 @@ public class ItemSprite extends MovieClip {
 
 	/**
 	 * 从 ItemSpriteSheet 的全局注册表查 item 对应的动画并播放。
-	 * 查不到动画时直接返回（view(item.image(), glowing()) 已经把静态帧设好了）。
+	 * 查不到动画、或该图标的启用条件此刻不成立时直接返回
+	 * （view(item.image(), glowing()) 已经把静态帧设好了）。
 	 */
 	private void playRegisteredAnimation(Item item){
 		int key = item.image();
+
+		// 条件动画（如群星契约的 SpiritBow）：条件不满足时保持静态图标
+		BooleanSupplier condition = ItemSpriteSheet.ANIMATION_CONDITIONS.get(key);
+		if (condition != null && !condition.getAsBoolean()) return;
+
 		boolean alt = item.animationToidle;
 		MovieClip.Animation anim = alt
 				? ItemSpriteSheet.ANIMATIONS_ALT.get(key)
@@ -235,6 +242,12 @@ public class ItemSprite extends MovieClip {
 		if (anim == null) return;
 		play(anim);
 		alignAnimationToStaticSize(item);
+	}
+
+	/** 该物品是否有可播放的动态图标（含只在特定条件下生效的动画）。 */
+	private static boolean animatable(Item item){
+		return item != null
+				&& (item instanceof Item.AnimationItem || ItemSpriteSheet.hasAnimation(item.image()));
 	}
 
 	public void visible(boolean value){
@@ -309,23 +322,32 @@ public class ItemSprite extends MovieClip {
 			this.emitter = null;
 		}
 
+		// 记录动态图标的播放进度：快捷栏/背包刷新会反复调用 view()，
+		// 同一个动画不应该每次都被重置到第一帧。
+		MovieClip.Animation prevAnim = curAnim;
+		int prevFrame = curFrame;
+		float prevTimer = frameTimer;
+		boolean prevFinished = finished;
+
 		// 精灵状态重置统一在 view(int, Glowing) 中完成，这里不再重复重置；
 		// 动态物品(AnimationItem)的动画由下方 frames() 按需启用。
 		view(item.image(), item.glowing());
 
-		Emitter emitter = item.emitter();
-		if (emitter != null && parent != null) {
-			emitter.pos( this );
-			parent.add( emitter );
-			this.emitter = emitter;
-		}
-
-		// 动态物品(AnimationItem)：从 ItemSpriteSheet 的全局注册表查动画。
+		// 动态物品(AnimationItem/条件动画)：从 ItemSpriteSheet 的全局注册表查动画。
 		// 精灵已挂载时直接播放；尚未挂载（如 ChangeButton 构造时的 ItemSprite）
 		// 则暂存物品，等挂载后由 update() 自动补播。
-		if (!b && item instanceof Item.AnimationItem) {
+		if (!b && animatable(item)) {
 			if (parent != null) {
 				playRegisteredAnimation(item);
+
+				// 还是同一个动画：恢复帧进度，让“常驻动态”保持连续
+				if (curAnim != null && curAnim == prevAnim && curAnim.frames != null) {
+					curFrame = Math.min(prevFrame, curAnim.frames.length - 1);
+					frameTimer = prevTimer;
+					finished = prevFinished;
+					frame(curAnim.frames[curFrame]);
+				}
+
 				pendingAnimItem = null;
 			} else {
 				pendingAnimItem = item;
@@ -335,6 +357,31 @@ public class ItemSprite extends MovieClip {
 		}
 
 		return this;
+	}
+
+	/**
+	 * 给世界空间中的投掷物精灵挂上物品自带的粒子发射器。
+	 *
+	 * <p>只在 {@link MissileSprite} 这类真正飞在地图上的精灵里调用；
+	 * 快捷栏、背包、拾取动画等 UI 精灵使用的是 UI 相机坐标系，如果也挂发射器，
+	 * 粒子会画在屏幕坐标上，镜头缩放/滚动后就会和箭矢完全脱离。</p>
+	 *
+	 * @param item 正在飞行的投掷物；null 表示清空。
+	 */
+	protected void attachItemEmitter(Item item) {
+		if (emitter != null) {
+			emitter.killAndErase();
+			emitter = null;
+		}
+
+		if (item == null || parent == null) return;
+
+		Emitter e = item.emitter();
+		if (e != null) {
+			e.pos( this );
+			parent.add( e );
+			this.emitter = e;
+		}
 	}
 
 	public ItemSprite view( Heap heap ){
@@ -476,7 +523,7 @@ public class ItemSprite extends MovieClip {
 		if (pendingAnimItem != null && parent != null) {
 			Item i = pendingAnimItem;
 			pendingAnimItem = null;
-			if (i instanceof Item.AnimationItem) {
+			if (animatable(i)) {
 				playRegisteredAnimation(i);
 			}
 		}
