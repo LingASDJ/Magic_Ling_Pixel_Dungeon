@@ -720,6 +720,7 @@ public class Item implements Bundlable {
 	public String status() {
 		return quantity != 1 ? Integer.toString( quantity ) : null;
 	}
+	public String extraStatus() {return null;}
 
 	public static void updateQuickslot() {
 		GameScene.updateItemDisplays = true;
