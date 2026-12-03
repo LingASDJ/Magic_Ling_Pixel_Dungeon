@@ -57,7 +57,17 @@ public class DogDogMusic extends FiveYearsNPC {
             Messages.get(DogDogMusic.class,"dialog_17"),
             Messages.get(DogDogMusic.class,"dialog_18"),
             Messages.get(DogDogMusic.class,"dialog_19"),
-            Messages.get(DogDogMusic.class,"dialog_20")
+            Messages.get(DogDogMusic.class,"dialog_20"),
+            Messages.get(DogDogMusic.class,"dialog_21"),
+            Messages.get(DogDogMusic.class,"dialog_22"),
+            Messages.get(DogDogMusic.class,"dialog_23"),
+            Messages.get(DogDogMusic.class,"dialog_24"),
+            Messages.get(DogDogMusic.class,"dialog_25"),
+            Messages.get(DogDogMusic.class,"dialog_26"),
+            Messages.get(DogDogMusic.class,"dialog_27"),
+            Messages.get(DogDogMusic.class,"dialog_28"),
+            Messages.get(DogDogMusic.class,"dialog_29"),
+            Messages.get(DogDogMusic.class,"dialog_30"),
     };
 
     {

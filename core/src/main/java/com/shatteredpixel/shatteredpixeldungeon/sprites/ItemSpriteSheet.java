@@ -693,6 +693,7 @@ public class ItemSpriteSheet {
     public static final int	WRALIPS			 = ARTIFACTS+32;
     public static final int	DM100RELEY				 = ARTIFACTS+35;
     public static final int ARTIFACT_PHANTOM_CLOAK = ARTIFACTS+36;
+    public static final int ARTIFACT_SOUL_BANNER = ARTIFACTS + 37;
     static{
         assignItemRect(ARTIFACT_CLOAK,      9,  15);
         assignItemRect(ARTIFACT_ARMBAND,    16, 13);
@@ -722,9 +723,10 @@ public class ItemSpriteSheet {
         assignItemRect(REDWHITEROSE,        15, 15);
         assignItemRect(MIME_TWO,            11, 14);
         assignItemRect(MIME_THREE,          15, 16);
-        assignItemRect(WRALIPS, 14, 12);
+        assignItemRect(WRALIPS,             14, 12);
         assignItemRect(DM100RELEY, 15, 13);
         assignItemRect(ARTIFACT_PHANTOM_CLOAK, 14, 16);
+        assignItemRect(ARTIFACT_SOUL_BANNER, 16, 16);
     }
 
     //16 free slots
