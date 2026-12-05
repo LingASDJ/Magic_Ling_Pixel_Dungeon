@@ -570,6 +570,9 @@ public enum Rankings {
 
         public Bundle gameData;
         public String gameID;
+        // 每日/周榜记录专用：玩家持久 UUID。本地排行记录不设置该字段，
+        // 也不需要写入存档。
+        public String playerId = "";
 
         //Note this is for summary purposes, visible score should be re-calculated from game data
         public int score;
