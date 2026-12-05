@@ -1,5 +1,6 @@
 package com.shatteredpixel.shatteredpixeldungeon.windows;
 
+import com.badlogic.gdx.Gdx;
 import com.shatteredpixel.shatteredpixeldungeon.Rankings;
 import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
@@ -11,6 +12,7 @@ import com.shatteredpixel.shatteredpixeldungeon.services.daily.DailyService;
 import com.shatteredpixel.shatteredpixeldungeon.services.daily.DailyUtils;
 import com.shatteredpixel.shatteredpixeldungeon.services.daily.LeaderboardData;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.HeroSprite;
+import com.shatteredpixel.shatteredpixeldungeon.ui.Button;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Icons;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RenderedTextBlock;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Window;
@@ -194,6 +196,7 @@ public class WndLeaderboardEntry extends Window {
         rec.date = date;
         rec.version = entry.version == null ? "" : entry.version;
         rec.gameID = (entry.playerId == null ? "" : entry.playerId) + "-" + date;
+        rec.playerId = entry.playerId == null ? "" : entry.playerId;
         rec.reconstructBadges = reconstructBadges;
         return rec;
     }
@@ -219,12 +222,31 @@ public class WndLeaderboardEntry extends Window {
 
         float headerBottom = Math.max(avatar.y + avatar.height(), name.bottom());
         if (entry.playerId != null && !entry.playerId.isEmpty()) {
-            RenderedTextBlock uuid = PixelScene.renderTextBlock(
-                    Messages.get(this, "uuid") + ": " + entry.playerId, 6);
+            final String playerId = entry.playerId;
+            final int uuidWidth = (int) Math.max(1, WIDTH - textX - MARGIN);
+            final RenderedTextBlock uuid = PixelScene.renderTextBlock(
+                    Messages.get(this, "uuid") + ": " + playerId + " "
+                            + Messages.get(this, "uuid_copy_hint"), 6);
             uuid.hardlight(0x888888);
-            uuid.maxWidth((int) Math.max(1, WIDTH - textX - MARGIN));
+            uuid.maxWidth(uuidWidth);
             uuid.setPos(textX, name.bottom() + 1);
             add(uuid);
+
+            // 整行 UUID 可点击复制，方便管理员在服务器端执行 /ban。
+            Button copy = new Button() {
+                @Override
+                protected void onClick() {
+                    if (Gdx.app != null && Gdx.app.getClipboard() != null) {
+                        Gdx.app.getClipboard().setContents(playerId);
+                    }
+                    uuid.text(Messages.get(WndLeaderboardEntry.class, "uuid_copied"));
+                    uuid.hardlight(0x88FF88);
+                    uuid.maxWidth(uuidWidth);
+                }
+            };
+            copy.setRect(textX, name.bottom() + 1, uuidWidth, uuid.height());
+            add(copy);
+
             headerBottom = Math.max(headerBottom, uuid.bottom());
         }
         pos = headerBottom + 4;
