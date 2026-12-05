@@ -1046,8 +1046,14 @@ public class Generator {
 					reset(cat);
 					i = Random.chances(cat.probs);
 				}
-				if (cat.defaultProbs != null) cat.probs[i]--;
-				Class<?> itemCls = cat.classes[i];
+				if (cat.defaultProbs != null
+						&& i >= 0
+						&& i < cat.probs.length) {
+					cat.probs[i]--;
+				}
+				Class<?> itemCls = i >= 0 && i < cat.classes.length
+						? cat.classes[i]
+						: null;
 
 				if (cat.defaultProbs != null && cat.seed != null){
 					Random.popGenerator();
@@ -1064,8 +1070,42 @@ public class Generator {
 					}
 				}
 
-				return ((Item) Reflection.newInstance(itemCls)).random();
+				return safeRandom(cat, i, itemCls);
 		}
+	}
+
+	private static Item safeRandom(Category cat, int index, Class<?> itemCls) {
+		Item item = randomItem(itemCls);
+		if (item != null) {
+			return item;
+		}
+
+		// A broken/obsolete registered class must not crash unrelated systems such
+		// as shop restocking. Disable it in this deck and use another valid item.
+		if (cat.probs != null && index >= 0 && index < cat.probs.length) {
+			cat.probs[index] = 0;
+		}
+
+		Class<?>[] classes = cat.classes != null ? cat.classes : new Class<?>[0];
+		for (Class<?> fallback : classes) {
+			if (fallback == itemCls) {
+				continue;
+			}
+			item = randomItem(fallback);
+			if (item != null) {
+				return item;
+			}
+		}
+
+		return new Gold(1);
+	}
+
+	private static Item randomItem(Class<?> itemCls) {
+		if (itemCls == null) {
+			return null;
+		}
+		Item item = (Item) Reflection.newInstance(itemCls);
+		return item == null ? null : item.random();
 	}
 
 	//overrides any deck systems and always uses default probs
@@ -1078,14 +1118,23 @@ public class Generator {
 		} else if (cat.defaultProbs == null || cat == Category.ARTIFACT) {
 			return random(cat);
 		} else if (cat.defaultProbsTotal != null){
-			return ((Item) Reflection.newInstance(cat.classes[Random.chances(cat.defaultProbsTotal)])).random();
+			int index = Random.chances(cat.defaultProbsTotal);
+			Class<?> itemCls = index >= 0 && index < cat.classes.length
+					? cat.classes[index]
+					: null;
+			return safeRandom(cat, index, itemCls);
 		} else {
-			return ((Item) Reflection.newInstance(cat.classes[Random.chances(cat.defaultProbs)])).random();
+			int index = Random.chances(cat.defaultProbs);
+			Class<?> itemCls = index >= 0 && index < cat.classes.length
+					? cat.classes[index]
+					: null;
+			return safeRandom(cat, index, itemCls);
 		}
 	}
 
 	public static Item random( Class<? extends Item> cl ) {
-		return Reflection.newInstance(cl).random();
+		Item item = randomItem(cl);
+		return item != null ? item : new Gold(1);
 	}
 
 	public static Armor randomArmor(){
