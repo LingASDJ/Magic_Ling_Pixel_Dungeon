@@ -315,9 +315,18 @@ public class Ghoul extends Mob {
 
 		private Ghoul ghoul;
 		private int turnsToRevive;
+		private boolean clearingWithoutDeath;
 
 		@Override
 		public boolean act() {
+			// 被万魂幡回收的 Ghoul 已离开场景，链接必须静默解除而不是访问 pos=-1。
+			if (ghoul == null
+					|| ghoul.pos < 0
+					|| ghoul.pos >= Dungeon.level.length()) {
+				clearWithoutDeath();
+				return true;
+			}
+
 			if (target.alignment != ghoul.alignment){
 				detach();
 				return true;
@@ -382,8 +391,51 @@ public class Ghoul extends Mob {
 		}
 
 		public void updateVisibility(){
-			if (ghoul != null && ghoul.sprite != null){
+			if (ghoul != null
+					&& ghoul.sprite != null
+					&& ghoul.pos >= 0
+					&& ghoul.pos < Dungeon.level.heroFOV.length){
 				ghoul.sprite.visible = Dungeon.level.heroFOV[ghoul.pos];
+			}
+		}
+
+		/**
+		 * 主动断开所有引用指定 Ghoul 的生命链接。
+		 * 该流程不触发复活或死亡，用于非击杀回收。
+		 */
+		public static void breakLinksTo(Ghoul ghoul) {
+			if (ghoul == null) {
+				return;
+			}
+
+			for (Char ch : Actor.chars().toArray(new Char[0])) {
+				for (GhoulLifeLink link : ch.buffs(GhoulLifeLink.class)
+						.toArray(new GhoulLifeLink[0])) {
+					if (link.ghoul == ghoul) {
+						link.clearWithoutDeath();
+					}
+				}
+			}
+
+			for (GhoulLifeLink link : ghoul.buffs(GhoulLifeLink.class)
+					.toArray(new GhoulLifeLink[0])) {
+				link.clearWithoutDeath();
+			}
+		}
+
+		private void clearWithoutDeath() {
+			if (clearingWithoutDeath) {
+				return;
+			}
+
+			clearingWithoutDeath = true;
+			try {
+				if (ghoul != null) {
+					ghoul.beingLifeLinked = false;
+				}
+				super.detach();
+			} finally {
+				clearingWithoutDeath = false;
 			}
 		}
 
@@ -394,7 +446,13 @@ public class Ghoul extends Mob {
 
 		@Override
 		public void fx(boolean on) {
-			if (on && ghoul != null && ghoul.sprite == null){
+			if (ghoul == null
+					|| ghoul.pos < 0
+					|| ghoul.pos >= Dungeon.level.length()) {
+				clearWithoutDeath();
+				return;
+			}
+			if (on && ghoul.sprite == null){
 				GameScene.addSprite(ghoul);
 				((GhoulSprite)ghoul.sprite).crumple();
 			}
