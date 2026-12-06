@@ -71,7 +71,11 @@ public class Item implements Bundlable {
 
 	public interface ThanksItem{}
 
-	public interface LengedsItem{}
+	public interface LengedsItem {
+		default String lengedsDesc() {
+			return Messages.get(this, "xdesc");
+		}
+	}
 
 	public boolean OnlyAllSearch = false;
 

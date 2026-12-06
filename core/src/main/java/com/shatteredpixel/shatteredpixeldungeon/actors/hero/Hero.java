@@ -225,18 +225,13 @@ import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfSun;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.SpiritBow;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Chilling;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Crossbow;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.EndingBlade;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagicTorch;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.RoundShield;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Sai;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Scimitar;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.*;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.legend.ForestBow;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.fiveend.ElectrifiedFlail;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.spdtomlpd.Break;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.spdtomlpd.TreeList;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.darts.Dart;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Document;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Notes;
 import com.shatteredpixel.shatteredpixeldungeon.levels.AncientMysteryCityBossLevel;
@@ -808,6 +803,20 @@ public class Hero extends Char {
 		boolean hit = attack( enemy );
 		Invisibility.dispel();
 		belongings.thrownWeapon = null;
+
+		if (hit && wep instanceof Dart) {
+			ForestBow forestBow = null;
+
+			if (belongings.weapon() instanceof ForestBow) {
+				forestBow = (ForestBow) belongings.weapon();
+			} else if (belongings.secondWep() instanceof ForestBow) {
+				forestBow = (ForestBow) belongings.secondWep();
+			}
+
+			if (forestBow != null) {
+				forestBow.healAlliesOnDartHit(this);
+			}
+		}
 
 		if (hit && subClass == HeroSubClass.GLADIATOR && wasEnemy) {
 			Combo combo = buff(Combo.class);
@@ -2643,6 +2652,11 @@ public class Hero extends Char {
 
 	@Override
 	public void damage( int dmg, Object src, DamageType type ) {
+		if (buff(RedBloodMoon.MagicForm.class) != null
+				&& (type == DamageType.PHYSICAL
+				|| (type == null && src instanceof Bleeding))) {
+			return;
+		}
 
 		if(hero.belongings.weapon instanceof EndingBlade){
 			if(((EndingBlade) hero.belongings.weapon).trialMode && src instanceof Mob) {

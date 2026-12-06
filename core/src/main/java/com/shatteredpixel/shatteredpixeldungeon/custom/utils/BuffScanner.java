@@ -601,6 +601,8 @@ public class BuffScanner {
         buffClasses.add(com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagicTorch.MagicLight.class);
         buffClasses.add(com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon.Charger.class);
 
+        buffClasses.add(com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.RedBloodMoon.MagicForm.class);
+        buffClasses.add(com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.RedBloodMoon.SwordCooldown.class);
         buffClasses.add(com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.RoundShield.GuardTracker.class);
         buffClasses.add(com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Sai.ComboStrikeTracker.class);
         buffClasses.add(com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Sai.ComboStrikeTrackerStats.class);
