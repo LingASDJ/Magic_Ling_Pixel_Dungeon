@@ -11,12 +11,12 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.effects.CellEmitter;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
+import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Grim;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
-import com.shatteredpixel.shatteredpixeldungeon.sprites.CharSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.watabou.noosa.audio.Sample;
@@ -24,7 +24,7 @@ import com.watabou.utils.BArray;
 import com.watabou.utils.PathFinder;
 import com.watabou.utils.Random;
 
-public class SaiPlus extends MeleeWeapon {
+public class SaiPlus extends MeleeWeapon implements Item.LengedsItem{
     public int R;
 
     {
@@ -56,11 +56,14 @@ public class SaiPlus extends MeleeWeapon {
             Hero hero = (Hero)owner;
             Char enemy = hero.enemy();
             if (enemy instanceof Mob && ((Mob) enemy).surprisedBy(hero)) {
-                //deals 25% toward max to max on surprise, instead of min to max.
-                int diff = max() - min();
-                int damage = augment.damageFactor(Random.NormalIntRange(
-                        min() + Math.round(diff*0.25f),
-                        max()));
+                //85%-115%的伏击修正
+                int surpriseMin = Math.round(max() * 0.85f);
+                int surpriseMax = Math.round(max() * 1.15f);
+
+                int damage = augment.damageFactor(
+                        Random.NormalIntRange(surpriseMin, surpriseMax)
+                );
+
                 int exStr = hero.STR() - STRReq();
                 if (exStr > 0) {
                     damage += Hero.heroDamageIntRange(0, exStr);
@@ -70,39 +73,11 @@ public class SaiPlus extends MeleeWeapon {
         }
         return super.damageRoll(owner);
     }
-
+    //吸血效果删除
     @Override
     public int proc(Char attacker, Char defender, int damage) {
-        float lifeStealPercentage = (float) (3 + 0.6 * buffedLvl() + 1) * damage; // 偷袭成功时恢复生命的百分比
-
-        int maxChance = 35; // 封顶概率为35%
-        int chance = 5; // 初始概率为5%
-        int additionalChance = Random.Int(1, 5);
-
-        // 根据武器等级计算概率
-        for (int i = 0; i < buffedLvl(); i++) {
-            chance += additionalChance;
-        }
-
-        // 如果概率超过封顶，则设置为封顶概率
-        chance = Math.min(chance, maxChance);
-
-        if (attacker instanceof Hero) {
-            Hero hero = (Hero) attacker;
-            Char enemy = hero.enemy();
-            if (enemy instanceof Mob && ((Mob) enemy).surprisedBy(hero)) {
-                if (Random.Int(0, 100) <= chance) {
-                    // 检查是否触发偷袭成功
-                    int stolenLife = Math.min(attacker.HT - attacker.HP, (int) (lifeStealPercentage / 30f));
-                    attacker.HP += stolenLife;
-                    attacker.sprite.showStatus(CharSprite.POSITIVE, "+" + stolenLife + " HP");
-                    GLog.p(Messages.get(this, "success", attacker.name()));
-                }
-            }
-        }
-
-        if (Random.Float() < 0.2f && buffedLvl()>=3) {
-            damage = (new Grim()).proc(this, attacker, defender, damage);
+        if (Random.Float() < 0.2f && buffedLvl() >= 3) {
+            damage = new Grim().proc(this, attacker, defender, damage);
         }
 
         return super.proc(attacker, defender, damage);

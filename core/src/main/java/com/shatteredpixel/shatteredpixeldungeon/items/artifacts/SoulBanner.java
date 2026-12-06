@@ -143,18 +143,7 @@ public class SoulBanner extends Artifact {
                 return;
             }
 
-            Ballistica bolt = new Ballistica(
-                    hero.pos,
-                    target,
-                    Ballistica.PROJECTILE
-            );
-
-            if (Dungeon.level.distance(hero.pos, bolt.collisionPos)
-                    > captureRange()) {
-                GLog.w(Messages.get(SoulBanner.class, "out_of_range"));
-                return;
-            }
-
+            Ballistica bolt = new Ballistica(hero.pos, target, Ballistica.PROJECTILE);
             Char ch = Actor.findChar(bolt.collisionPos);
 
             if (!(ch instanceof Mob)) {
@@ -163,8 +152,15 @@ public class SoulBanner extends Artifact {
             }
 
             Mob mob = (Mob) ch;
-
             boolean corrupted = mob.buff(Corruption.class) != null;
+            // 正常囚禁仍受施法距离限制；
+            // 腐化目标属于回收，不受囚禁距离限制。
+            if (!corrupted
+                    && Dungeon.level.distance(hero.pos, bolt.collisionPos)
+                    > captureRange()) {
+                GLog.w(Messages.get(SoulBanner.class, "out_of_range"));
+                return;
+            }
 
             if (mob.alignment != Char.Alignment.ENEMY && !corrupted) {
                 GLog.i(Messages.get(SoulBanner.class, "not_enemy"));
@@ -177,8 +173,7 @@ public class SoulBanner extends Artifact {
                 GLog.w(Messages.get(SoulBanner.class, "boss"));
                 return;
             }
-
-            // 腐化敌人跳过生命值阈值和炼化流程，直接成为已炼化灵魂
+            // 腐化目标直接回收为已炼化灵魂。
             if (corrupted) {
                 captureMob(hero, mob, true);
                 return;

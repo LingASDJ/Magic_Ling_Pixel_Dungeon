@@ -168,6 +168,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Kineti
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Shocking;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.EndingBlade;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.RedBloodMoon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Sickle;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.spdtomlpd.CursedBlade;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.spdtomlpd.ExorcistMaul;
@@ -175,6 +176,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.spdtomlpd.Lif
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.spdtomlpd.StaffofMyriadThings;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.CrossReback;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.darts.Dart;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.darts.ShockingDart;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.features.Chasm;
@@ -529,6 +531,12 @@ public abstract class Char extends Actor {
 						&& h.belongings.attackingWeapon() instanceof MeleeWeapon
 						&& !(enemy instanceof Boss)){
 					kill = true;
+				}
+				// 重型弩炮射出的飞镖只吃50%护甲防御。
+				if (h.belongings.attackingWeapon() instanceof Dart
+						&& ((Dart) h.belongings.attackingWeapon())
+						.isDiedCrossBowPiercingShot()) {
+					dr = Math.round(dr * 0.5f);
 				}
 			}
 
@@ -1570,6 +1578,9 @@ public abstract class Char extends Actor {
 	}
 
 	public void die( Object src ) {
+		if (Dungeon.hero != null) {
+			RedBloodMoon.onUnitDeath(Dungeon.hero);
+		}
 		// 广播死亡事件：供依赖“任意单位死亡”的 Boss 机制使用。
 		for (Char ch : Actor.chars().toArray(new Char[0])) {
 			if (ch != this && ch instanceof DeathListener) {
