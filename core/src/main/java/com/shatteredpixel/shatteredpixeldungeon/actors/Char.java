@@ -94,6 +94,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Smashed;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.SnipersMark;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Speed;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Stamina;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.StellarKill;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Terror;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.TimeStasis;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.TipsyEffect;
@@ -127,6 +128,8 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.PrismaticImage;
 import com.shatteredpixel.shatteredpixeldungeon.effects.FloatingText;
 import com.shatteredpixel.shatteredpixeldungeon.effects.IconFloatingText;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
+import com.shatteredpixel.shatteredpixeldungeon.effects.StarAscension;
+import com.shatteredpixel.shatteredpixeldungeon.effects.StarAscension;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Transmuting;
 import com.shatteredpixel.shatteredpixeldungeon.effects.particles.ShadowParticle;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
@@ -188,6 +191,8 @@ import com.shatteredpixel.shatteredpixeldungeon.plants.Earthroot;
 import com.shatteredpixel.shatteredpixeldungeon.plants.Swiftthistle;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.CharSprite;
+import com.shatteredpixel.shatteredpixeldungeon.sprites.HeroSkins;
+import com.shatteredpixel.shatteredpixeldungeon.sprites.HeroSkins;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.MobSprite;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.watabou.noosa.audio.Sample;
@@ -1570,6 +1575,13 @@ public abstract class Char extends Actor {
 	}
 
 	public void die( Object src ) {
+		// 群星契约：被 SpiritBow 击杀的目标会化成星空飞升
+		boolean stellarAscension = buff(StellarKill.class) != null
+				&& HeroSkins.hasSpiritBowFx(Dungeon.hero);
+		if (stellarAscension) {
+			buff(StellarKill.class).detach();
+		}
+
 		// 广播死亡事件：供依赖“任意单位死亡”的 Boss 机制使用。
 		for (Char ch : Actor.chars().toArray(new Char[0])) {
 			if (ch != this && ch instanceof DeathListener) {
@@ -1588,6 +1600,11 @@ public abstract class Char extends Actor {
 				if (flying && Dungeon.level != null && sprite instanceof MobSprite && Dungeon.level.map[pos] == Terrain.CHASM){
 					((MobSprite) sprite).fall();
 				}
+			}
+
+			// 飞升特效叠加在死亡动画上：尸体在星空光柱里淡出消散
+			if (stellarAscension) {
+				StarAscension.play( sprite );
 			}
 		}
 	}

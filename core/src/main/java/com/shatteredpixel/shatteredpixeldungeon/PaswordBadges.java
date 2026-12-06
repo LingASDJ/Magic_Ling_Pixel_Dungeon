@@ -221,7 +221,8 @@ public class PaswordBadges {
 
         FLOWER_HOME     (19,true,true),
         RESET_DAY(20),
-        KILL_YOGSTS(32);
+        KILL_YOGSTS(32),
+        DEMO_CLEAR(21);
 
         public boolean meta;
 

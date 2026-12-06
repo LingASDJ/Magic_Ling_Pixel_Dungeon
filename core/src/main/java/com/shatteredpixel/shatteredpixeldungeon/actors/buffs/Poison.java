@@ -34,7 +34,7 @@ import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.watabou.noosa.Image;
 import com.watabou.utils.Bundle;
 
-public class Poison extends Buff implements Hero.Doom {
+public class Poison extends Buff implements Hero.Doom, DotBuff {
 	public static final float DURATION = 4f;
 	protected float left;
 	private int sourceHeroId = -1;
@@ -96,6 +96,22 @@ public class Poison extends Buff implements Hero.Doom {
 
 	public String iconTextDisplay(){
 		return Integer.toString((int) left);
+	}
+
+	@Override
+	public int dotTickDamage() {
+		return (int) (left / 3) + 1;
+	}
+
+	@Override
+	public float dotLeftTurns() {
+		return left;
+	}
+
+	@Override
+	public void dotShrinkTurns(float turns) {
+		left -= turns;
+		if (left <= 0) detach();
 	}
 
 	@Override

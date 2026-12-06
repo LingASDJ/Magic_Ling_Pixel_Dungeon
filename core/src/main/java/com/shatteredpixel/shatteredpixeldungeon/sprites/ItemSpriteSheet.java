@@ -32,6 +32,7 @@ import java.util.function.BooleanSupplier;
 
 public class ItemSpriteSheet {
 
+    /** items.png 的列数。索引空间 = 列 + WIDTH * 行，改动它会让所有已有常量失效。 */
     private static final int WIDTH = 32;
     public static final int SIZE = 16;
 
@@ -42,10 +43,31 @@ public class ItemSpriteSheet {
         return x + WIDTH*y;
     }
 
+    /**
+     * 把一个图标登记到它在 16x16 网格里的位置上。
+     *
+     * 尺寸会被夹到 [1, SIZE]：图标一旦跨出自己那一格，滚动/缩放/贴边绘制时
+     * 就会把隔壁图标的一行像素也采样进来（在部分设备上表现为“格子高度超过 16px”）。
+     * 这里做一次兜底，保证切图矩形永远落在单格之内。
+     */
     private static void assignItemRect( int item, int width, int height ){
+        int w = Math.max( 1, Math.min( width,  SIZE ) );
+        int h = Math.max( 1, Math.min( height, SIZE ) );
         int x = (item % WIDTH) * SIZE;
         int y = (item / WIDTH) * SIZE;
-        film.add( item, x, y, x+width, y+height);
+        film.add( item, x, y, x+w, y+h);
+    }
+
+    /** 该图标在 items.png 里的实际像素宽（取整），布局时比 float 尺寸更可靠。 */
+    public static int widthOf( int image ){
+        RectF r = film.get( image );
+        return r == null ? 0 : Math.round( film.width( r ) );
+    }
+
+    /** 该图标在 items.png 里的实际像素高（取整）。 */
+    public static int heightOf( int image ){
+        RectF r = film.get( image );
+        return r == null ? 0 : Math.round( film.height( r ) );
     }
 
     // ========================================================================
@@ -329,8 +351,10 @@ public class ItemSpriteSheet {
 
     public static final int KILL_KING         = WEP_TIER2+6;
     public static final int STICK_CIRCLE          = WEP_TIER2+7;
-
     public static final int SHOVEL          = WEP_TIER2+8;
+
+    public static final int BLOOD_DAGGER          = WEP_TIER2+9;
+    public static final int TWO_STICK             = WEP_TIER2+10;
 
     static{
         assignItemRect(RITUAL_SWORD_M,      13, 13);
@@ -340,6 +364,9 @@ public class ItemSpriteSheet {
         assignItemRect(DIRK,            13, 14);
         assignItemRect(SICKLE,          15, 15);
         assignItemRect(STICK_CIRCLE,          16, 15);
+
+        assignItemRect(BLOOD_DAGGER,      13, 13);
+        assignItemRect(TWO_STICK,         13, 16);
     }
 
     private static final int WEP_TIER3      =                               xy(18, 5);   //8 slots
@@ -362,6 +389,11 @@ public class ItemSpriteSheet {
     public static final int HASTE_SWORD       = WEP_TIER3+14;
     public static final int CURSED_SWORD       = WEP_TIER3+32;
 
+    public static final int MAGNETI_HAR       = WEP_TIER3+33;
+
+    public static final int ELECT_FLAIL      = WEP_TIER3+34;
+    public static final int ELECT_FLAIL_ST      = WEP_TIER3+35;
+
     static{
         assignItemRect(SAD_MAGIC_BOOK,     14, 13);
         assignItemRect(SHEPHERD_FLUTE,     11, 16);
@@ -374,6 +406,8 @@ public class ItemSpriteSheet {
         assignItemRect(JUNGLE_SWORD,       16, 15);
         assignItemRect(WATER_SWORD,        15, 16);
         assignItemRect(HASTE_SWORD,        16, 15);
+
+        assignItemRect(MAGNETI_HAR,        15, 16);
     }
 
     private static final int WEP_TIER4      =                               xy(18, 7);   //8 slots
@@ -401,6 +435,10 @@ public class ItemSpriteSheet {
     public static final int DEGUER     =  WEP_TIER4+36;
 
     public static final int VOID_SWORD     =  WEP_TIER4+37;
+
+    public static final int SERRATEDRUNE_SWORD =  WEP_TIER4+38;
+
+    public static final int LANCE =  WEP_TIER4+39;
 
     static{
         assignItemRect(LONGSWORD,       15, 15);

@@ -22,6 +22,7 @@
 package com.shatteredpixel.shatteredpixeldungeon.ui;
 
 import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
+import com.shatteredpixel.shatteredpixeldungeon.scenes.demo.TitleDemoScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.TitleScene;
 import com.watabou.noosa.Game;
 
@@ -39,7 +40,7 @@ public class GOLDButton extends IconButton {
         if (Game.scene() instanceof TitleScene) {
             Game.instance.finish();
         } else {
-            ShatteredPixelDungeon.switchNoFade( TitleScene.class );
+            ShatteredPixelDungeon.switchNoFade(TitleDemoScene.class );
         }
     }
 }

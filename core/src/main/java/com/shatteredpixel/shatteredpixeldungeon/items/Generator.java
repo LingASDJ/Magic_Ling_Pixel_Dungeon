@@ -213,6 +213,12 @@ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.VoidSword;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.WashCrime;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.WhiteBlastSword;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.WornShortsword;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.fiveend.BloodDagger;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.fiveend.ElectrifiedFlail;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.fiveend.Lance;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.fiveend.MagneticHammer;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.fiveend.SerratedRuneSword;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.fiveend.TwoStick;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.hollow.DeathRongBoat;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.legend.ClearSword;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.legend.DiedCrossBow;
@@ -570,8 +576,13 @@ public class Generator {
 					SpikedChakram.class,
 					Shovel.class,
 					Pickaxe.class,
+
+					BloodDagger.class,
+					TwoStick.class
 			};
-			WEP_T2.defaultProbs = new float[]{2, 2, 2, 2, 2, 2, 2, 0};
+			WEP_T2.defaultProbs = new float[]{
+					2, 2, 2, 2, 2, 2, 2, 0,
+					2, 2 };
 			WEP_T2.probs = WEP_T2.defaultProbs.clone();
 
 			WEP_T3.classes = new Class<?>[]{
@@ -590,12 +601,16 @@ public class Generator {
 					JunglePoison.class,
 
 					LifeTreeSword.class,
-					ForestBow.class
+					ForestBow.class,
+
+					MagneticHammer.class,
+					ElectrifiedFlail.class
 			};
 			WEP_T3.probs = new float[]{1, 5, 4, 4, 4, 3, 5, 3, 6,
 					Badges.isUnlocked(Badges.Badge.KILL_CLSISTER) ? 3 : 0,
 					0,
 					SPDSettings.isItemUnlock(ForestBow.class.getSimpleName()) ? 2.8f : 0,
+					3, 3,
 			};
 
 			WEP_T4.classes = new Class<?>[]{
@@ -619,7 +634,10 @@ public class Generator {
 					SDBSword.class,
 					KingSword.class,
 
-					VoidSword.class
+					VoidSword.class,
+
+					SerratedRuneSword.class,
+					Lance.class
 			};
 			WEP_T4.probs = new float[]{6, 5, 4, 4, 4, 2, 3, 7,
 					SPDSettings.isItemUnlock(RedBloodMoon.class.getSimpleName()) ? 4f : 0,
@@ -630,7 +648,8 @@ public class Generator {
 					Badges.isUnlocked(Badges.Badge.KILL_SM) ? 3 : 0,
 					Badges.isUnlocked(Badges.Badge.BOSS_CHALLENGE_4) ? 3 : 0,
 
-					3
+					3,
+					3, 3
 			};
 
 			WEP_T5.classes = new Class<?>[]{
