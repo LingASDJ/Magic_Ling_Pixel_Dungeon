@@ -595,7 +595,7 @@ public class Generator {
 			WEP_T3.probs = new float[]{1, 5, 4, 4, 4, 3, 5, 3, 6,
 					Badges.isUnlocked(Badges.Badge.KILL_CLSISTER) ? 3 : 0,
 					0,
-					SPDSettings.isItemUnlock(ForestBow.class.getSimpleName()) ? 2.8f : 0,
+					SPDSettings.isItemUnlock(ForestBow.class.getSimpleName()) ? 3.25f : 0,
 			};
 
 			WEP_T4.classes = new Class<?>[]{
@@ -666,7 +666,7 @@ public class Generator {
 			List<PaswordBadges.Badge> passwordbadges = PaswordBadges.filtered(true);
 
 			WEP_T5.probs = new float[]{0, 3, 3, 3, 3, 3, 3, 4,
-					SPDSettings.isItemUnlock(DiedCrossBow.class.getSimpleName()) ? 1.5f : 0,
+					SPDSettings.isItemUnlock(DiedCrossBow.class.getSimpleName()) ? 2.25f : 0,
 					2,
 					SPDSettings.isItemUnlock(SaiPlus.class.getSimpleName()) ? 3f : 0,
 					0,
