@@ -25,10 +25,12 @@ import static com.shatteredpixel.shatteredpixeldungeon.ui.Icons.RENAME_OFF;
 
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
 import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
 import com.shatteredpixel.shatteredpixeldungeon.items.EquipableItem;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.legend.LegendWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
@@ -223,7 +225,8 @@ public class WndUseItem extends WndInfoItem {
 				ShatteredPixelDungeon.scene().addToFront(
 						new WndTitledMessage(new ItemSprite(item.image()),
 								Messages.titleCase(Messages.get(item,"name")),
-								Messages.get(item,"xdesc"))
+								Messages.get(LegendWeapon.class, "kill_count",
+										SPDSettings.legendaryWeaponKills(item.getClass())) + "\n\n" + ((Item.LengedsItem) item).lengedsDesc())
 				);
 			}
 		};

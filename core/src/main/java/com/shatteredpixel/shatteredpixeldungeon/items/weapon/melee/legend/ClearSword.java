@@ -14,6 +14,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.effects.MagicMissile;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon;
+import com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.CharSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
@@ -51,49 +52,84 @@ public class ClearSword extends MeleeWeapon implements Item.LengedsItem {
 
     @Override
     public int proc(Char attacker, Char defender, int damage) {
-        int level = buffedLvl();
-
-        if (Random.Int(100) < (15 + 2 * level)) {
-            Buff.affect(defender, Bleeding.class).setWithHero(
-                    damage * 0.1f,
-                    Talent.phantomFlashDamageSource(attacker)
-            );
-        }
-
-        if (attacker instanceof Hero) {
-            Hero hero = (Hero) attacker;
-            float lifePercentage = hero.HP / (float) hero.HT;
-            int damageMuilt = (int) (damage * (1 - lifePercentage) * 0.33f);
-            damage += damageMuilt;
-
-            final Char def = defender;
-            final Char atk = attacker;
-
-            // 只对非BOSS生效
-            if (!defender.properties().contains(Char.Property.BOSS)) {
-
-                Actor.add(new Actor() {
-                    {
-                        actPriority = VFX_PRIO;
-                    }
-
-                    @Override
-                    protected boolean act() {
-                        if(!def.isAlive()){
-                            // 保底回3血
-                            int healAmount = Math.max(3,(int) (def.HT * (2 + 0.5 * level) / 100));
-                            hero.HP = Math.min(hero.HT, hero.HP + healAmount);
-                            atk.sprite.showStatus(CharSprite.POSITIVE, "+" + healAmount + " HP");
-                        }
-
-                        Actor.remove(this);
-                        return true;
-                    }
-                }
-                );
-            }
+        if (attacker instanceof Hero) {Hero hero = (Hero) attacker;
+            applyClearSwordBleed(attacker, defender, damage);
+            damage = applyHighHealthDamageBonus(damage, hero);
         }
         return super.proc(attacker, defender, damage);
+    }
+
+    private void applyClearSwordBleed(Char attacker, Char defender, int damage) {
+        int level = buffedLvl();
+        if (Random.Int(100) < 15 + 2 * level) {
+            Buff.affect(defender, Bleeding.class).setWithHero(damage * 0.1f, Talent.phantomFlashDamageSource(attacker));
+        }
+    }
+    //高血量增伤
+    private static float highHealthDamageBonus(Hero hero) {
+        float lifePercentage = hero.HP / (float) hero.HT;
+        if (lifePercentage <= 0.34f) {
+            return 0f;
+        }
+        return Math.min(0.33f, (lifePercentage - 0.34f) / 0.66f * 0.33f);
+    }
+
+    private static int applyHighHealthDamageBonus(
+            int damage, Hero hero) {
+        return damage + Math.round(damage * highHealthDamageBonus(hero));
+    }
+    //范围攻击
+    @Override
+    public void onAttackHit(Char attacker, Char defender, int damageDealt) {
+        super.onAttackHit(attacker, defender, damageDealt);
+
+        if (!(attacker instanceof Hero) || damageDealt <= 0) {
+            return;
+        }
+
+        Hero hero = (Hero) attacker;
+        int attackRange = reachFactor(hero);
+        int baseDamage = applyHighHealthDamageBonus(damageRoll(hero), hero);
+        int secondaryDamage = Math.max(1, Math.round(baseDamage * 0.75f));
+
+        for (Char ch : Actor.chars()) {
+            if (ch == hero
+                    || ch == defender
+                    || !ch.isAlive()
+                    || ch.alignment != Char.Alignment.ENEMY
+                    || ch.pos < 0
+                    || ch.pos >= Dungeon.level.length()
+                    || !Dungeon.level.heroFOV[ch.pos]
+                    || Dungeon.level.distance(hero.pos, ch.pos) > attackRange
+                    || hero.isCharmedBy(ch)) {
+                continue;
+            }
+
+            Ballistica line = new Ballistica(hero.pos, ch.pos, Ballistica.MAGIC_BOLT);
+            if (line.collisionPos != ch.pos) {
+                continue;
+            }
+            applyClearSwordBleed(hero, ch, secondaryDamage);
+            ch.damage(secondaryDamage, hero, Char.DamageType.PHYSICAL);
+        }
+    }
+
+
+    @Override
+    public String lengedsDesc() {
+        Hero hero = Dungeon.hero;
+
+        int bleedChance = 15 + 2 * buffedLvl();
+        int lifePercent = hero == null ? 0 : Math.round(hero.HP * 100f / hero.HT);
+        int bonusPercent = hero == null ? 0 : Math.round(highHealthDamageBonus(hero) * 100f);
+
+        return Messages.get(
+                this,
+                "xdesc",
+                bleedChance,
+                lifePercent,
+                bonusPercent
+        );
     }
 
     @Override
