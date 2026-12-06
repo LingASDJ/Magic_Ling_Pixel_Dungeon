@@ -22,6 +22,7 @@
 package com.shatteredpixel.shatteredpixeldungeon.scenes;
 
 import static com.shatteredpixel.shatteredpixeldungeon.Challenges.CHAMPION_ENEMIES;
+import com.shatteredpixel.shatteredpixeldungeon.scenes.demo.TitleDemoScene;
 import static com.shatteredpixel.shatteredpixeldungeon.Challenges.CS;
 import static com.shatteredpixel.shatteredpixeldungeon.Challenges.SBSG;
 import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.branch;
@@ -213,6 +214,9 @@ import java.util.Locale;
 
 public class GameScene extends PixelScene {
 	public static boolean logActorThread;
+
+	/** 标题演示模式：不播放关卡/Boss 音乐，由 TitleDemoScene 统一播放 THEME。 */
+	public static boolean demoMode = false;
 	public static boolean tagDisappeared = false;
 	public static boolean updateTags = false;
 
@@ -413,7 +417,7 @@ public class GameScene extends PixelScene {
 				if (Dungeon.daily) {
 					if (Dungeon.dailyReplay) {
 						// 再次挑战（成绩不进排行榜）：按普通结束回主界面
-						ShatteredPixelDungeon.switchNoFade(TitleScene.class);
+						ShatteredPixelDungeon.switchNoFade(TitleDemoScene.class);
 					} else {
 						// 首次挑战：直接打开当天的在线每日排行榜
 						String date = Dungeon.customSeedText;
@@ -1151,6 +1155,45 @@ public class GameScene extends PixelScene {
 		}
 	}
 
+	/**
+	 * 标题演示模式：隐藏所有游戏 HUD，只保留世界渲染。
+	 * 由 {@code TitleDemoScene} 在 create() 之后调用。
+	 */
+	public void hideDemoBars() {
+		if (status != null) status.visible = false;
+		if (boss != null) boss.visible = false;
+	}
+
+	public void hideHudForDemo() {
+		if (menu != null) menu.visible = false;
+		if (status != null) status.visible = false;
+		if (boss != null) boss.visible = false;
+		if (scoreBar != null) scoreBar.visible = false;
+		if (attack != null) attack.visible = false;
+		if (loot != null) loot.visible = false;
+		if (action != null) action.visible = false;
+		if (resume != null) resume.visible = false;
+		if (log != null) log.visible = false;
+		if (toolbar != null) toolbar.visible = false;
+		if (toolbarv1 != null) toolbarv1.visible = false;
+		if (inventory != null) inventory.visible = false;
+		// 保留迷雾，由演示给英雄常驻灵视/透视
+
+		if (cellSelector != null) {
+			cellSelector.enabled = false;
+			cellSelector.visible = false;
+			cellSelector.killAndErase();
+		}
+
+		if (members != null) {
+			for (Gizmo g : members) {
+				if (g instanceof Window) {
+					g.visible = false;
+				}
+			}
+		}
+	}
+
 	public static void show( Window wnd ) {
 		if (scene != null) {
 			cancelCellSelector();
@@ -1338,15 +1381,15 @@ public class GameScene extends PixelScene {
 	public void create() {
 
 		if (Dungeon.hero == null || Dungeon.level == null){
-			ShatteredPixelDungeon.switchNoFade(TitleScene.class);
+			ShatteredPixelDungeon.switchNoFade(TitleDemoScene.class);
 			return;
 		}
 
 		//全新音乐系统 2025.4.21
 		if(Dungeon.level.locked){
-			Dungeon.level.playBossMusic();
+if (!demoMode) Dungeon.level.playBossMusic();
 		} else {
-			Dungeon.level.playLevelMusic();
+if (!demoMode) Dungeon.level.playLevelMusic();
 		}
 
 
@@ -2097,7 +2140,7 @@ public class GameScene extends PixelScene {
 
 	/** Boss 出场的Logo显示 灵感：泰拉瑞亚灾厄炼狱 */
 	public static void bossReady() {
-		level.playBossMusic();
+if (!demoMode) level.playBossMusic();
 		if (Dungeon.hero.isAlive()) {
 			Banner bossSlain = new Banner( BannerSprites.get( BannerSprites.Type.NULL ) );
 
@@ -2175,7 +2218,7 @@ public class GameScene extends PixelScene {
 
 
 			if (Dungeon.hero.buff(LockedFloor.class) == null) {
-				level.playLevelMusic();
+if (!demoMode) level.playLevelMusic();
 			}
 
 			//Sample.INSTANCE.play( Assets.Sounds.ALERT );

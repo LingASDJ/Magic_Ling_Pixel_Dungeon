@@ -1,6 +1,7 @@
 package com.shatteredpixel.shatteredpixeldungeon.scenes;
 
 import static com.watabou.noosa.Game.switchScene;
+import com.shatteredpixel.shatteredpixeldungeon.scenes.demo.TitleDemoScene;
 
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.watabou.noosa.Camera;
@@ -43,7 +44,7 @@ public class GoScene2 extends PixelScene {
                 am = Math.max(0f, (float)Math.sin( time += Game.elapsed ));
                 if (time >= 1.5f*Math.PI) {
                     time = 0;
-                    switchScene(TitleScene.class);
+                    switchScene(TitleDemoScene.class);
                 }
             }
         };

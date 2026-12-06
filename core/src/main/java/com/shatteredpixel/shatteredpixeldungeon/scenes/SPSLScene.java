@@ -3,6 +3,7 @@ package com.shatteredpixel.shatteredpixeldungeon.scenes;
 
 
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
+import com.shatteredpixel.shatteredpixeldungeon.scenes.demo.TitleDemoScene;
 import com.shatteredpixel.shatteredpixeldungeon.Chrome;
 import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Flare;
@@ -122,7 +123,7 @@ public class SPSLScene extends PixelScene {
 
     @Override
     protected void onBackPressed() {
-        ShatteredPixelDungeon.switchNoFade( TitleScene.class );
+        ShatteredPixelDungeon.switchNoFade(TitleDemoScene.class );
     }
 
 

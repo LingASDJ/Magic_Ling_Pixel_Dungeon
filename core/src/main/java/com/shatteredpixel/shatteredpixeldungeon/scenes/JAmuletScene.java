@@ -3,6 +3,7 @@ package com.shatteredpixel.shatteredpixeldungeon.scenes;
 
 
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
+import com.shatteredpixel.shatteredpixeldungeon.scenes.demo.TitleDemoScene;
 import com.shatteredpixel.shatteredpixeldungeon.Conducts;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.GamesInProgress;
@@ -46,7 +47,7 @@ public class JAmuletScene extends PixelScene {
             @Override
             protected void onClick() {
                 Dungeon.deleteGame( GamesInProgress.curSlot, true );
-                Game.switchScene( TitleScene.class );
+                Game.switchScene(TitleDemoScene.class );
             }
         };
         btnExit.setSize( WIDTH, BTN_HEIGHT );

@@ -21,6 +21,7 @@
 package com.shatteredpixel.shatteredpixeldungeon.scenes;
 
 import static com.watabou.noosa.Game.switchScene;
+import com.shatteredpixel.shatteredpixeldungeon.scenes.demo.TitleDemoScene;
 
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
@@ -511,7 +512,7 @@ public class MLPDAboutScene extends PixelScene {
 
     @Override
     protected void onBackPressed() {
-        switchScene(TitleScene.class);
+        switchScene(TitleDemoScene.class);
     }
 
     private void addLine( float y, Group content ){

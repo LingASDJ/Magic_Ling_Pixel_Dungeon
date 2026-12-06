@@ -22,6 +22,9 @@ import com.shatteredpixel.shatteredpixeldungeon.effects.Flare;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp;
 import com.shatteredpixel.shatteredpixeldungeon.multiplayer.MpLobbyScene;
+import com.shatteredpixel.shatteredpixeldungeon.scenes.demo.DemoBackdrop;
+import com.shatteredpixel.shatteredpixeldungeon.scenes.demo.DemoSeed;
+import com.shatteredpixel.shatteredpixeldungeon.scenes.demo.WndTitleMore;
 import com.shatteredpixel.shatteredpixeldungeon.services.daily.DailyConfig;
 import com.shatteredpixel.shatteredpixeldungeon.services.multiplayer.MultiplayerImpl;
 import com.shatteredpixel.shatteredpixeldungeon.services.news.News;
@@ -189,17 +192,31 @@ public class TitleScene extends PixelScene {
 		int w = Camera.main.width;
 		int h = Camera.main.height;
 
+		// 动态“游戏实况”背景：真实生成的地牢 + 真实图层渲染
+		// 注：轻量演示对部分依赖 GameScene 粒子的怪物精灵不安全，暂时关闭，
+		// 改用原来的 Archs 背景，等 TitleDemoScene 的输入层问题解决后再启用。
+		DemoBackdrop backdrop = null;
+		try {
+			backdrop = null;
+		} catch (Throwable t) {
+			backdrop = null;
+		}
+
 		Image title = BannerSprites.get( BannerSprites.Type.PIXEL_DUNGEON );
 
-		float topRegion = Math.max(title.height - 6, h * 0.45f);
+		// 标题整体缩小一些，给中间的实况演示留出可视区域
+		float titleScale = Math.min( 1f, Math.min( (w * 0.94f) / title.width(), (h * 0.40f) / title.height() ) );
+		title.scale.set( titleScale );
+
+		float topRegion = title.height() + 4;
 
 		title.x = (w - title.width()) / 2f;
-		title.y = 2 + (topRegion - title.height()) / 2f;
+		title.y = 3;
 
 		align(title);
 
-		placeTorch(title.x + 22, title.y + 46);
-		placeTorch(title.x + title.width - 22, title.y + 46);
+		placeTorch(title.x + 22 * titleScale, title.y + 46 * titleScale);
+		placeTorch(title.x + title.width() - 22 * titleScale, title.y + 46 * titleScale);
 
 		Image swordLeft = new Image( BannerSprites.get( BannerSprites.Type.SWORD ) ) {
 			private float preCurTime = 0;
@@ -271,9 +288,11 @@ public class TitleScene extends PixelScene {
 		};
 		flare.color( Window.BLUE_COLOR, true ).show( title, 0 ).angularSpeed = +27;
 
-		Archs archs = new Archs();
-		archs.setSize( w, h );
-		addToBack( archs );
+		if (backdrop == null) {
+			Archs archs = new Archs();
+			archs.setSize( w, h );
+			addToBack( archs );
+		}
 
 		Image signs = new Image( BannerSprites.get( BannerSprites.Type.PIXEL_DUNGEON_SIGNS ) ) {
 			private float time = 0;
@@ -428,7 +447,7 @@ public class TitleScene extends PixelScene {
 				new Image(Icons.get(Icons.ENTER)));
 		add(btnPlay);
 
-		StyledButton btnRankings = new StyledButton(GREY_TR,Messages.get(this, "rankings")) {
+		StyledButton btnRankings = new StyledButton(GREY_TR, Messages.get(this, "rankings"), 8) {
 			@Override
 			protected void onClick() {
 				ShatteredPixelDungeon.switchNoFade(RankingsScene.class);
@@ -443,7 +462,7 @@ public class TitleScene extends PixelScene {
 		btnRankings.icon(new Image(Icons.get(Icons.RANKINGS)));
 		add(btnRankings);
 
-		StyledButton btnBadges = new StyledButton(GREY_TR, Messages.get(this, "badges")) {
+		StyledButton btnBadges = new StyledButton(GREY_TR, Messages.get(this, "badges"), 8) {
 			@Override
 			protected void onClick() {
 				ShatteredPixelDungeon.switchNoFade(JournalScene.class);
@@ -458,94 +477,101 @@ public class TitleScene extends PixelScene {
 		btnBadges.icon(new Image(Icons.get(Icons.CATALOG)));
 		add(btnBadges);
 
-		StyledButton btnSupport = new SupportButton(GREY_TR, Messages.get(this, "support"));
-		add(btnSupport);
-
-		StyledButton btnChanges = new MLChangesButton(GREY_TR, Messages.get(this, "changes"));
-		btnChanges.icon(new Image(Icons.get(Icons.CHANGES)));
-		add(btnChanges);
-
-		StyledButton btnSettings = new SettingsButton(GREY_TR, Messages.get(this, "settings"));
-		add(btnSettings);
-
-		StyledButton btnAbout = new StyledButton(GREY_TR, Messages.get(this, "about")){
+		// 设置仍保留在主界面，其余入口收进「更多」
+		StyledButton btnSettings = new StyledButton(GREY_TR, Messages.get(this, "settings"), 8) {
 			@Override
 			protected void onClick() {
-				ShatteredPixelDungeon.switchNoFade( AboutSelectScene.class );
+				ShatteredPixelDungeon.scene().add(new WndSettings());
 			}
 		};
-		btnAbout.icon(new Image(Icons.get(Icons.SHPX)));
-		add(btnAbout);
+		btnSettings.icon(new Image(Icons.get(Icons.PREFS)));
+		add(btnSettings);
 
-		StyledButton seed = new SeedButton(landscape() ? Chrome.Type.GREY_BUTTON_TR : Chrome.Type.BLANK, Messages.get(this, "seed"));
-		seed.icon(NetIcons.get(NetIcons.CHAT));
-		add(seed);
+		// 次要入口统一收进「更多」
+		StyledButton btnMore = new StyledButton(GREY_TR, Messages.get(this, "more"), 8) {
+			@Override
+			protected void onClick() {
+				ShatteredPixelDungeon.scene().add(new WndTitleMore());
+			}
+		};
+		btnMore.icon(new Image(Icons.get(Icons.INFO)));
+		add(btnMore);
 
-		StyledButton btnNews = new NewsButton(GREY_TR, Messages.get(this, "news"));
-		btnNews.icon(new Image(Icons.get(Icons.NEWS)));
-		add(btnNews);
+		StyledButton btnMp = new StyledButton(GREY_TR, Messages.get(TitleScene.class, "mp"), 8) {
+			@Override
+			protected void onClick() {
+				ShatteredPixelDungeon.switchNoFade(MpLobbyScene.class);
+			}
+		};
+		btnMp.icon(NetIcons.get(NetIcons.PLAYERS));
+		add(btnMp);
 
-		StyledButton btnErrors = new TexturesButton(GREY_TR, Messages.get(this, "texture"));
-		btnErrors.icon(new Image(Icons.get(Icons.DISPLAY)));
-		add(btnErrors);
+		final int BTN_HEIGHT = 24;
+		final int BTN_GAP = 4;
+		final int MARGIN = 6;
 
-		final int BTN_HEIGHT = 20;
-		int GAP = (int)(h - topRegion - (landscape() ? 3 : 4) * BTN_HEIGHT) / 3;
-		GAP /= landscape() ? 3 : 5;
-		GAP = Math.max(GAP, 2);
-
-		BitmapText version = new BitmapText( "v" + Game.version, pixelFont);
+		BitmapText version = new BitmapText("v" + Game.version, pixelFont);
 		version.measure();
-		version.alpha( 0.4f);
+		version.alpha(0.4f);
 		version.x = w - version.width() - 4;
 		version.y = h - version.height() - 2;
+		add(version);
 
-		add( version );
+		// 背景演示用的彩蛋种子（新开一局输入它即可看到同样的地牢）
+		BitmapText seedLabel = new BitmapText("SEED", pixelFont);
+		seedLabel.measure();
+		seedLabel.alpha(0.45f);
+		seedLabel.x = 4;
+		seedLabel.y = h - seedLabel.height() - 2;
+		add(seedLabel);
 
-		if (landscape()) {
-			btnPlay.setRect(title.x - 50, topRegion + GAP, title.width() + 100 - 1, BTN_HEIGHT);
-			align(btnPlay);
-			btnRankings.setRect(btnPlay.left(), btnPlay.bottom()+ GAP, (btnPlay.width() * 0.332f) - 1, BTN_HEIGHT);
-			btnBadges.setRect(btnRankings.left(), btnRankings.bottom()+GAP, btnRankings.width(), BTN_HEIGHT);
-			btnSupport.setRect(btnRankings.right() + 2, btnRankings.top(), btnRankings.width(), BTN_HEIGHT);
-			btnChanges.setRect(btnSupport.left(), btnSupport.bottom() + GAP, btnRankings.width(), BTN_HEIGHT);
-			btnSettings.setRect(btnSupport.right() + 2, btnSupport.top(), btnRankings.width(), BTN_HEIGHT);
-			btnAbout.setRect(btnSettings.left(), btnSettings.bottom() + GAP, btnRankings.width(), BTN_HEIGHT);
-			btnNews.setRect(btnPlay.left(), btnAbout.bottom() + GAP, btnAbout.width() + 39, BTN_HEIGHT);
-			btnErrors.setRect(btnNews.right() + 2, btnNews.top(), btnNews.width(), BTN_HEIGHT);
-			seed.setRect(0, 0,40,20);
+		BitmapText seedHint = new BitmapText(DemoSeed.CODE, pixelFont);
+		seedHint.measure();
+		seedHint.alpha(0.45f);
+		seedHint.x = seedLabel.x + seedLabel.width() + 4;
+		seedHint.y = seedLabel.y;
+		add(seedHint);
 
-			align(btnNews);
-		}
-		else {
-			seed.setRect(0, version.y-10,40,20);
-			btnPlay.setRect(title.x, topRegion + GAP, title.width(), BTN_HEIGHT);
-			align(btnPlay);
-			btnRankings.setRect(btnPlay.left(), btnPlay.bottom()+ GAP, (btnPlay.width() / 2) - 1, BTN_HEIGHT);
-			btnBadges.setRect(btnRankings.right() + 2, btnRankings.top(), btnRankings.width(), BTN_HEIGHT);
-			btnSupport.setRect(btnRankings.left(), btnRankings.bottom()+ GAP, btnRankings.width(), BTN_HEIGHT);
-			btnChanges.setRect(btnSupport.right() + 2, btnSupport.top(), btnSupport.width(), BTN_HEIGHT);
-			btnSettings.setRect(btnSupport.left(), btnSupport.bottom()+GAP, btnRankings.width(), BTN_HEIGHT);
-			btnAbout.setRect(btnSettings.right() + 2, btnSettings.top(), btnSettings.width(), BTN_HEIGHT);
-			btnNews.setRect(btnPlay.left(), btnAbout.bottom() + GAP, btnAbout.width(), BTN_HEIGHT);
-			btnErrors.setRect(btnNews.right() + 2, btnNews.top(), btnNews.width(), BTN_HEIGHT);
-			align(btnNews);
+		// 按钮全部沉到底部，把屏幕中间留给背景演示
+		btnMp.textBelowIcon = true;
+		btnRankings.textBelowIcon = true;
+		btnBadges.textBelowIcon = true;
+		btnSettings.textBelowIcon = true;
+		btnMore.textBelowIcon = true;
+
+		float smallH = 26;
+		float rowY = h - 16 - smallH;
+		float playY = rowY - BTN_GAP - BTN_HEIGHT;
+
+		btnPlay.setRect(MARGIN, playY, w - MARGIN * 2, BTN_HEIGHT);
+		align(btnPlay);
+
+		float rowW = w - MARGIN * 2;
+		float sw = (rowW - 4 * 3) / 5f;
+		btnMp.setRect(MARGIN, rowY, sw, smallH);
+		btnRankings.setRect(MARGIN + (sw + 3), rowY, sw, smallH);
+		btnBadges.setRect(MARGIN + (sw + 3) * 2, rowY, sw, smallH);
+		btnSettings.setRect(MARGIN + (sw + 3) * 3, rowY, sw, smallH);
+		btnMore.setRect(MARGIN + (sw + 3) * 4, rowY, sw, smallH);
+		align(btnMp);
+		align(btnRankings);
+		align(btnBadges);
+		align(btnSettings);
+		align(btnMore);
+
+		// 让演示相机把英雄放在“标题与按钮之间”的可视区域
+		if (backdrop != null) {
+			float demoTop = topRegion;
+			float demoBottom = playY;
+			backdrop.setFocusY((demoTop + demoBottom) * 0.5f / h);
 		}
 
 		Point p = SPDSettings.windowResolution();
-		if ( p.x >= 640 && p.y >= 480) {
+		if (p.x >= 640 && p.y >= 480) {
 			EndButton btnExit = new EndButton();
-			btnExit.setPos( w - btnExit.width(), 0 );
-			add( btnExit );
+			btnExit.setPos(w - btnExit.width(), 0);
+			add(btnExit);
 		}
-
-		ErrorsButton btnError = new  ErrorsButton();
-		btnError.setPos( w-25, version.y-20 );
-		add(btnError);
-
-		SavesButton btnSaves = new SavesButton();
-		btnSaves.setPos( btnError.left()-15, version.y-20 );
-		add(btnSaves);
 
 		Badges.loadGlobal();
 		if (Badges.isUnlocked(Badges.Badge.VICTORY) && !SPDSettings.victoryNagged()) {
@@ -553,29 +579,15 @@ public class TitleScene extends PixelScene {
 			add(new WndVictoryCongrats());
 		}
 
-		// 联机补丁：「联机」按钮并入「开始游戏」这一行——把「开始游戏」缩短出「联机」的宽度，
-		// 两者合计仍占满原按钮组的整行宽度（右边界与下方各行对齐），不再向右溢出、显得突兀。
-		StyledButton btnMp = new StyledButton(Chrome.Type.GREY_BUTTON_TR,
-				Messages.get(TitleScene.class, "mp"), 8){
-			@Override
-			protected void onClick() {
-				ShatteredPixelDungeon.switchNoFade(MpLobbyScene.class);
-			}
-		};
-		add(btnMp);
-		// 宽度：目标 32（原 64 的一半）；文字确实放不下时适度加宽，最多 48
-		float mpWidth = Math.min(48f, Math.max(32f, btnMp.reqWidth() + 10f));
-		float rowRight = btnPlay.right();                    // 原按钮组这一行的右边界
-		float playWidth = btnPlay.width() - mpWidth - 2f;    // 缩短量 = 联机按钮宽 + 2px 间隙
-		if (playWidth < 40f) playWidth = 40f;                // 极端窄屏兜底，避免把开始按钮压没
-		btnPlay.setRect(btnPlay.x, btnPlay.y, playWidth, btnPlay.height());
-		btnMp.setRect(btnPlay.right() + 2f, btnPlay.top(), mpWidth, 20f);
-		if (btnMp.right() > rowRight) {
-			// 兜底：无论如何不超出原按钮组右边界（屏幕上也不会溢出）
-			btnMp.setRect(rowRight - mpWidth, btnMp.top(), mpWidth, 20f);
-		}
-
 		fadeIn();
+	}
+
+	@Override
+	public void destroy() {
+		// 背景演示会临时借用 Dungeon.level/depth，离开标题时复位，避免影响开局
+		Dungeon.level = null;
+		Dungeon.depth = 0;
+		super.destroy();
 	}
 
 	private void placeTorch( float x, float y ) {

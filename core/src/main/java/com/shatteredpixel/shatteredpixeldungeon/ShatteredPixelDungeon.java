@@ -22,6 +22,7 @@
 package com.shatteredpixel.shatteredpixeldungeon;
 
 import com.shatteredpixel.shatteredpixeldungeon.custom.Gift;
+import com.shatteredpixel.shatteredpixeldungeon.scenes.demo.TitleDemoScene;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.spdtomlpd.CursedBlade;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.spdtomlpd.DeepseaKnightAnchor;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.spdtomlpd.DenorScythe;
@@ -306,7 +307,7 @@ public class ShatteredPixelDungeon extends Game {
 			super.finish();
 		} else {
 			//can't exit on iOS (Apple guidelines), so just go to title screen
-			switchScene(TitleScene.class);
+			switchScene(TitleDemoScene.class);
 		}
 	}
 

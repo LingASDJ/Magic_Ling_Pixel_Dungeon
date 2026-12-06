@@ -22,6 +22,7 @@
 package com.shatteredpixel.shatteredpixeldungeon.scenes;
 
 import static com.shatteredpixel.shatteredpixeldungeon.ui.Icons.RENAME_OFF;
+import com.shatteredpixel.shatteredpixeldungeon.scenes.demo.TitleDemoScene;
 
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
@@ -925,7 +926,7 @@ public class HeroSelectScene extends PixelScene {
 			ShatteredPixelDungeon.switchScene(StartScene.class);
 			return;
 		}
-		ShatteredPixelDungeon.switchScene(TitleScene.class);
+		ShatteredPixelDungeon.switchScene(TitleDemoScene.class);
 	}
 
 	private static class Sky extends Visual {

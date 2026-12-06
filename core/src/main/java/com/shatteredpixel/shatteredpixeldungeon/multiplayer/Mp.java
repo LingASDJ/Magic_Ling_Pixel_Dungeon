@@ -1,6 +1,7 @@
 package com.shatteredpixel.shatteredpixeldungeon.multiplayer;
 
 import com.badlogic.gdx.Gdx;
+import com.shatteredpixel.shatteredpixeldungeon.scenes.demo.TitleDemoScene;
 import com.badlogic.gdx.Input;
 import com.badlogic.gdx.files.FileHandle;
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
@@ -2071,7 +2072,7 @@ public class Mp {
         unreadChat.set(0);
         if (role != Role.CLIENT || !isInRoom()) {
             if (Game.scene() instanceof GameScene) {
-                ShatteredPixelDungeon.switchScene(TitleScene.class);
+                ShatteredPixelDungeon.switchScene(TitleDemoScene.class);
             }
             return;
         }
@@ -3016,7 +3017,7 @@ public class Mp {
                     // 其他断连情况：访客回标题（被 /kick 的由 KICKED 帧统一处理）
                     Game.runOnRenderThread(() -> {
                         if (Game.scene() instanceof GameScene) {
-                            ShatteredPixelDungeon.switchScene(TitleScene.class);
+                            ShatteredPixelDungeon.switchScene(TitleDemoScene.class);
                         }
                     });
                 }
@@ -3062,7 +3063,7 @@ public class Mp {
     private void showTitleMessage(final String msg) {
         status = msg;
         if (Game.scene() != null && !(Game.scene() instanceof TitleScene)) {
-            ShatteredPixelDungeon.switchScene(TitleScene.class, new Game.SceneChangeCallback() {
+            ShatteredPixelDungeon.switchScene(TitleDemoScene.class, new Game.SceneChangeCallback() {
                 @Override
                 public void beforeCreate() {}
 
@@ -3740,7 +3741,7 @@ public class Mp {
                                     disconnect();               // 取消选择 = 取消本次加入
                                     Game.runOnRenderThread(() -> {
                                         if (Game.scene() instanceof GameScene) {
-                                            ShatteredPixelDungeon.switchScene(TitleScene.class);
+                                            ShatteredPixelDungeon.switchScene(TitleDemoScene.class);
                                         }
                                     });
                                     return;

@@ -80,6 +80,7 @@ public class WndOptions extends Window {
 
 		RenderedTextBlock tfMesage = PixelScene.renderTextBlock( 6 );
 		tfMesage.text(message, width);
+		customizeMessage(tfMesage);
 		tfMesage.setPos( 0, pos );
 		add( tfMesage );
 
@@ -121,6 +122,9 @@ public class WndOptions extends Window {
 	protected boolean enabled( int index ){
 		return true;
 	}
+
+	// 子类可以调整正文的渲染方式（例如关闭颜色标记解析）
+	protected void customizeMessage( RenderedTextBlock text ) {}
 	
 	protected void onSelect( int index ) {}
 

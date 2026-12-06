@@ -764,6 +764,18 @@ public abstract class Level implements Bundlable {
 
 	//returns true if we immediately transition, false otherwise
 	public boolean activateTransition(Hero hero, LevelTransition transition){
+		if (com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene.demoMode){
+			Game.runOnRenderThread(new Callback() {
+				@Override
+				public void call() {
+					com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene.show(
+							new com.shatteredpixel.shatteredpixeldungeon.windows.WndMessage(
+									"欢迎游玩魔绫像素地牢，这里是演示世界，要真正体验请点击主菜单的「进入地牢」。"));
+				}
+			});
+			return false;
+		}
+
 		if (locked || Statistics.isSmallLeaf){
 			if(Statistics.isSmallLeaf){
 				Game.runOnRenderThread(new Callback() {

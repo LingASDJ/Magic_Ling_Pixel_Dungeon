@@ -227,6 +227,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Chilling;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.*;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.legend.ForestBow;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.fiveend.ElectrifiedFlail;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.spdtomlpd.Break;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.spdtomlpd.TreeList;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon;
@@ -1304,6 +1305,8 @@ public class Hero extends Char {
 		if (RingOfForce.fightingUnarmed(this))  return true;
 		if (STR() < ((Weapon)w).STRReq())       return false;
 		if (w instanceof MagicTorch)	return false;
+		// 电刑链枷较为笨重，无法用来偷袭
+		if (w instanceof ElectrifiedFlail) return false;
 
 		return super.canSurpriseAttack();
 	}
@@ -3913,8 +3916,14 @@ public class Hero extends Char {
 	@Override
 	public void move(int step, boolean travelling) {
 		boolean wasHighGrass = level.map[step] == Terrain.HIGH_GRASS;
+		int oldPos = pos;
 
 		super.move( step, travelling);
+
+		// 骑枪等“随移动累积”的武器钩子
+		if (pos != oldPos && belongings.weapon() instanceof MoveListener) {
+			((MoveListener) belongings.weapon()).onHeroMove(this, oldPos, pos);
+		}
 
 		if (!flying && travelling) {
 			if (level.water[pos]) {
