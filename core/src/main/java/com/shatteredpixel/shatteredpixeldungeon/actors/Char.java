@@ -971,6 +971,24 @@ public abstract class Char extends Actor {
 		return 1;
 	}
 
+	/**
+	 * Restores health and returns the amount actually restored.
+	 * Hero overrides this to enforce effects which completely prevent healing.
+	 */
+	public int heal(int amount) {
+		if (amount <= 0 || !isAlive() || HP >= HT) {
+			return 0;
+		}
+
+		int healed = Math.min(amount, HT - HP);
+		if (healed <= 0) {
+			return 0;
+		}
+
+		HP += healed;
+		return healed;
+	}
+
 	//TODO it would be nice to have a pre-armor and post-armor proc.
 	// atm attack is always post-armor and defence is already pre-armor
 

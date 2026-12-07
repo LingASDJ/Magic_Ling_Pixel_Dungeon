@@ -436,7 +436,7 @@ public class Hero extends Char {
 
 
 		if (boostHP){
-			HP += Math.max(HT - curHT, 0);
+			heal(Math.max(HT - curHT, 0));
 		}
 
 		HT -= resistHealth;
@@ -1207,6 +1207,15 @@ public class Hero extends Char {
 
 		if (dmg < 0) dmg = 0;
 		return dmg;
+	}
+
+	@Override
+	public int heal(int amount) {
+		if (UnlessFlower.UnlessFlowerTime.blocksHealing(this)) {
+			return 0;
+		}
+
+		return super.heal(amount);
 	}
 
 	private int StoneDamage() {

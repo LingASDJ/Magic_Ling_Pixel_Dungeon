@@ -78,39 +78,43 @@ public class ClearSword extends MeleeWeapon implements Item.LengedsItem {
             int damage, Hero hero) {
         return damage + Math.round(damage * highHealthDamageBonus(hero));
     }
+    private boolean cleavingSecondary = false;
     //范围攻击
     @Override
     public void onAttackHit(Char attacker, Char defender, int damageDealt) {
         super.onAttackHit(attacker, defender, damageDealt);
-
-        if (!(attacker instanceof Hero) || damageDealt <= 0) {
+        if (!(attacker instanceof Hero)
+                || damageDealt <= 0
+                || cleavingSecondary) {
             return;
         }
-
         Hero hero = (Hero) attacker;
         int attackRange = reachFactor(hero);
-        int baseDamage = applyHighHealthDamageBonus(damageRoll(hero), hero);
-        int secondaryDamage = Math.max(1, Math.round(baseDamage * 0.75f));
 
-        for (Char ch : Actor.chars()) {
-            if (ch == hero
-                    || ch == defender
-                    || !ch.isAlive()
-                    || ch.alignment != Char.Alignment.ENEMY
-                    || ch.pos < 0
-                    || ch.pos >= Dungeon.level.length()
-                    || !Dungeon.level.heroFOV[ch.pos]
-                    || Dungeon.level.distance(hero.pos, ch.pos) > attackRange
-                    || hero.isCharmedBy(ch)) {
-                continue;
-            }
+        cleavingSecondary = true;
 
-            Ballistica line = new Ballistica(hero.pos, ch.pos, Ballistica.MAGIC_BOLT);
-            if (line.collisionPos != ch.pos) {
-                continue;
+        try {
+            for (Char ch : Actor.chars()) {
+                if (ch == hero
+                        || ch == defender
+                        || !ch.isAlive()
+                        || ch.alignment != Char.Alignment.ENEMY
+                        || ch.pos < 0
+                        || ch.pos >= Dungeon.level.length()
+                        || !Dungeon.level.heroFOV[ch.pos]
+                        || Dungeon.level.distance(hero.pos, ch.pos) > attackRange
+                        || hero.isCharmedBy(ch)) {
+                    continue;
+                }
+                Ballistica line = new Ballistica(hero.pos, ch.pos, Ballistica.MAGIC_BOLT);
+                if (line.collisionPos != ch.pos) {
+                    continue;
+                }
+                // 正常命中、闪避、护甲和武器 proc 流程，最终伤害为75%。
+                hero.attack(ch, 0.75f, 0f, 1f, Char.DamageType.PHYSICAL);
             }
-            applyClearSwordBleed(hero, ch, secondaryDamage);
-            ch.damage(secondaryDamage, hero, Char.DamageType.PHYSICAL);
+        } finally {
+            cleavingSecondary = false;
         }
     }
 

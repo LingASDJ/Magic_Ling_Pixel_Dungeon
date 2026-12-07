@@ -35,20 +35,55 @@ public class UnlessFlower extends Ankh {
 
         {
             type = buffType.POSITIVE;
+            actPriority = HERO_PRIO + 1;
         }
 
         private int level = 0;
         private int interval = 1;
+        private int hpLimit = -1;
+
+        public static boolean blocksHealing(Char ch) {
+            return ch != null
+                    && ch.buff(UnlessFlowerTime.class) != null;
+        }
+
+        @Override
+        public boolean attachTo(Char target) {
+            if (super.attachTo(target)) {
+                // Buff restoration happens before attachTo, so initialize here.
+                if (hpLimit < 0) {
+                    hpLimit = target.HP;
+                }
+                return true;
+            }
+
+            return false;
+        }
 
         @Override
         public boolean act() {
             if (target.isAlive()) {
+                // Only damage may lower this limit; healing may not raise it.
+                if (target.HP > hpLimit) {
+                    target.HP = hpLimit;
+                } else {
+                    hpLimit = target.HP;
+                }
+
                 spend( interval );
                 if (--level <= 0) {
                     detach();
                 }
                 target.damage(1,this, Char.DamageType.REAL);
+
+                if (target.HP < hpLimit) {
+                    hpLimit = target.HP;
+                }
             } else {
+                detach();
+            }
+
+            if (level <= 0) {
                 detach();
             }
 
@@ -63,6 +98,7 @@ public class UnlessFlower extends Ankh {
             if (level <= value) {
                 level = value;
                 interval = time;
+                hpLimit = target.HP;
                 spend(time - cooldown() - 1);
             }
         }
@@ -93,12 +129,14 @@ public class UnlessFlower extends Ankh {
 
         private static final String LEVEL	    = "level";
         private static final String INTERVAL    = "interval";
+        private static final String HP_LIMIT    = "hp_limit";
 
         @Override
         public void storeInBundle( Bundle bundle ) {
             super.storeInBundle( bundle );
             bundle.put( INTERVAL, interval );
             bundle.put( LEVEL, level );
+            bundle.put( HP_LIMIT, hpLimit );
         }
 
         @Override
@@ -106,6 +144,9 @@ public class UnlessFlower extends Ankh {
             super.restoreFromBundle( bundle );
             interval = bundle.getInt( INTERVAL );
             level = bundle.getInt( LEVEL );
+            hpLimit = bundle.contains(HP_LIMIT)
+                    ? bundle.getInt(HP_LIMIT)
+                    : -1;
         }
 
 

@@ -1251,8 +1251,10 @@ public enum Talent {
 				//3/5 HP healed, when hero is below 25% health
 				if (hero.HP <= hero.HT/4) healing = 1 + 2 * hero.pointsInTalent(HEARTY_MEAL);
 
-				hero.HP = Math.min(hero.HP + healing, hero.HT);
-				hero.sprite.showStatusWithIcon(CharSprite.POSITIVE, Integer.toString(healing), FloatingText.HEALING);
+				int healed = hero.heal(healing);
+				if (healed > 0) {
+					hero.sprite.showStatusWithIcon(CharSprite.POSITIVE, Integer.toString(healed), FloatingText.HEALING);
+				}
 
 			}
 		}
