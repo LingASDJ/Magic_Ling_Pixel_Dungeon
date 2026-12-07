@@ -111,9 +111,11 @@ public class WandOfTransfusion extends DamageWand {
 					ch.sprite.showStatus(CharSprite.WARNING, "+0HP", healing + shielding);
 					GLog.n(Messages.get(this,"error"));
 				} else {
-					ch.HP += healing;
+					int healed = ch.heal(healing);
 					ch.sprite.emitter().burst(Speck.factory(Speck.HEALING), 2 + buffedLvl() / 2);
-					ch.sprite.showStatus(CharSprite.POSITIVE, "+%dHP", healing + shielding);
+					if (healed > 0) {
+						ch.sprite.showStatus(CharSprite.POSITIVE, "+%dHP", healed + shielding);
+					}
 				}
 
 

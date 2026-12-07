@@ -201,6 +201,7 @@ public class Ghoul extends Mob {
 				timesDowned++;
 				Actor.remove(this);
 				Dungeon.level.mobs.remove( this );
+				Char linkHost = Dungeon.hero != null ? Dungeon.hero : nearby;
 				Buff.append(nearby, GhoulLifeLink.class).set(timesDowned*5, this);
 				((GhoulSprite)sprite).crumple();
 				return;
@@ -327,82 +328,114 @@ public class Ghoul extends Mob {
 				return true;
 			}
 
-			if (target.alignment != ghoul.alignment){
-				detach();
+			/**
+			 * 链接不再固定依赖某只宿主。
+			 * 每回合重新寻找一只当前可用的同阵营 Ghoul。
+			 */
+			Ghoul host = searchForHost(ghoul);
+
+			if (host == null) {
+				// 所有可串联尸群都已死亡或失效。
+				finishDownedGhoul();
 				return true;
 			}
 
-			if (target.fieldOfView == null){
-				target.fieldOfView = new boolean[Dungeon.level.length()];
-				Dungeon.level.updateFieldOfView( target, target.fieldOfView );
-			}
-
-			if (!target.fieldOfView[ghoul.pos] && Dungeon.level.distance(ghoul.pos, target.pos) >= 4){
-				detach();
+			if (Dungeon.level.pit[ghoul.pos]) {
+				finishDownedGhoul();
 				return true;
 			}
 
-			if (Dungeon.level.pit[ghoul.pos]){
-				super.detach();
-				ghoul.beingLifeLinked = false;
-				ghoul.die(this);
-				return true;
-			}
-
-			//have to delay this manually here are a downed ghouls can't be directly frozen otherwise
-			if (target.buff(Challenge.DuelParticipant.class) == null) {
+			if (host.buff(Challenge.DuelParticipant.class) == null) {
 				turnsToRevive--;
 			}
-			if (turnsToRevive <= 0){
-				if (Actor.findChar( ghoul.pos ) != null) {
-					ArrayList<Integer> candidates = new ArrayList<>();
-					for (int n : PathFinder.NEIGHBOURS8) {
-						int cell = ghoul.pos + n;
-						if (Dungeon.level.passable[cell]
-								&& Actor.findChar( cell ) == null
-								&& (!Char.hasProp(ghoul, Property.LARGE) || Dungeon.level.openSpace[cell])) {
-							candidates.add( cell );
-						}
-					}
-					if (candidates.size() > 0) {
-						int newPos = Random.element( candidates );
-						Actor.add( new Pushing( ghoul, ghoul.pos, newPos ) );
-						ghoul.pos = newPos;
 
-					} else {
-						spend(TICK);
-						return true;
-					}
+			if (turnsToRevive <= 0) {
+				if (tryReviveGhoul()) {
+					super.detach();
+					return true;
 				}
-				ghoul.HP = Math.round(ghoul.HT/10f);
-				ghoul.beingLifeLinked = false;
-				Actor.add(ghoul);
-				ghoul.timeToNow();
-				Dungeon.level.mobs.add(ghoul);
-				Dungeon.level.occupyCell( ghoul );
-				ghoul.sprite.idle();
-				ghoul.sprite.showStatusWithIcon(CharSprite.POSITIVE, Integer.toString(Math.round(ghoul.HT/10f)), FloatingText.HEALING);
-				super.detach();
-				return true;
 			}
 
 			spend(TICK);
 			return true;
 		}
 
-		public void updateVisibility(){
+		private boolean tryReviveGhoul() {
+			if (Actor.findChar(ghoul.pos) != null) {
+				ArrayList<Integer> candidates = new ArrayList<>();
+
+				for (int offset : PathFinder.NEIGHBOURS8) {
+					int cell = ghoul.pos + offset;
+
+					if (Dungeon.level.insideMap(cell)
+							&& Dungeon.level.passable[cell]
+							&& Actor.findChar(cell) == null
+							&& (!Char.hasProp(ghoul, Property.LARGE)
+							|| Dungeon.level.openSpace[cell])) {
+						candidates.add(cell);
+					}
+				}
+
+				if (candidates.isEmpty()) {
+					return false;
+				}
+
+				int newPos = Random.element(candidates);
+
+				Actor.add(new Pushing(ghoul, ghoul.pos, newPos));
+				ghoul.pos = newPos;
+			}
+
+			ghoul.HP = Math.max(1, Math.round(ghoul.HT / 10f));
+			ghoul.beingLifeLinked = false;
+
+			Actor.add(ghoul);
+			ghoul.timeToNow();
+
+			Dungeon.level.mobs.add(ghoul);
+			Dungeon.level.occupyCell(ghoul);
+
+			if (ghoul.sprite != null) {
+				ghoul.sprite.idle();
+
+				ghoul.sprite.showStatusWithIcon(
+						CharSprite.POSITIVE,
+						Integer.toString(ghoul.HP),
+						FloatingText.HEALING
+				);
+			}
+
+			return true;
+		}
+
+		private void finishDownedGhoul() {
+			if (ghoul == null) {
+				super.detach();
+				return;
+			}
+
+			Ghoul finished = ghoul;
+
+			finished.beingLifeLinked = false;
+			super.detach();
+
+			// 不在 Actor 中也要确保贴图被移除。
+			if (finished.sprite != null) {
+				finished.sprite.die();
+			}
+
+			finished.die(this);
+		}
+
+		public void updateVisibility() {
 			if (ghoul != null
 					&& ghoul.sprite != null
 					&& ghoul.pos >= 0
-					&& ghoul.pos < Dungeon.level.heroFOV.length){
+					&& ghoul.pos < Dungeon.level.heroFOV.length) {
 				ghoul.sprite.visible = Dungeon.level.heroFOV[ghoul.pos];
 			}
 		}
 
-		/**
-		 * 主动断开所有引用指定 Ghoul 的生命链接。
-		 * 该流程不触发复活或死亡，用于非击杀回收。
-		 */
 		public static void breakLinksTo(Ghoul ghoul) {
 			if (ghoul == null) {
 				return;
@@ -415,11 +448,6 @@ public class Ghoul extends Mob {
 						link.clearWithoutDeath();
 					}
 				}
-			}
-
-			for (GhoulLifeLink link : ghoul.buffs(GhoulLifeLink.class)
-					.toArray(new GhoulLifeLink[0])) {
-				link.clearWithoutDeath();
 			}
 		}
 
@@ -439,7 +467,7 @@ public class Ghoul extends Mob {
 			}
 		}
 
-		public void set(int turns, Ghoul ghoul){
+		public void set(int turns, Ghoul ghoul) {
 			this.ghoul = ghoul;
 			turnsToRevive = turns;
 		}
@@ -449,30 +477,25 @@ public class Ghoul extends Mob {
 			if (ghoul == null
 					|| ghoul.pos < 0
 					|| ghoul.pos >= Dungeon.level.length()) {
-				clearWithoutDeath();
 				return;
 			}
-			if (on && ghoul.sprite == null){
+
+			if (on && ghoul.sprite == null) {
 				GameScene.addSprite(ghoul);
-				((GhoulSprite)ghoul.sprite).crumple();
+				((GhoulSprite) ghoul.sprite).crumple();
 			}
 		}
 
 		@Override
 		public void detach() {
 			super.detach();
-			Ghoul newHost = searchForHost(ghoul);
-			if (newHost != null){
-				attachTo(newHost);
-				timeToNow();
-			} else {
-				ghoul.beingLifeLinked = false;
-				ghoul.die(this);
+			if (ghoul != null && ghoul.beingLifeLinked) {
+				finishDownedGhoul();
 			}
 		}
 
 		private static final String GHOUL = "ghoul";
-		private static final String LEFT  = "left";
+		private static final String LEFT = "left";
 
 		@Override
 		public void storeInBundle(Bundle bundle) {
@@ -484,23 +507,24 @@ public class Ghoul extends Mob {
 		@Override
 		public void restoreFromBundle(Bundle bundle) {
 			super.restoreFromBundle(bundle);
+
 			ghoul = (Ghoul) bundle.get(GHOUL);
-			ghoul.beingLifeLinked = true;
 			turnsToRevive = bundle.getInt(LEFT);
+			if (ghoul != null) {
+				ghoul.beingLifeLinked = true;
+			}
 		}
 
-		public static Ghoul searchForHost(Ghoul dieing){
-
-			for (Char ch : Actor.chars()){
-				//don't count hero ally ghouls or duel frozen ghouls
+		public static Ghoul searchForHost(Ghoul dieing) {
+			for (Char ch : Actor.chars()) {
 				if (ch != dieing && ch instanceof Ghoul
 						&& ch.alignment == dieing.alignment
-						&& ch.buff(Challenge.SpectatorFreeze.class) == null){
-					if (ch.fieldOfView == null){
+						&& ch.buff(Challenge.SpectatorFreeze.class) == null) {
+					if (ch.fieldOfView == null) {
 						ch.fieldOfView = new boolean[Dungeon.level.length()];
-						Dungeon.level.updateFieldOfView( ch, ch.fieldOfView );
+						Dungeon.level.updateFieldOfView(ch, ch.fieldOfView);
 					}
-					if (ch.fieldOfView[dieing.pos] || Dungeon.level.distance(ch.pos, dieing.pos) < 4){
+					if (ch.fieldOfView[dieing.pos] || Dungeon.level.distance(ch.pos, dieing.pos) < 4) {
 						return (Ghoul) ch;
 					}
 				}

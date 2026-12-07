@@ -606,36 +606,40 @@ public class DwarfMaster extends Boss {
 
     @Override
     public void damage(int dmg, Object src, DamageType type) {
-
-        if(HP > 400 && dmg > 300){
+        if (HP > 400 && dmg > 300) {
             dmg = 300;
         }
 
-        if (HP > 299 && HP <= 500 && dmg >= 9){
-            dmg = 15+ (int)(Math.sqrt(8*(dmg - 4) + 1) - 1)/2;
-        } else  {
-            super.damage(dmg, src, type);
+        if (HP > 299 && HP <= 500 && dmg >= 9) {
+            dmg = 15 + (int) (Math.sqrt(8 * (dmg - 4) + 1) - 1) / 2;
         }
 
-        if (isInvulnerable(src.getClass())){
+        if (isInvulnerable(src.getClass())) {
             super.damage(dmg, src, type);
             return;
-        } else if (phase == 3 && !(src instanceof Viscosity.DeferedDamage)){
-            if(src instanceof DwarfMaster.KingDamager) dmg = 1;
-            if (dmg >= 10) {
-                Viscosity.DeferedDamage deferred = Buff.affect( this, Viscosity.DeferedDamage.class );
-                deferred.prolong( dmg );
+        }
 
-                sprite.showStatus( CharSprite.WARNING, Messages.get(Viscosity.class, "deferred", dmg) );
+        if (phase == 3 && !(src instanceof Viscosity.DeferedDamage)) {
+            if (src instanceof DwarfMaster.KingDamager) {dmg = 1;}
+            if (dmg >= 10) {
+                Viscosity.DeferedDamage deferred = Buff.affect(this, Viscosity.DeferedDamage.class);
+                deferred.prolong(dmg);
+
+                sprite.showStatus(CharSprite.WARNING, Messages.get(Viscosity.class, "deferred", dmg));
+                return;
             }
+
+            super.damage(dmg, src, type);
             return;
         }
         int preHP = HP;
+        // 普通阶段和三阶段延迟伤害都只在这里结算一次。
         super.damage(dmg, src, type);
 
         LockedFloor lock = Dungeon.hero.buff(LockedFloor.class);
-        if (lock != null && !isImmune(src.getClass())) lock.addTime(dmg/3);
-
+        if (lock != null && !isImmune(src.getClass())) {
+            lock.addTime(dmg / 3);
+        }
 
         if (phase == 1) {
             int dmgTaken = preHP - HP;

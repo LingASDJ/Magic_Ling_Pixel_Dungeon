@@ -1235,7 +1235,7 @@ public abstract class Mob extends Char {
 				// 本次物理伤害致死时，让死亡结算复用同一层倍率
 				if (damage >= HP + shielding()) {demonPlagueDeathMultiplier = demonPlague;}
 				Buff.affect(hero, Hunger.class).affectHunger(restoration* hero.pointsInTalent(Talent.SOUL_EATER)/3f* demonPlague);
-				hero.HP = (int) Math.ceil(Math.min(hero.HT, hero.HP + (restoration * 0.4f * demonPlague)));
+				hero.heal((int) Math.ceil(restoration * 0.4f * demonPlague));
 				hero.sprite.emitter().burst(Speck.factory(Speck.HEALING), 1);
 			}
 		}

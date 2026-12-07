@@ -586,7 +586,7 @@ public class EndingBlade extends MeleeWeapon {
         // Level7：吞天（15%概率吸血30%）
         if (lvl >= 7 && Random.Float() < 0.15f && defender != attacker) {
             int heal = Math.max(1, Math.round(damage * 0.30f));
-            attacker.HP = Math.min(attacker.HT, attacker.HP + heal);
+            attacker.heal(heal);
             attacker.sprite.emitter().burst(Speck.factory(Speck.HEALING), 4);
             GLog.p(Messages.get(this, "devour_heaven", heal));
         }

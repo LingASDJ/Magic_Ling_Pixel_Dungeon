@@ -178,10 +178,9 @@ public class ForestBow extends MeleeWeapon implements Item.LengedsItem {
                 continue;
             }
 
-            int healed = Math.min(amount, ch.HT - ch.HP);
-            ch.HP += healed;
+            int healed = ch.heal(amount);
 
-            if (ch.sprite != null) {
+            if (healed > 0 && ch.sprite != null) {
                 ch.sprite.showStatus(CharSprite.POSITIVE, "+" + healed);
             }
         }

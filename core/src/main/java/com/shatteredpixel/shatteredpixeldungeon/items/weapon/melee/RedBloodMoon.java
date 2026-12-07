@@ -49,7 +49,6 @@ public class RedBloodMoon extends MeleeWeapon implements Item.LengedsItem {
         protected int ownerId = -1;
         protected int swordLevel;
         protected boolean ranged;
-        private boolean skipFirstActionAfterLoad = false;
 
         public void setOwner(Char owner) {
             ownerId = owner == null ? -1 : owner.id();
@@ -167,33 +166,33 @@ public class RedBloodMoon extends MeleeWeapon implements Item.LengedsItem {
             return result;
         }
 
+        public void refreshFaction() {
+            Char owner = holder();
+
+            boolean armed = owner != null
+                    && RedBloodMoon.swordHeldBy(owner) != null;
+
+            alignment = armed
+                    ? Alignment.ALLY
+                    : Alignment.ENEMY;
+
+            // 清除存档或下楼时遗留下来的旧攻击目标。
+            enemy = null;
+            enemyID = -1;
+            enemySeen = false;
+            alerted = armed;
+
+            state = WANDERING;
+
+            if (armed && owner != null) {
+                target = owner.pos;
+            } else {
+                target = pos;
+            }
+        }
+
         @Override
         protected boolean act() {
-            if (skipFirstActionAfterLoad) {
-                skipFirstActionAfterLoad = false;
-                // 清除存档时保存的旧目标。
-                enemy = null;
-                enemyID = -1;
-                enemySeen = false;
-                alerted = false;
-                state = WANDERING;
-
-                Char owner = holder();
-                if (owner != null) {
-                    target = owner.pos;
-                } else {
-                    target = pos;
-                }
-                // 此时所有 Actor 和持有者都已经恢复完成。
-                alignment = owner != null
-                        && RedBloodMoon.swordHeldBy(owner) != null
-                        ? Alignment.ALLY
-                        : Alignment.ENEMY;
-                // 消耗掉读档后的这一次行动，不进行攻击。
-                spend(1f);
-                return true;
-            }
-
             Char owner = holder();
             boolean armed = owner != null && RedBloodMoon.swordHeldBy(owner) != null;
 
@@ -304,12 +303,25 @@ public class RedBloodMoon extends MeleeWeapon implements Item.LengedsItem {
 
             applyStats(swordLevel);
             HP = Math.max(1, Math.min(savedHP, HT));
-            // 等所有 Actor 恢复完成后的第一次行动再校正阵营。
-            skipFirstActionAfterLoad = true;
-        }
 
+            alignment = ownerId > 0
+                    ? Alignment.ALLY
+                    : Alignment.ENEMY;
+
+            enemy = null;
+            enemyID = -1;
+            enemySeen = false;
+        }
     }
 
+    private static final String SUMMONED_FLOORS = "summoned_floors";
+    private final HashSet<String> summonedFloors = new HashSet<>();
+    private static String currentFloorKey() {
+        return Dungeon.cycle
+                + ":" + Dungeon.branch
+                + ":" + Dungeon.depth
+                + ":" + Dungeon.level.getClass().getName();
+    }
 
         public static class GuardianKnight extends RedGuard {
             {
@@ -402,7 +414,7 @@ public class RedBloodMoon extends MeleeWeapon implements Item.LengedsItem {
         }
         public void onUnitDeath() {
             // 每有一个单位死亡，持续时间增加5回合。
-            spend(-5f);
+            spend(5f);
             extraCooldown += 10;
         }
 
@@ -611,6 +623,11 @@ public class RedBloodMoon extends MeleeWeapon implements Item.LengedsItem {
     }
 
     @Override
+    public String defaultAction() {
+        return AC_MAGIC;
+    }
+
+    @Override
     public void execute(Hero hero, String action) {
         super.execute(hero, action);
 
@@ -634,6 +651,13 @@ public class RedBloodMoon extends MeleeWeapon implements Item.LengedsItem {
         int level = buffedLvl();
         // 只补齐英雄自己的守卫。
         ensureGuardians(hero, level);
+        //记录该层
+        cleanupBrokenGuards();
+        ensureGuardians(hero, buffedLvl());
+        RedBloodMoon sword = swordHeldBy(hero);
+        if (sword != null) {
+            sword.summonedFloors.add(currentFloorKey());
+        }
         // 回复当前层所有红魔守卫，不改变它们原来的召唤等级。
         for (Mob mob : Dungeon.level.mobs.toArray(new Mob[0])) {
             if (mob instanceof RedGuard && mob.isAlive()) {
@@ -734,7 +758,8 @@ public class RedBloodMoon extends MeleeWeapon implements Item.LengedsItem {
         if (hero == null) {
             return;
         }
-
+        // 此时 Actor.init() 已完成，持有者和武器都能可靠恢复。
+        refreshGuardFactions();
         ArrayList<Char> holders = new ArrayList<>();
 
         if (swordHeldBy(hero) != null) {
@@ -743,27 +768,60 @@ public class RedBloodMoon extends MeleeWeapon implements Item.LengedsItem {
 
         for (Mob mob : Dungeon.level.mobs.toArray(new Mob[0])) {
             if (mob instanceof Statue || mob instanceof Ghost) {
-                if (swordHeldBy(mob) != null && !holders.contains(mob)) {
+                if (swordHeldBy(mob) != null
+                        && !holders.contains(mob)) {
                     holders.add(mob);
                 }
             }
         }
-
+        String floorKey = currentFloorKey();
         for (Char holder : holders) {
             RedBloodMoon sword = swordHeldBy(holder);
 
-            if (sword != null) {
-                ensureGuardians(
-                        holder,
-                        sword.buffedLvl()
-                );
+            if (sword == null) {
+                continue;
             }
+            /**
+             * 该剑已经在该层召唤过：
+             * 无论守卫死亡、读档还是返回该层，都不自动补兵。
+             */
+            if (sword.summonedFloors.contains(floorKey)) {
+                continue;
+            }
+            /**
+             * 兼容旧存档：
+             * 如果该层已经有这只剑的守卫，只补记楼层，不再补齐缺少的类型。
+             */
+            if (!hasAnyGuardFor(holder)) {
+                ensureGuardians(holder, sword.buffedLvl());
+            }
+            sword.summonedFloors.add(floorKey);
         }
+        // 新召唤的守卫也立即获得正确阵营。
+        refreshGuardFactions();
 
         RedBloodMoon heroSword = swordHeldBy(hero);
 
         if (heroSword != null && heroSword.magicCooldown > 0) {
             Buff.affect(hero, SwordCooldown.class);
+        }
+    }
+
+    private static boolean hasAnyGuardFor(Char holder) {
+        for (Mob mob : Dungeon.level.mobs.toArray(new Mob[0])) {
+            if (mob instanceof RedGuard
+                    && ((RedGuard) mob).ownerId() == holder.id()) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+    private static void refreshGuardFactions() {
+        for (Mob mob : Dungeon.level.mobs.toArray(new Mob[0])) {
+            if (mob instanceof RedGuard) {
+                ((RedGuard) mob).refreshFaction();
+            }
         }
     }
 
@@ -869,12 +927,23 @@ public class RedBloodMoon extends MeleeWeapon implements Item.LengedsItem {
     public void storeInBundle(Bundle bundle) {
         super.storeInBundle(bundle);
         bundle.put(MAGIC_COOLDOWN, magicCooldown);
+        bundle.put(SUMMONED_FLOORS, summonedFloors.toArray(new String[0]));
     }
 
     @Override
     public void restoreFromBundle(Bundle bundle) {
         super.restoreFromBundle(bundle);
         magicCooldown = bundle.getInt(MAGIC_COOLDOWN);
+        summonedFloors.clear();
+
+        if (bundle.contains(SUMMONED_FLOORS)) {
+            String[] floors = bundle.getStringArray(SUMMONED_FLOORS);
+            if (floors != null) {
+                for (String floor : floors) {
+                    summonedFloors.add(floor);
+                }
+            }
+        }
     }
 
     @Override
@@ -907,28 +976,18 @@ public class RedBloodMoon extends MeleeWeapon implements Item.LengedsItem {
                 : 2;
 
         if (levelKnown) {
-            return Messages.get(
-                    this,
-                    "ability_desc",
+            return Messages.get(this, "ability_desc",
                     augment.damageFactor(min() + dmgBoost),
                     augment.damageFactor(max() + dmgBoost)
             );
         }
-
-        return Messages.get(
-                this,
-                "typical_ability_desc",
-                min(0) + dmgBoost,
-                max(0) + dmgBoost
-        );
+        return Messages.get(this, "typical_ability_desc", min(0) + dmgBoost, max(0) + dmgBoost);
     }
 
     @Override
     public String upgradeAbilityStat(int level) {
         int dmgBoost = (int) (2.5f + level);
-        return augment.damageFactor(min(level) + dmgBoost)
-                + "-"
-                + augment.damageFactor(max(level) + dmgBoost);
+        return augment.damageFactor(min(level) + dmgBoost) + "-" + augment.damageFactor(max(level) + dmgBoost);
     }
 
     private static void cleanupBrokenGuards() {
@@ -940,9 +999,7 @@ public class RedBloodMoon extends MeleeWeapon implements Item.LengedsItem {
             }
 
             RedGuard guard = (RedGuard) mob;
-            String key = guard.getClass().getName()
-                    + ":"
-                    + guard.ownerId();
+            String key = guard.getClass().getName() + ":" + guard.ownerId();
 
             if (guard.ownerId() <= 0 || !seen.add(key)) {
                 if (mob.sprite != null) {
