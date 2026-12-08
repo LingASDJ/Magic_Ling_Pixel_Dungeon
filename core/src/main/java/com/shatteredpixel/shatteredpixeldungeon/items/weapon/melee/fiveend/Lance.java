@@ -71,6 +71,10 @@ public class Lance extends MeleeWeapon implements MoveListener {
     @Override
     public int reachFactor(Char owner) {
         int reach = super.reachFactor(owner);
+        if (isBrawlerUnarmed(owner)) {
+            return reach;
+        }
+
         LanceCharge charge = owner == null ? null : owner.buff(LanceCharge.class);
         if (charge != null) {
             reach += charge.leapBonus;

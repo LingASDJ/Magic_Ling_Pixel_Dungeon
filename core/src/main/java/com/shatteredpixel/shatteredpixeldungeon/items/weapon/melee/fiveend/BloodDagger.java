@@ -40,6 +40,10 @@ public class BloodDagger extends MeleeWeapon {
     @Override
     public int reachFactor(Char owner) {
         int reach = super.reachFactor(owner);
+        if (isBrawlerUnarmed(owner)) {
+            return reach;
+        }
+
         RchGet buff = owner == null ? null : owner.buff(RchGet.class);
         if (buff != null) {
             reach += buff.stacks();

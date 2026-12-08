@@ -128,6 +128,22 @@ public class Corrosion extends Buff implements Hero.Doom, DotBuff {
 	}
 
 	@Override
+	public void dotAdvanceTickAfterProc() {
+		if (damage < (Dungeon.scalingDepth() / 2) + 2) {
+			damage++;
+		} else {
+			damage += 0.5f;
+		}
+
+		if (!agonyFrozen()) {
+			left--;
+			if (left <= 0) {
+				detach();
+			}
+		}
+	}
+
+	@Override
 	public String desc() {
 		return Messages.get(this, "desc", dispTurns(left), (int)damage);
 	}

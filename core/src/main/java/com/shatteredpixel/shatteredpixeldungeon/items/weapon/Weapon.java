@@ -153,9 +153,7 @@ abstract public class Weapon extends KindOfWeapon {
 	@Override
 	public int proc( Char attacker, Char defender, int damage ) {
 		
-		if (enchantment != null && attacker.buff(MagicImmune.class) == null) {
-			damage = enchantment.proc( this, attacker, defender, damage );
-		}
+		damage = procEnchantmentOnly(attacker, defender, damage);
 		
 		if (!levelKnown && attacker == hero) {
 			float uses = Math.min( availableUsesToID, Talent.itemIDSpeedFactor(hero, this) );
@@ -173,6 +171,17 @@ abstract public class Weapon extends KindOfWeapon {
 					Badges.validateItemLevelAquired(this);
 				}
 			}
+		}
+
+		return damage;
+	}
+
+	/**
+	 * 只执行武器附魔，不执行具体武器重写的 proc 特效。
+	 */
+	public int procEnchantmentOnly(Char attacker, Char defender, int damage) {
+		if (enchantment != null && attacker.buff(MagicImmune.class) == null) {
+			damage = enchantment.proc(this, attacker, defender, damage);
 		}
 
 		return damage;
@@ -301,23 +310,31 @@ abstract public class Weapon extends KindOfWeapon {
 		return multi;
 	}
 
+	protected boolean isBrawlerUnarmed(Char owner) {
+		return owner instanceof Hero
+				&& RingOfForce.fightingUnarmed((Hero) owner);
+	}
+
 	@Override
 	public int reachFactor(Char owner) {
-		int reach = RCH;
-		if(this instanceof SDBSword){
+		boolean unarmed = isBrawlerUnarmed(owner);
+
+		int reach = unarmed ? 1 : RCH;
+
+		if (!unarmed && this instanceof SDBSword) {
 			return 2;
 		}
-		if(Dungeon.branch == 1 && Dungeon.depth == 31){
+
+		if (!unarmed && Dungeon.branch == 1 && Dungeon.depth == 31) {
 			reach = 1;
 		}
-		if (owner instanceof Hero && RingOfForce.fightingUnarmed((Hero) owner)){
-			reach = 1; //brawlers stance benefits from enchantments, but not innate reach
-			if (!RingOfForce.unarmedGetsWeaponEnchantment((Hero) owner)){
-				return reach;
-			}
+
+		if (unarmed && !RingOfForce.unarmedGetsWeaponEnchantment((Hero) owner)) {
+			return reach;
 		}
+
 		// 德诺尔的镰刀特判
-		if (this instanceof DenorScythe){
+		if (!unarmed && this instanceof DenorScythe){
 			if (owner.buff(DenorScythe.ExtendedReach.class) != null){
 				reach+=((DenorScythe)this).extraReach;
 			}

@@ -70,8 +70,13 @@ public class MagneticHammer extends MeleeWeapon {
                             attacker instanceof Hero ? (Hero) attacker : null
                     );
                 }
+
+                dot.dotAdvanceTickAfterProc();
+
+                if (!defender.isAlive()) {
+                    break;
+                }
             }
-            dot.dotShrinkTurns(extra);
         }
 
         return super.proc(attacker, defender, damage);

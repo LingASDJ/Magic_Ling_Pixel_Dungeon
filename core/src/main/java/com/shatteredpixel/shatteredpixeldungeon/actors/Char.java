@@ -150,6 +150,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.props.PureRouge;
 import com.shatteredpixel.shatteredpixeldungeon.items.quest.Pickaxe;
 import com.shatteredpixel.shatteredpixeldungeon.items.quest.RandomChest;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfElements;
+import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfForce;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfRetribution;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfTeleportation;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfChallenge;
@@ -748,7 +749,8 @@ public abstract class Char extends Actor {
 				}
 			}
 			// 命中后触发武器的命中后效果，也就是所谓的命中后钩子
-			if (this instanceof Hero) {
+			if (this instanceof Hero
+					&& !RingOfForce.fightingUnarmed((Hero) this)) {
 				KindOfWeapon w = ((Hero) this).belongings.attackingWeapon();
 				if (w != null) w.onAttackHit(this, enemy, effectiveDamage);
 			}
