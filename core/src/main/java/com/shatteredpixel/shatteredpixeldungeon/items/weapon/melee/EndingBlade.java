@@ -701,6 +701,10 @@ public class EndingBlade extends MeleeWeapon {
 
     @Override
     public int reachFactor(Char owner) {
+        if (isBrawlerUnarmed(owner)) {
+            return super.reachFactor(owner);
+        }
+
         int lvl = level();
         if (lvl >= 11) {
             return 3;

@@ -6,12 +6,20 @@ package com.shatteredpixel.shatteredpixeldungeon.actors.buffs;
  */
 public interface DotBuff {
 
-    /** 立刻结算一次该效果一回合的伤害 */
+    /** 获取该效果单回合应结算的伤害。 */
     int dotTickDamage();
 
-    /** 剩余回合数；没有回合概念的效果返回 0 */
+    /** 获取剩余回合数；没有回合数概念的效果返回 0。 */
     float dotLeftTurns();
 
-    /** 削减剩余回合数（不高于 0 时由实现方自行 detach） */
+    /** 削减剩余回合数；数值不高于 0 时由实现类负责解除状态。 */
     void dotShrinkTurns(float turns);
+
+    /**
+     * 外部结算一次伤害后，推进该效果的一回合状态。
+     * 具有特殊成长或衰减规则的效果可以覆盖此方法。
+     */
+    default void dotAdvanceTickAfterProc() {
+        dotShrinkTurns(1f);
+    }
 }

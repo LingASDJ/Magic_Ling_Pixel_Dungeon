@@ -185,6 +185,17 @@ public class Bleeding extends Buff implements DotBuff {
 	}
 
 	@Override
+	public void dotAdvanceTickAfterProc() {
+		if (!agonyFrozen()) {
+			level = Random.NormalFloat(level / 2f, level);
+		}
+
+		if (level < 0.5f) {
+			detach();
+		}
+	}
+
+	@Override
 	public String desc() {
 		return Messages.get(this, "desc", Math.round(level));
 	}

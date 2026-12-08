@@ -83,6 +83,17 @@ public class Poison extends Buff implements Hero.Doom, DotBuff {
 	public void extend( float duration ) {
 		this.left += duration;
 	}
+
+	/**
+	 * Adds duration on every application and updates attribution to the latest hero source.
+	 */
+	public void extendWithHero(float duration, Hero sourceHero) {
+		extend(duration);
+
+		if (sourceHero != null) {
+			sourceHeroId = sourceHero.id();
+		}
+	}
 	
 	@Override
 	public int icon() {

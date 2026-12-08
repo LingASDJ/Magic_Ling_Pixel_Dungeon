@@ -41,10 +41,8 @@ public class SerratedRuneSword extends MeleeWeapon {
     public int proc(Char attacker, Char defender, int damage) {
         if (damage > 0) {
             float bleed = damage * 0.2f;
-            // 附魔强度增幅流血值
-            if (enchantment != null) {
-                bleed *= Math.max(1f, RingOfArcana.enchantPowerMultiplier(attacker));
-            }
+            // 奥术之戒等附魔强度效果直接增幅流血值。
+            bleed *= Math.max(1f, RingOfArcana.enchantPowerMultiplier(attacker));
             Bleeding b = Buff.affect(defender, Bleeding.class);
             b.setWithHero(bleed, getClass(), attacker instanceof Hero ? (Hero) attacker : null);
         }
