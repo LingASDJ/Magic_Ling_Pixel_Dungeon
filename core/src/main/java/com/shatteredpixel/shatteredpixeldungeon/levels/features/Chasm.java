@@ -67,6 +67,10 @@ public class Chasm implements Hero.Doom {
 	private static int heroPos;
 	
 	public static void heroJump( final Hero hero ) {
+		// 标题演示：AI 操控时不弹“跳楼”确认，避免打断演示；玩家试玩时正常弹确认
+		if (GameScene.demoMode && !GameScene.demoPlayerInControl) {
+			return;
+		}
 		heroPos = hero.pos;
 		Game.runOnRenderThread(new Callback() {
 			@Override
@@ -122,7 +126,13 @@ public class Chasm implements Hero.Doom {
 	public static void heroFall( int pos ) {
 
 		jumpConfirmed = false;
-				
+
+		// 标题演示：试玩中跳楼则留在演示世界内换到下一层（不进入真实游戏/存档）
+		if (GameScene.demoMode && GameScene.demoPlayerInControl) {
+			GameScene.requestDemoLevel(Dungeon.depth + 1, Dungeon.branch);
+			return;
+		}
+
 		Sample.INSTANCE.play( Assets.Sounds.FALLING );
 
 		Level.beforeTransition();

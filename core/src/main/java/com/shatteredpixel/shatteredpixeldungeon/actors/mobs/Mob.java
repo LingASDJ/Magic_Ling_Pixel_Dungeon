@@ -181,6 +181,16 @@ public abstract class Mob extends Char {
 	protected boolean enemySeen;
 	protected boolean alerted = false;
 
+	/**
+	 * 演示用：渲染线程请求重置该怪物的敌对目标。
+	 * 渲染线程只置标记，实际清理在 Actor 线程的 act() 里完成，避免与回合处理竞争。
+	 */
+	public volatile boolean pendingAggroReset = false;
+
+	public void requestAggroReset() {
+		pendingAggroReset = true;
+	}
+
 	public boolean isAnimal = false;
 
 	public boolean firstAttack = false;
@@ -507,6 +517,16 @@ public abstract class Mob extends Char {
 	protected boolean act() {
 
 		super.act();
+
+		// 演示世界：渲染线程请求过的目标重置在这里安全执行（本方法运行在 Actor 线程）
+		if (pendingAggroReset) {
+			pendingAggroReset = false;
+			enemy = null;
+			if (state == HUNTING) {
+				state = WANDERING;
+			}
+		}
+
 		NoteOfBzmdr noteOfBzmdr = Dungeon.hero.belongings.getItem(NoteOfBzmdr.class);
 		float exView;
 		if(noteOfBzmdr != null){
@@ -782,6 +802,15 @@ public abstract class Mob extends Char {
 
                 //if we are an enemy...
             } else if (alignment == Alignment.ENEMY) {
+				//标题演示：全敌对世界，其它怪物也是目标，会自相残杀
+				if (GameScene.demoAllHostile) {
+					for (Mob mob : Dungeon.level.mobs)
+						if (mob != this && mob.alignment == Alignment.ENEMY
+								&& inFov(mob) && mob.invisible <= 0
+								&& !mob.isInvulnerable(getClass()))
+							enemies.add(mob);
+				}
+
 				for (Mob mob : Dungeon.level.mobs)
 					if (mob instanceof DemonFodder && inFov(mob) && mob.invisible <= 0)
 						enemies.add(mob);

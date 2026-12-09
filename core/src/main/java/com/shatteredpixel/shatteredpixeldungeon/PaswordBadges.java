@@ -34,6 +34,10 @@ public class PaswordBadges {
         displayBadge( PaswordBadges.Badge.RESET_DAY );
     }
 
+    public static void DEMO_CLEAR() {
+        displayBadge( Badge.DEMO_CLEAR );
+    }
+
     public static void BOSSRUSH() {
         displayBadge( PaswordBadges.Badge.BRCLER );
     }
@@ -221,8 +225,9 @@ public class PaswordBadges {
 
         FLOWER_HOME     (19,true,true),
         RESET_DAY(20),
-        KILL_YOGSTS(32),
-        DEMO_CLEAR(21);
+        DEMO_CLEAR(21),
+
+        KILL_YOGSTS(32);
 
         public boolean meta;
 

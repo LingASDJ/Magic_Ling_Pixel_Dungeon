@@ -428,6 +428,17 @@ public class StatusPane extends Component {
 		counter.point(busy.center());
 	}
 
+	/** 演示 HUD 用：隐藏左侧的快捷栏页指示器和 buff 图标，只保留血量/经验等主信息。 */
+	public void hideLeftIndicators() {
+		page.setPos(0, 1000);
+		pageb.setPos(0, 1000);
+		bossselect.setPos(0, 1000);
+		holidayselect.setPos(0, 1000);
+		buffs.setPos(0, 1000);
+		buffs.visible = false;
+		buffs.active = false;
+	}
+
 	private static final int[] warningColors = new int[]{0x660000, 0xCC0000, 0x660000};
 	private float time;
 	@Override
