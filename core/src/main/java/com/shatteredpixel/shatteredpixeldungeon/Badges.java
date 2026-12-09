@@ -226,6 +226,12 @@ public class Badges {
 		store( bundle, local );
 	}
 
+	public static void resetForReload(){
+		// 演示世界隔离用：丢弃内存中演示期间产生的徽章状态，下次 loadGlobal() 从磁盘重读真实进度
+		global = null;
+		saveNeeded = false;
+	}
+
 	public static void loadGlobal() {
 		if (global == null) {
 			try {
@@ -239,6 +245,8 @@ public class Badges {
 	}
 
 	public static void saveGlobal() {
+		// 演示世界不写真实存档
+		if (com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene.demoMode) return;
 		if (saveNeeded) {
 
 			Bundle bundle = new Bundle();

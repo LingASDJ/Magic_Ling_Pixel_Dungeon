@@ -917,6 +917,8 @@ public class Dungeon {
 	}
 
 	public static void saveAll() throws IOException {
+		// 演示世界不写真实存档
+		if (com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene.demoMode) return;
 		if (hero != null && (hero.isAlive() || WndResurrect.instance != null)) {
 
 			Actor.fixTime();

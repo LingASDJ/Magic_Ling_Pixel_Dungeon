@@ -2466,6 +2466,15 @@ public class Hero extends Char {
 
 		} else if (!level.locked && transition != null && transition.inside(pos)) {
 
+			// 标题演示：玩家试玩时换层留在演示世界内（不进入真实游戏、不写真实存档）
+			if (GameScene.demoMode) {
+				if (GameScene.demoPlayerInControl) {
+					GameScene.requestDemoLevel(transition.destDepth, transition.destBranch);
+				}
+				ready();
+				return false;
+			}
+
 			if (level.activateTransition(this, transition)){
 				curAction = null;
 			} else {
@@ -3744,6 +3753,12 @@ public class Hero extends Char {
 
 	@Override
 	public void die( Object cause ) {
+
+		// 标题演示：玩家试玩中死亡时，直接重置到下一张演示地图，而不是进入正常死亡流程
+		if (GameScene.demoMode && GameScene.demoPlayerInControl) {
+			com.shatteredpixel.shatteredpixeldungeon.scenes.demo.TitleDemoScene.onDemoPlayerDeath();
+			return;
+		}
 
 		curAction = null;
 

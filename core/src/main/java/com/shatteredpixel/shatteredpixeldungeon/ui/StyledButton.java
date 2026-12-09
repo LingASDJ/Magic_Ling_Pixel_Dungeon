@@ -144,6 +144,11 @@ public class StyledButton extends Button {
 		return text.text();
 	}
 
+	/** 供竖排文字等特殊排版使用。 */
+	public RenderedTextBlock textBlock(){
+		return text;
+	}
+
 	public void textColor( int value ) {
 		text.hardlight( value );
 	}
