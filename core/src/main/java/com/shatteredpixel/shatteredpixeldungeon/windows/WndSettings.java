@@ -473,11 +473,11 @@ public class WndSettings extends WndTabbed {
 				add(optUIMode);
 			}
 
-			if ((int)Math.ceil(2* Game.density) < PixelScene.maxDefaultZoom) {
+			if (PixelScene.minUserZoom < PixelScene.maxDefaultZoom) {
 				optUIScale = new OptionSlider(Messages.get(this, "scale"),
-						(int)Math.ceil(2* Game.density)+ "X",
+						PixelScene.minUserZoom + "X",
 						PixelScene.maxDefaultZoom + "X",
-						(int)Math.ceil(2* Game.density),
+						PixelScene.minUserZoom,
 						PixelScene.maxDefaultZoom ) {
 					@Override
 					protected void onChange() {

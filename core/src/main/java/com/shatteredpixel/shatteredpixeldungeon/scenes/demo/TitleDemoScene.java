@@ -1,6 +1,7 @@
 package com.shatteredpixel.shatteredpixeldungeon.scenes.demo;
 
 import com.badlogic.gdx.Gdx;
+import com.badlogic.gdx.graphics.Pixmap;
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Challenges;
@@ -27,6 +28,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.NPC;
 import com.shatteredpixel.shatteredpixeldungeon.custom.utils.NetIcons;
+import com.shatteredpixel.shatteredpixeldungeon.effects.BadgeBanner;
 import com.shatteredpixel.shatteredpixeldungeon.effects.BannerSprites;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Fireball;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Flare;
@@ -69,6 +71,7 @@ import com.shatteredpixel.shatteredpixeldungeon.scenes.TitleScene;
 import com.shatteredpixel.shatteredpixeldungeon.services.daily.DailyConfig;
 import com.shatteredpixel.shatteredpixeldungeon.services.news.News;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.HeroSkins;
+import com.shatteredpixel.shatteredpixeldungeon.sprites.HeroSprite;
 import com.shatteredpixel.shatteredpixeldungeon.tiles.DungeonTilemap;
 import com.shatteredpixel.shatteredpixeldungeon.ui.EndButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.IconButton;
@@ -103,11 +106,13 @@ import java.net.URL;
 import java.net.URLConnection;
 import java.text.SimpleDateFormat;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Calendar;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -684,24 +689,79 @@ public class TitleDemoScene extends GameScene {
 	/** 随机一个演示皮肤索引（包含图集内皮肤和注册的特殊皮肤）。 */
 	private static int randomSkin(HeroClass cls) {
 		try {
-			Image sheet = new Image(cls.GetSkinAssest());
-			int count = Math.max(1, sheet.texture.width / 64);
-			for (int index : HeroSkins.registeredSkins(cls)) {
-				count = Math.max(count, index + 1);
+			int frameH = HeroSprite.FRAME_HEIGHT;
+			int rows = 0;
+			List<Integer> candidates = new ArrayList<>();
+
+			Pixmap pixmap = null;
+			try {
+				// 皮肤图集是“每行一个皮肤”，行数 = 图集高度 / 单帧高度。
+				// 只挑有实际像素内容的行，避免随机到图集里的空白皮肤区域。
+				pixmap = new Pixmap(Gdx.files.internal(cls.GetSkinAssest()));
+				rows = Math.max(1, pixmap.getHeight() / frameH);
+				for (int row = 0; row < rows; row++) {
+					if (row == 4) {
+						continue; // 索引 4 是人格解体联动皮，贴图未完成
+					}
+					if (hasContent(pixmap, row, frameH)) {
+						candidates.add(row);
+					}
+				}
+			} finally {
+				if (pixmap != null) {
+					pixmap.dispose();
+				}
 			}
-			// 皮肤槽位 4 是人格解体联动皮（贴图未完成），演示随机时避开它
-			int skin = Random.Int(count);
-			int guard = 0;
-			while (skin == 4 && ++guard < 16) {
-				skin = Random.Int(count);
+
+			// 注册了独立精灵的额外皮肤（不依赖图集行，可以正常显示）
+			if (rows > 0) {
+				for (int index : HeroSkins.registeredSkins(cls)) {
+					if (index < rows || candidates.contains(index)) {
+						continue;
+					}
+					HeroSkins.SkinDef def = HeroSkins.get(cls, index);
+					if (def != null && def.spriteFactory != null) {
+						candidates.add(index);
+					}
+				}
 			}
-			if (skin == 4) {
-				skin = 0;
+
+			if (candidates.isEmpty()) {
+				return 0;
 			}
-			return skin;
+			return candidates.get(Random.Int(candidates.size()));
 		} catch (Throwable ignored) {
+			// 读取像素失败时退化为按行数随机（仍然排除未完成的索引 4）
+			try {
+				Image sheet = new Image(cls.GetSkinAssest());
+				int rows = Math.max(1, sheet.texture.height / HeroSprite.FRAME_HEIGHT);
+				List<Integer> fallback = new ArrayList<>();
+				for (int i = 0; i < rows; i++) {
+					if (i != 4) {
+						fallback.add(i);
+					}
+				}
+				if (!fallback.isEmpty()) {
+					return fallback.get(Random.Int(fallback.size()));
+				}
+			} catch (Throwable ignored2) {
+			}
 			return 0;
 		}
+	}
+
+	/** 检查皮肤图集某一行是否有实际像素（全透明行 = 未完成的空白皮肤）。 */
+	private static boolean hasContent(Pixmap pixmap, int row, int frameH) {
+		int top = row * frameH;
+		int bottom = Math.min(pixmap.getHeight(), top + frameH);
+		for (int y = top; y < bottom; y++) {
+			for (int x = 0; x < pixmap.getWidth(); x++) {
+				if ((pixmap.getPixel(x, y) & 0xFF) != 0) {
+					return true;
+				}
+			}
+		}
+		return false;
 	}
 
 	/** 按区域给演示角色配装：武器/护甲/神器/戒指/投掷/药水，以及专精职业。 */
@@ -915,7 +975,7 @@ public class TitleDemoScene extends GameScene {
 		int zeroChance = Badges.isUnlocked(Badges.Badge.KILL_MORES) ? 22 : 10;
 		if (Random.Int(100) < zeroChance) {
 			Statistics.Hollow_Holiday = true;
-			return Random.IntRange(26, 30);
+			return Random.IntRange(27, 30);
 		}
 		int d;
 		do {
@@ -1834,14 +1894,17 @@ public class TitleDemoScene extends GameScene {
 		float w = PixelScene.uiCamera.width;
 		float h = PixelScene.uiCamera.height;
 
-		// 竖屏时按钮更窄，文字整体缩小一档
+		// 竖屏/手机横屏（高密度缩放下 uiCamera 高度较小）时按钮更窄，文字整体缩小一档
 		boolean portrait = h > w;
-		int playFont = portrait ? 8 : 9;
-		int rowFont = portrait ? 7 : 8;
-		int smallFont = portrait ? 6 : 7;
+		// 手机横屏在 7x 左右的 UI 缩放下，uiCamera 高度只有约 180，属于紧凑布局
+		boolean compact = h < 200f;
+		int playFont = (portrait || compact) ? 8 : 9;
+		int rowFont = (portrait || compact) ? 7 : 8;
+		int smallFont = (portrait || compact) ? 6 : 7;
 
 		Image title = BannerSprites.get(BannerSprites.Type.PIXEL_DUNGEON);
-		float scale = Math.min(1f, Math.min(w * 0.92f / title.width(), h * 0.38f / title.height()));
+		float scale = Math.min(1f, Math.min(w * 0.92f / title.width(),
+				h * (compact ? 0.33f : 0.38f) / title.height()));
 		title.scale.set(scale);
 		title.x = (w - title.width()) / 2f;
 		title.y = 12;
@@ -1936,6 +1999,32 @@ public class TitleDemoScene extends GameScene {
 			@Override
 			protected void onClick() {
 				enterGame();
+			}
+			@Override
+			public void update() {
+				super.update();
+
+				if(TitleScene.NightDay){
+					textColor(ColorMath.interpolate( 0xFFFFFF, Window.CBLACK,
+							0.1f + (float)Math.sin(Game.timeTotal*5)/2f));
+					text(Messages.get(TitleScene.class, "dark"));
+					icon(BadgeBanner.image(Badges.Badge.STORM.image));
+				} else if (TitleScene.Reusable){
+					textColor(ColorMath.interpolate( 0xFFFFFF, Window.CYELLOW,
+							0.5f + (float)Math.sin(Game.timeTotal*5)/2f));
+					text(Messages.get(TitleScene.class, "go"));
+					icon(BadgeBanner.image(Badges.Badge.HAPPY_END.image));
+				} else if(TitleScene.NTP_ERROR){
+					textColor(ColorMath.interpolate( 0xFFFFFF, Window.GDX_COLOR,
+							0.5f + (float)Math.sin(Game.timeTotal*5)/2f));
+					text(Messages.get(TitleScene.class, "ntp"));
+					icon(NetIcons.get(NetIcons.ALERT));
+				} else if(TitleScene.NTP_NOINTER){
+					textColor(ColorMath.interpolate( 0xFFFFFF, Window.WATA_COLOR,
+							0.5f + (float)Math.sin(Game.timeTotal*5)/2f));
+					text(Messages.get(TitleScene.class, "ntp_ns"));
+					icon(NetIcons.get(NetIcons.ALERT));
+				}
 			}
 		};
 		btnPlay.icon(new Image(Icons.get(Icons.ENTER)));
@@ -2095,13 +2184,15 @@ public class TitleDemoScene extends GameScene {
 		btnChanges.textBelowIcon = true;
 		btnAbout.textBelowIcon = true;
 
-		float smallH = 26f;
-		float smallGap = portrait ? 8f : 6f;
-		float btnH = portrait ? 26f : BTN_HEIGHT;
+		// 第二/三行按钮是“图标在上、文字在下”，高度必须容纳 图标16 + 间距2 + 文字行高
+		float smallH = 28f;
+		float smallGap = portrait ? 8f : (compact ? 4f : 6f);
+		float btnH = portrait ? 26f : (compact ? 20f : BTN_HEIGHT);
+		float bottomMargin = compact ? 18f : 24f;
 		float iconSize = 18f;
 		float iconGap = 2f;
 		// 底部留出图标按钮的位置；从底部往上排：最底行 5 个文字按钮，上一行 4 个常用入口，第一行 进入地牢/联机
-		float newRowY = h - 24 - smallH;
+		float newRowY = h - bottomMargin - smallH;
 		float rowY = newRowY - smallH - smallGap;
 		float playY = rowY - smallGap - btnH;
 
