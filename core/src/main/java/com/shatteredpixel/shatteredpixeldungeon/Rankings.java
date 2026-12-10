@@ -43,6 +43,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.Trinket;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Notes;
 import com.shatteredpixel.shatteredpixeldungeon.levels.tomb.PalePalaceBossLevel;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
+import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.ui.QuickSlotButton;
 import com.watabou.noosa.Game;
 import com.watabou.utils.Bundlable;
@@ -112,6 +113,9 @@ public enum Rankings {
     public int localWon;
 
     public void submit(boolean win, Object cause) {
+
+        // 标题演示：试玩成绩不写入真实排行榜
+        if (GameScene.demoMode) return;
 
         load();
 

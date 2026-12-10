@@ -263,6 +263,7 @@ import com.shatteredpixel.shatteredpixeldungeon.plants.Swiftthistle;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.AlchemyScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
+import com.shatteredpixel.shatteredpixeldungeon.scenes.demo.TitleDemoScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.CharSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.HeroSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
@@ -3754,9 +3755,14 @@ public class Hero extends Char {
 	@Override
 	public void die( Object cause ) {
 
-		// 标题演示：玩家试玩中死亡时，直接重置到下一张演示地图，而不是进入正常死亡流程
-		if (GameScene.demoMode && GameScene.demoPlayerInControl) {
-			com.shatteredpixel.shatteredpixeldungeon.scenes.demo.TitleDemoScene.onDemoPlayerDeath();
+		// 标题演示：任何情况下都不进入正常死亡流程，直接重置到下一张演示地图
+		if (GameScene.demoMode) {
+			// 立即让演示的 Actor 线程停止处理，避免切换场景时还有角色/状态继续访问旧关卡
+			if (Actor.processing()) {
+				Actor.keepActorThreadAlive = false;
+				Thread.currentThread().interrupt();
+			}
+			TitleDemoScene.onDemoPlayerDeath();
 			return;
 		}
 

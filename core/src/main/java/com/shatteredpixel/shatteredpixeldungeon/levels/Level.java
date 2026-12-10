@@ -764,11 +764,11 @@ public abstract class Level implements Bundlable {
 
 	//returns true if we immediately transition, false otherwise
 	public boolean activateTransition(Hero hero, LevelTransition transition){
-		if (com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene.demoMode){
+		if (GameScene.demoMode){
 			// 标题演示：玩家试玩时换层留在演示世界内（不进入真实游戏、不写真实存档）；
 			// AI 演示阶段则直接忽略，避免弹窗打断演示。
-			if (com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene.demoPlayerInControl) {
-				com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene.requestDemoLevel(
+			if (GameScene.demoPlayerInControl) {
+				GameScene.requestDemoLevel(
 						transition.destDepth, transition.destBranch);
 			}
 			return false;

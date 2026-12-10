@@ -715,6 +715,13 @@ public class Dungeon {
 
 		Actor.init();
 
+		// 换层时英雄会带着上一层的剩余行动时间进入新层：若该值比新层怪物的行动时间大，
+		// 英雄就会被怪物连续行动若干回合，表现为“上下楼后跳过自己的下一个回合”。
+		// 按“回合盘直接刷新”的策略处理：把英雄的行动时间刷新到新层当前时间，而不是跳过回合。
+		if (hero != null) {
+			hero.timeToNow();
+		}
+
 		level.addRespawner();
 
 		for(Mob m : level.mobs){
@@ -1110,6 +1117,8 @@ public class Dungeon {
 	}
 
 	public static void fail( Object cause ) {
+		// 标题演示：试玩中的死亡不计入排行榜/统计/成就
+		if (GameScene.demoMode) return;
 		if (WndResurrect.instance == null) {
 			updateLevelExplored();
 			Statistics.gameWon = false;
@@ -1122,6 +1131,8 @@ public class Dungeon {
 	}
 
 	public static void win( Object cause ) {
+		// 标题演示：试玩成绩不计入排行榜/统计/成就
+		if (GameScene.demoMode) return;
 
 		updateLevelExplored();
 		Statistics.gameWon = true;

@@ -121,7 +121,7 @@ public class StyledButton extends Button {
 	@Override
 	protected void onPointerDown() {
 		bg.brightness( 1.2f );
-		Sample.INSTANCE.play( Assets.Sounds.CLICK );
+		Sample.INSTANCE.playUi( Assets.Sounds.CLICK );
 	}
 
 	@Override

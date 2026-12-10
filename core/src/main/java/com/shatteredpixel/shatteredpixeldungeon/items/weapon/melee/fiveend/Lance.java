@@ -137,6 +137,8 @@ public class Lance extends MeleeWeapon implements MoveListener {
         LanceCharge charge = Buff.affect(hero, LanceCharge.class);
         charge.stacks = Math.min(100, charge.stacks + 33);
         charge.leapBonus = (int) (1 + 0.2f * buffedLvl());
+        // 技能获得的蓄力视同本回合已移动，避免在同回合结算时立刻被减半
+        charge.moved = true;
 
         hero.sprite.operate(hero.pos);
         GLog.p(Messages.get(this, "ability_used"));
@@ -177,6 +179,17 @@ public class Lance extends MeleeWeapon implements MoveListener {
 
         @Override
         public boolean act() {
+            // 蓄力是骑枪的专属状态：主手一旦不再是骑枪（切换/卸下武器），立即清除。
+            // 否则 onHeroMove 不会再被触发，moved 恒为 false，残留的层数会在之后每回合被减半。
+            if (!isHoldingLance()) {
+                if (target != null) {
+                    detach();
+                } else {
+                    Actor.remove(this);
+                }
+                return true;
+            }
+
             if (!moved) {
                 stacks /= 2;
             }
@@ -189,6 +202,10 @@ public class Lance extends MeleeWeapon implements MoveListener {
 
             spend(TICK);
             return true;
+        }
+
+        private boolean isHoldingLance() {
+            return target instanceof Hero && ((Hero) target).belongings.weapon() instanceof Lance;
         }
 
         @Override

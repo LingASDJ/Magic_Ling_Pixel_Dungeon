@@ -29,6 +29,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.bosses.tumulus.LichKing;
 import com.shatteredpixel.shatteredpixeldungeon.items.props.StarDust;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
+import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator;
 import com.watabou.noosa.Image;
 import com.watabou.utils.Random;
@@ -90,7 +91,7 @@ public class Buff extends Actor {
 
 		// 标题演示：AI 操控期间英雄免疫负面 Buff；正面 buff 正常保留，
 		// 避免依赖 buff 存在的武器/天赋逻辑在演示中空指针（如 TreeList 的护盾层数）。
-		if (com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene.demoBuffImmune
+		if (GameScene.demoBuffImmune
 				&& target instanceof Hero
 				&& this.type == buffType.NEGATIVE) {
 			// 免疫时也保留 target 引用：调用方经常直接使用 Buff.affect(...) 的返回值，

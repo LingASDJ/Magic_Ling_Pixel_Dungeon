@@ -1,5 +1,6 @@
 package com.shatteredpixel.shatteredpixeldungeon.scenes.demo;
 
+import com.badlogic.gdx.Gdx;
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Challenges;
@@ -48,6 +49,7 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition;
 import com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
+import com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp;
 import com.shatteredpixel.shatteredpixeldungeon.multiplayer.MpLobbyScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.AboutSelectScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.BackupSaveScene;
@@ -64,6 +66,8 @@ import com.shatteredpixel.shatteredpixeldungeon.scenes.StartScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.TexturePackScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.ThanksScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.TitleScene;
+import com.shatteredpixel.shatteredpixeldungeon.services.daily.DailyConfig;
+import com.shatteredpixel.shatteredpixeldungeon.services.news.News;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.HeroSkins;
 import com.shatteredpixel.shatteredpixeldungeon.tiles.DungeonTilemap;
 import com.shatteredpixel.shatteredpixeldungeon.ui.EndButton;
@@ -75,6 +79,7 @@ import com.shatteredpixel.shatteredpixeldungeon.ui.StatusPane;
 import com.shatteredpixel.shatteredpixeldungeon.ui.StyledButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Window;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndBag;
+import com.shatteredpixel.shatteredpixeldungeon.windows.WndHardNotification;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndMessage;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndSettings;
 import com.watabou.input.KeyEvent;
@@ -85,16 +90,27 @@ import com.watabou.noosa.Game;
 import com.watabou.noosa.Group;
 import com.watabou.noosa.Image;
 import com.watabou.noosa.audio.Music;
+import com.watabou.noosa.audio.Sample;
+import com.watabou.utils.ColorMath;
 import com.watabou.utils.DeviceCompat;
 import com.watabou.utils.GameMath;
 import com.watabou.utils.PointF;
 import com.watabou.utils.Random;
 import com.watabou.utils.Signal;
 
+import java.io.IOException;
+import java.net.URL;
+import java.net.URLConnection;
+import java.text.SimpleDateFormat;
 import java.util.ArrayDeque;
 import java.util.Arrays;
+import java.util.Calendar;
+import java.util.Date;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Locale;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 
 
@@ -211,10 +227,27 @@ public class TitleDemoScene extends GameScene {
 	public void create() {
 		// 标题演示统一播放 THEME，不播关卡/Boss 音乐
 		GameScene.demoMode = true;
+		// 玩家接管前，静音演示背景里的怪物/世界音效（按钮等 UI 音效不受影响）
+		Sample.muteWorldSounds = true;
 
 		// 新主界面由 WelcomeScene 直接进入，不会经过旧 TitleScene，这里补上自定义材质包加载
 		try {
 			TexturePackScene.loadCustomTexture();
+		} catch (Throwable ignored) {
+		}
+
+		// 与旧标题界面一致的基础初始化：
+		// 联机缓存清理、每日挑战恢复、挑战锁定修复、昼夜模式与 NTP 联网时间校验
+		// （Gift 礼包码与英雄选择页都依赖 TitleScene 的 NTP 校验结果）
+		try {
+			Mp.get().cleanupMultiplayerStorageOnStartup();
+			DailyConfig.restoreIfNeeded();
+			Dungeon.clearNextInitRules();
+			Calendar calendar = Calendar.getInstance();
+			int currentHour = calendar.get(Calendar.HOUR_OF_DAY);
+			Dungeon.whiteDaymode = currentHour > 7 && currentHour < 22;
+			Challenges.repairLockedSettings();
+			TitleScene.checkNTP(currentHour > 7 && currentHour < 22);
 		} catch (Throwable ignored) {
 		}
 
@@ -369,6 +402,15 @@ public class TitleDemoScene extends GameScene {
 			KeyEvent.removeKeyListener(keyListener);
 			keyListener = null;
 		}
+		// 先停止 Actor 线程，再清空 Dungeon 状态：
+		// 否则 Actor 线程可能还在结算怪物攻击（如 DM100 电击动画会用到 Dungeon.level），导致空指针
+		try {
+			GameScene.endActorThread();
+			waitForActorThread(2000, true);
+		} catch (Throwable ignored) {
+		}
+		// 离开演示：恢复世界音效
+		Sample.muteWorldSounds = false;
 		GameScene.demoMode = false;
 		GameScene.demoBuffImmune = false;
 		GameScene.demoAllHostile = false;
@@ -412,6 +454,100 @@ public class TitleDemoScene extends GameScene {
 		pendingClass = null;
 		pendingKeepControl = false;
 		ShatteredPixelDungeon.switchNoFade(TitleDemoScene.class);
+	}
+
+	/**
+	 * 进入地牢：与旧标题界面一致，先处理 NTP/联网校验结果。
+	 * 消息沿用旧标题界面匿名类的资源 key（scenes.titlescene$5.*）。
+	 */
+	private void enterGame() {
+		if (TitleScene.NTP_ERROR) {
+			ExecutorService executor = Executors.newSingleThreadExecutor();
+			executor.submit(() -> {
+				try {
+					// NTP 服务器有严重延迟，直接使用百度的地址进行监测
+					String ntpServer;
+					switch (SPDSettings.language()) {
+						default:
+						case CHINESE:
+							ntpServer = "www.baidu.com";
+							break;
+						case GREEK:
+						case ENGLISH:
+						case RUSSIAN:
+						case JAPANESE:
+						case HARDCHINESE:
+							ntpServer = "www.bing.com";
+							break;
+					}
+					URL url = new URL("https://" + ntpServer);
+					URLConnection conn = url.openConnection();
+					conn.connect();
+					long dateL = conn.getDate();
+					Date onlineDate = new Date(dateL);
+
+					Date localDate = new Date(); // 获取本地时间
+					String strDateFormat = "yyyy-MM-dd";
+					SimpleDateFormat dateFormat = new SimpleDateFormat(strDateFormat, Locale.getDefault());
+					String onlineTimeStr = dateFormat.format(onlineDate); // 在线时间的字符串表示
+					String localTimeStr = dateFormat.format(localDate); // 本地时间的字符串表示
+
+					Gdx.app.postRunnable(() -> ShatteredPixelDungeon.scene().add(new WndHardNotification(
+							NetIcons.get(NetIcons.ALERT),
+							Messages.get("scenes.titlescene$5.ntp_error"),
+							Messages.get("scenes.titlescene$5.ntp_desc", (Object) onlineTimeStr, (Object) localTimeStr),
+							Messages.get("scenes.titlescene$5.ok"),
+							0) {
+						@Override
+						public void hide() {
+							TitleScene.NTP_ERROR = false;
+							if (GamesInProgress.checkAll().size() == 0) {
+								GamesInProgress.selectedClass = null;
+								GamesInProgress.curSlot = 1;
+							}
+							ShatteredPixelDungeon.switchNoFade(StartScene.class);
+						}
+
+						@Override
+						public void onBackPressed() {
+							TitleScene.NTP_ERROR = false;
+							ShatteredPixelDungeon.switchNoFade(TitleDemoScene.class);
+						}
+					}));
+				} catch (IOException ignored) {
+				}
+			});
+			executor.shutdown();
+		} else if (TitleScene.NTP_NOINTER) {
+			ShatteredPixelDungeon.scene().add(new WndHardNotification(
+					NetIcons.get(NetIcons.ALERT),
+					Messages.get("scenes.titlescene$5.lntp_error"),
+					Messages.get("scenes.titlescene$5.lntp_desc"),
+					Messages.get("scenes.titlescene$5.ok"),
+					0) {
+				@Override
+				public void hide() {
+					TitleScene.NTP_NOINTER = false;
+					if (GamesInProgress.checkAll().size() == 0) {
+						GamesInProgress.selectedClass = null;
+						GamesInProgress.curSlot = 1;
+					}
+					ShatteredPixelDungeon.switchNoFade(StartScene.class);
+				}
+
+				@Override
+				public void onBackPressed() {
+					TitleScene.NTP_NOINTER = false;
+					ShatteredPixelDungeon.switchNoFade(TitleDemoScene.class);
+				}
+			});
+		} else {
+			if (GamesInProgress.checkAll().size() == 0) {
+				GamesInProgress.selectedClass = null;
+				GamesInProgress.curSlot = 1;
+			}
+			ShatteredPixelDungeon.switchNoFade(StartScene.class);
+		}
 	}
 
 	/** 玩家点“人机接管”后，直接交还给 AI 演示（不必等待 15 秒无操作）。 */
@@ -503,7 +639,7 @@ public class TitleDemoScene extends GameScene {
 				Dungeon.hero, Awareness.class, 99999f);
 
 		// 演示角色：30 级、力量 21、血量 = 魔绫的诞生日 2021-02-12
-		Dungeon.hero.lvl = Math.min(Dungeon.depth/5 * 5,30);
+		Dungeon.hero.lvl = Math.min(Dungeon.depth / 5 * 5 + 5, 30);
 		Dungeon.hero.STR = 21;
 		Dungeon.hero.HT = 20210212;
 		Dungeon.hero.HP = 20210212;
@@ -553,13 +689,13 @@ public class TitleDemoScene extends GameScene {
 			for (int index : HeroSkins.registeredSkins(cls)) {
 				count = Math.max(count, index + 1);
 			}
-			// 皮肤 3 还没做完，演示随机时避开它
+			// 皮肤槽位 4 是人格解体联动皮（贴图未完成），演示随机时避开它
 			int skin = Random.Int(count);
 			int guard = 0;
-			while (skin == 3 && ++guard < 16) {
+			while (skin == 4 && ++guard < 16) {
 				skin = Random.Int(count);
 			}
-			if (skin == 3) {
+			if (skin == 4) {
 				skin = 0;
 			}
 			return skin;
@@ -612,13 +748,18 @@ public class TitleDemoScene extends GameScene {
 				b.weapon = w;
 				// 按职业特点调整武器/神器
 				if (Dungeon.hero.heroClass == HeroClass.ROGUE) {
-					b.artifact = new CloakOfShadows();
+					// 盗贼专属斗篷：原版开局就是已鉴定并激活的
+					CloakOfShadows cloak = new CloakOfShadows();
+					b.artifact = cloak;
+					cloak.identify();
+					cloak.activate(Dungeon.hero);
 				} else if (Dungeon.hero.heroClass == HeroClass.HUNTRESS) {
+					// 女猎手的灵能弓是远程武器（放背包），主手仍用近战武器
 					SpiritBow bow = new SpiritBow();
 					bow.upgrade(wLvl);
 					bow.identify();
 					bow.cursed = false;
-					b.weapon = bow;
+					bow.collect();
 				}
 			}
 
@@ -650,14 +791,18 @@ public class TitleDemoScene extends GameScene {
 			}
 
 			// 神器 / 戒指
-			if (artifact) {
+			// 盗贼固定用专属斗篷，不再随机覆盖
+			if (artifact && Dungeon.hero.heroClass != HeroClass.ROGUE) {
 				Artifact art =
 						Generator.randomArtifact();
 				if (art != null) {
-					art.upgrade(artLvl);
+					// 神器的显示等级是 level*10/levelCap 的刻度：按 0-10 的显示等级换算，
+					// 不能直接 upgrade 内部等级，否则等级上限低的神器会显示成 +16、+20 这种异常值
+					art.transferUpgrade(artLvl);
 					art.identify();
 					art.cursed = false;
 					b.artifact = art;
+					art.activate(Dungeon.hero);
 				}
 			}
 			if (ring) {
@@ -669,6 +814,8 @@ public class TitleDemoScene extends GameScene {
 					r.identify();
 					r.cursed = false;
 					b.ring = (Ring) r;
+					// 戒指效果由激活时挂上的 buff 提供，直接赋值装备槽必须手动激活
+					((Ring) r).activate(Dungeon.hero);
 				}
 			}
 
@@ -824,6 +971,9 @@ public class TitleDemoScene extends GameScene {
 
 		// 玩家接管后，超过 15 秒没有操作就恢复 AI 操作模式
 		boolean playerInControl = Game.timeTotal - lastPlayerInput < 15f;
+
+		// 玩家接管前静音游戏世界音效；接管后恢复（按钮等 UI 音效始终正常）
+		Sample.muteWorldSounds = !playerInControl;
 
 		// 玩家接管时把演示用的超大血量恢复成正常数值；AI 恢复时再还原演示血量
 		if (playerInControl != prevPlayerInControl) {
@@ -1785,7 +1935,7 @@ public class TitleDemoScene extends GameScene {
 		StyledButton btnPlay = new StyledButton(GREY_TR, Messages.get(TitleScene.class, "enter"), playFont) {
 			@Override
 			protected void onClick() {
-				ShatteredPixelDungeon.switchNoFade(StartScene.class);
+				enterGame();
 			}
 		};
 		btnPlay.icon(new Image(Icons.get(Icons.ENTER)));
@@ -1825,14 +1975,14 @@ public class TitleDemoScene extends GameScene {
 		btnBadges.icon(new Image(Icons.get(Icons.CATALOG)));
 		titleTopButtons.add(btnBadges);
 
-		StyledButton btnSettings = new StyledButton(GREY_TR, Messages.get(TitleScene.class, "settings"), rowFont) {
+		StyledButton btnSettings = new StyledButton(GREY_TR, Messages.get(TitleScene.class, "settings"), smallFont) {
 			@Override
 			protected void onClick() {
 				ShatteredPixelDungeon.scene().add(new WndSettings());
 			}
 		};
 		btnSettings.icon(new Image(Icons.get(Icons.PREFS)));
-		titleTopButtons.add(btnSettings);
+		titleUi.add(btnSettings);
 
 		StyledButton btnSaves = new StyledButton(GREY_TR, Messages.get(TitleScene.class, "saves"), rowFont) {
 			@Override
@@ -1872,18 +2022,45 @@ public class TitleDemoScene extends GameScene {
 			protected void onClick() {
 				ShatteredPixelDungeon.switchNoFade(NewsScene.class);
 			}
+			int unreadCount = -1;
+
+			@Override
+			public void update() {
+				super.update();
+
+				if (unreadCount == -1 && News.articlesAvailable()){
+					long lastRead = SPDSettings.newsLastRead();
+					if (lastRead == 0){
+						if (News.articles().get(0) != null) {
+							SPDSettings.newsLastRead(News.articles().get(0).date.getTime());
+						}
+					} else {
+						unreadCount = News.unreadArticles(new Date(SPDSettings.newsLastRead()));
+						if (unreadCount > 0) {
+							unreadCount = Math.min(unreadCount, 9);
+							text(text() + "(" + unreadCount + ")");
+						}
+					}
+				}
+
+				if (unreadCount > 0){
+					textColor(ColorMath.interpolate( 0xFFFFFF, Window.TITLE_COLOR,
+							0.5f + (float)Math.sin(Game.timeTotal*5)/2f));
+				}
+			}
 		};
 		btnNews.icon(new Image(Icons.get(Icons.NEWS)));
 		titleUi.add(btnNews);
+		if (SPDSettings.news()) News.checkForNews();
 
-		StyledButton btnSeed = new StyledButton(GREY_TR, Messages.get(TitleScene.class, "seed"), smallFont) {
+		StyledButton btnSeed = new StyledButton(GREY_TR, Messages.get(TitleScene.class, "seed"), rowFont) {
 			@Override
 			protected void onClick() {
 				ShatteredPixelDungeon.switchNoFade(SeedFinderScene.class);
 			}
 		};
-		btnSeed.icon(new Image(Icons.get(Icons.SEED)));
-		titleUi.add(btnSeed);
+		btnSeed.icon(new Image(NetIcons.get(NetIcons.CHAT)));
+		titleTopButtons.add(btnSeed);
 
 		StyledButton btnTexture = new StyledButton(GREY_TR, Messages.get(TitleScene.class, "texture"), smallFont) {
 			@Override
@@ -1909,7 +2086,7 @@ public class TitleDemoScene extends GameScene {
 				ShatteredPixelDungeon.switchNoFade(AboutSelectScene.class);
 			}
 		};
-		btnAbout.icon(new Image(Icons.get(Icons.INFO)));
+		btnAbout.icon(new Image(Icons.get(Icons.SHPX)));
 		titleUi.add(btnAbout);
 
 		btnNews.textBelowIcon = true;
@@ -1938,13 +2115,13 @@ public class TitleDemoScene extends GameScene {
 		float sw = (rowW - 3 * 3) / 4f;
 		btnRankings.setRect(MARGIN, rowY, sw, smallH);
 		btnBadges.setRect(MARGIN + (sw + 3), rowY, sw, smallH);
-		btnSettings.setRect(MARGIN + (sw + 3) * 2, rowY, sw, smallH);
+		btnSeed.setRect(MARGIN + (sw + 3) * 2, rowY, sw, smallH);
 		btnSaves.setRect(MARGIN + (sw + 3) * 3, rowY, sw, smallH);
 
 		// 第三行：新闻/查种/材质包/改动/关于（5 个）
 		float sw2 = (rowW - 4 * 3) / 5f;
 		btnNews.setRect(MARGIN, newRowY, sw2, smallH);
-		btnSeed.setRect(MARGIN + (sw2 + 3), newRowY, sw2, smallH);
+		btnSettings.setRect(MARGIN + (sw2 + 3), newRowY, sw2, smallH);
 		btnTexture.setRect(MARGIN + (sw2 + 3) * 2, newRowY, sw2, smallH);
 		btnChanges.setRect(MARGIN + (sw2 + 3) * 3, newRowY, sw2, smallH);
 		btnAbout.setRect(MARGIN + (sw2 + 3) * 4, newRowY, sw2, smallH);
