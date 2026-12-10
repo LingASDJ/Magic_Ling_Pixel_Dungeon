@@ -26,6 +26,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.huntress.S
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.SmokeBomb;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.*;
+import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.ancity.AnomaloCaris;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.ancity.ThreeLeafBug;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.ancity.Turtle;
@@ -589,6 +590,11 @@ public enum Bestiary {
 	}
 
 	public static void setSeen(Class<?> cls){
+		// 演示世界（主界面试玩）不修改真实图鉴数据：
+		// 否则演示中解锁的怪物会污染真实档案，退出演示时的重置/重载还可能把图鉴清空
+		if (GameScene.demoMode) {
+			return;
+		}
 		if (classConversions.containsKey(cls)){
 			cls = classConversions.get(cls);
 		}
@@ -618,6 +624,10 @@ public enum Bestiary {
 	}
 
 	public static void countEncounters(Class<?> cls, int encounters){
+		// 演示世界不计入真实图鉴的遭遇次数
+		if (GameScene.demoMode) {
+			return;
+		}
 		if (skipCountingEncounters){
 			return;
 		}

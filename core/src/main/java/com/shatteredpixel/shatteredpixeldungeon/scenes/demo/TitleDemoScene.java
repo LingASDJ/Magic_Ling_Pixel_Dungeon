@@ -44,7 +44,6 @@ import com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfTransfusion;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.SpiritBow;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon;
-import com.shatteredpixel.shatteredpixeldungeon.journal.Journal;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.LevelRules;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
@@ -421,12 +420,8 @@ public class TitleDemoScene extends GameScene {
 		GameScene.demoAllHostile = false;
 		GameScene.demoCameraLocked = false;
 		GameScene.demoPlayerInControl = false;
-		// 演示世界与真实全局档案隔离：把演示期间内存里的图鉴/徽章恢复为磁盘上的真实进度
-		try {
-			Journal.resetForReload();
-			Journal.loadGlobal();
-		} catch (Throwable ignored) {
-		}
+		// 演示世界不修改真实图鉴（Bestiary 在 demoMode 下忽略记录），
+		// 因此这里不再重置/重载 Journal，避免图鉴被误清空
 		try {
 			Badges.resetForReload();
 			Badges.loadGlobal();
