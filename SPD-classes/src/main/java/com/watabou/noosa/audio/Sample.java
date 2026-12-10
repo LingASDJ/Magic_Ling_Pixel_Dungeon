@@ -105,7 +105,32 @@ public enum Sample {
 		return play( id, volume, volume, pitch );
 	}
 
+	/** 标题演示：玩家接管前静音游戏世界音效（怪物战斗等），UI 按钮音效用 playUi 播放不受影响。 */
+	public static boolean muteWorldSounds = false;
+
 	public synchronized long play( Object id, float leftVolume, float rightVolume, float pitch ) {
+		if (muteWorldSounds) return -1;
+		return playInternal( id, leftVolume, rightVolume, pitch );
+	}
+
+	/** 不受演示静音影响的播放（用于按钮等 UI 音效）。 */
+	public long playUi( Object id ) {
+		return playUi( id, 1 );
+	}
+
+	public long playUi( Object id, float volume ) {
+		return playUi( id, volume, volume, 1 );
+	}
+
+	public long playUi( Object id, float volume, float pitch ) {
+		return playUi( id, volume, volume, pitch );
+	}
+
+	public synchronized long playUi( Object id, float leftVolume, float rightVolume, float pitch ) {
+		return playInternal( id, leftVolume, rightVolume, pitch );
+	}
+
+	private long playInternal( Object id, float leftVolume, float rightVolume, float pitch ) {
 		float volume = Math.max(leftVolume, rightVolume);
 		float pan = rightVolume - leftVolume;
 		if (enabled && ids.containsKey( id )) {

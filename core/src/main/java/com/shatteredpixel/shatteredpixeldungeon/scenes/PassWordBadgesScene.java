@@ -29,7 +29,13 @@ public class PassWordBadgesScene extends PixelScene {
 
         super.create();
 
+        // 隐藏徽章界面的“发现”徽章属于真实进度：
+        // 先从真实存档重载（丢弃演示世界期间解锁的徽章），解锁后立即保存，
+        // 避免每次进入都重复弹解锁横幅却无法真正解锁。
+        Badges.resetForReload();
+        Badges.loadGlobal();
         Badges.HDEX();
+        Badges.saveGlobal();
         fadeIn();
         //Music.INSTANCE.play( Assets.Music.THEME, true );
         PaswordBadges.loadGlobal();

@@ -81,47 +81,20 @@ public class TitleScene extends PixelScene {
 
 	public static boolean NTP_LINK = false;
 
-	public void noInter(){
+	public static void noInter(){
 		if(NTP_NOINTER || NTP_ERROR || NTP_NOINTER_VEFY || NTP_ERROR_VEFY){
 			final Calendar calendar = Calendar.getInstance();
 			//chinaHoliday = RegularLevel.ChinaHoliday.NONE;
 		}
 	}
 
-	// 联机补丁：每帧通知 Mp 检测"退出存档回标题"（踢访客/保存访客英雄等）
-	@Override
-	public synchronized void update() {
-		super.update();
-		MultiplayerImpl.getService().tickTitle(this);
-	}
-
-	@Override
-	public void create() { // skipcq: JAVA-R1000 作者原有的大方法，本 PR 仅追加联机按钮
-		super.create();
-
-		// 启动/回标题时清理失效的多人缓存（game99、超期世界、孤立快照）
-		Mp.get().cleanupMultiplayerStorageOnStartup();
-
-		// If a daily run was abandoned (or the app restarted mid-daily), put the
-		// player's normal difficulty/challenge settings back.
-		DailyConfig.restoreIfNeeded();
-
-		// 联机临时规则不得写回本机：清掉未消费的规则覆盖。
-		Dungeon.clearNextInitRules();
-
-		TexturePackScene.loadCustomTexture();
-
-		Calendar calendar = Calendar.getInstance();
-		int currentHour = calendar.get(Calendar.HOUR_OF_DAY);
-		Dungeon.whiteDaymode = currentHour > 7 && currentHour < 22;
-
-		Badges.loadGlobal();
-		// 修正旧版本残留的“未通关却有挑战”状态（否则挑战按钮被锁死，
-		// 玩家无法关闭）。必须在 Badges.loadGlobal() 之后判断解锁状态。
-		Challenges.repairLockedSettings();
-		boolean whiteDaymode = currentHour > 7 && currentHour < 22;
-
-		if(!NTP_LINK){
+	/**
+	 * NTP 联网时间校验：旧标题界面与新主界面（TitleDemoScene）共用。
+	 * 只会在进程内执行一次（NTP_LINK 标记），最多阻塞约 4 秒。
+	 */
+	public static void checkNTP(boolean whiteDaymode) {
+		if (NTP_LINK) return;
+		try {
 			ExecutorService executor = Executors.newSingleThreadExecutor();
 			Future<?> future = executor.submit(() -> {
 				try {
@@ -183,7 +156,44 @@ public class TitleScene extends PixelScene {
 			}
 			NTP_LINK = true;
 			executor.shutdown();
+		} catch (Throwable ignored) {
 		}
+	}
+
+	// 联机补丁：每帧通知 Mp 检测"退出存档回标题"（踢访客/保存访客英雄等）
+	@Override
+	public synchronized void update() {
+		super.update();
+		MultiplayerImpl.getService().tickTitle(this);
+	}
+
+	@Override
+	public void create() { // skipcq: JAVA-R1000 作者原有的大方法，本 PR 仅追加联机按钮
+		super.create();
+
+		// 启动/回标题时清理失效的多人缓存（game99、超期世界、孤立快照）
+		Mp.get().cleanupMultiplayerStorageOnStartup();
+
+		// If a daily run was abandoned (or the app restarted mid-daily), put the
+		// player's normal difficulty/challenge settings back.
+		DailyConfig.restoreIfNeeded();
+
+		// 联机临时规则不得写回本机：清掉未消费的规则覆盖。
+		Dungeon.clearNextInitRules();
+
+		TexturePackScene.loadCustomTexture();
+
+		Calendar calendar = Calendar.getInstance();
+		int currentHour = calendar.get(Calendar.HOUR_OF_DAY);
+		Dungeon.whiteDaymode = currentHour > 7 && currentHour < 22;
+
+		Badges.loadGlobal();
+		// 修正旧版本残留的“未通关却有挑战”状态（否则挑战按钮被锁死，
+		// 玩家无法关闭）。必须在 Badges.loadGlobal() 之后判断解锁状态。
+		Challenges.repairLockedSettings();
+		boolean whiteDaymode = currentHour > 7 && currentHour < 22;
+
+		checkNTP(whiteDaymode);
 
 		uiCamera.visible = false;
 
@@ -603,32 +613,7 @@ public class TitleScene extends PixelScene {
 			if (SPDSettings.news()) News.checkForNews();
 		}
 
-		int unreadCount = -1;
 
-		@Override
-		public void update() {
-			super.update();
-
-			if (unreadCount == -1 && News.articlesAvailable()){
-				long lastRead = SPDSettings.newsLastRead();
-				if (lastRead == 0){
-					if (News.articles().get(0) != null) {
-						SPDSettings.newsLastRead(News.articles().get(0).date.getTime());
-					}
-				} else {
-					unreadCount = News.unreadArticles(new Date(SPDSettings.newsLastRead()));
-					if (unreadCount > 0) {
-						unreadCount = Math.min(unreadCount, 9);
-						text(text() + "(" + unreadCount + ")");
-					}
-				}
-			}
-
-			if (unreadCount > 0){
-				textColor(ColorMath.interpolate( 0xFFFFFF, Window.TITLE_COLOR,
-						0.5f + (float)Math.sin(Game.timeTotal*5)/2f));
-			}
-		}
 
 		@Override
 		protected void onClick() {

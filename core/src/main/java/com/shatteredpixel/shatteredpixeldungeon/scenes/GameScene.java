@@ -235,8 +235,7 @@ public class GameScene extends PixelScene {
 	 * 整个试玩过程都留在演示场景中重新生成关卡，不进入真实游戏流程、不写真实存档。
 	 */
 	public static void requestDemoLevel(int depth, int branch) {
-		com.shatteredpixel.shatteredpixeldungeon.scenes.demo.TitleDemoScene
-				.requestLevel(depth, branch, true);
+		TitleDemoScene.requestLevel(depth, branch, true);
 	}
 
 	public static boolean tagDisappeared = false;
@@ -423,6 +422,12 @@ public class GameScene extends PixelScene {
 	}
 
 	public static void gameOver() {
+		// 标题演示：不允许出现 Game Over 界面，改为重置到下一张演示地图
+		if (demoMode && scene instanceof TitleDemoScene) {
+			TitleDemoScene.onDemoPlayerDeath();
+			return;
+		}
+
 		Banner gameOver = new Banner( BannerSprites.get( BannerSprites.Type.GAME_OVER ) );
 		gameOver.show( 0x000000, 2f );
 		scene.showBanner( gameOver );
@@ -2128,7 +2133,7 @@ if (!demoMode) Dungeon.level.playLevelMusic();
 		fadeIn();
 
 		//re-show WndResurrect if needed
-		if (!Dungeon.hero.isAlive()){
+		if (!demoMode && !Dungeon.hero.isAlive()){
 			//check if hero has an unblessed ankh
 			Ankh ankh = null;
 			for (Ankh i : Dungeon.hero.belongings.getAllItems(Ankh.class)){
