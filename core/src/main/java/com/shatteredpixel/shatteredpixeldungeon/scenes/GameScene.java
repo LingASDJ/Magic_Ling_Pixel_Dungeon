@@ -1147,7 +1147,8 @@ public class GameScene extends PixelScene {
 
 	//updates the whole map
 	public static void updateMap() {
-		if (scene != null) {
+		// 切屏/生成新关卡期间 Dungeon.level 可能已被清空，此时更新地图会空指针
+		if (scene != null && Dungeon.level != null) {
 			scene.tiles.updateMap();
 			scene.visualGrid.updateMap();
 			scene.terrainFeatures.updateMap();
@@ -1158,7 +1159,8 @@ public class GameScene extends PixelScene {
 	}
 
 	public static void updateMap( int cell ) {
-		if (scene != null) {
+		// 切屏/生成新关卡期间 Dungeon.level 可能已被清空，此时更新地图会空指针
+		if (scene != null && Dungeon.level != null) {
 			scene.tiles.updateMapCell( cell );
 			scene.visualGrid.updateMapCell( cell );
 			scene.terrainFeatures.updateMapCell( cell );
