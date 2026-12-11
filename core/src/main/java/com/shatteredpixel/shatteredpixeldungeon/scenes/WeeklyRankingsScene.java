@@ -74,11 +74,14 @@ public class WeeklyRankingsScene extends PixelScene {
 
     private int currentPage = 1;
     private int totalPage = 1;
+    private int totalPlayers = 0;
     private int fetchGeneration = 0;
     private volatile int daysDone = 0;
     private volatile int daysFailed = 0;
     private boolean loading = false;
     private boolean leaving = false;
+    /** true = 服务端按页返回；false = 旧服务端逐日拉取后在本地合并。 */
+    private boolean serverPaged = true;
 
     private final List<WeeklyEntry> entries = new ArrayList<>();
     private final Map<String, WeeklyEntry> byPlayer = new HashMap<>();
@@ -145,10 +148,7 @@ public class WeeklyRankingsScene extends PixelScene {
         prevPageBtn = new IconButton(Icons.get(Icons.LEFTARROW)) {
             @Override
             protected void onClick() {
-                if (currentPage > 1) {
-                    currentPage--;
-                    renderPage();
-                }
+                goToPage(currentPage - 1);
             }
         };
         prevPageBtn.setRect(4, h - 18, 16, 16);
@@ -161,10 +161,7 @@ public class WeeklyRankingsScene extends PixelScene {
         nextPageBtn = new IconButton(Icons.get(Icons.RIGHTARROW)) {
             @Override
             protected void onClick() {
-                if (currentPage < totalPage) {
-                    currentPage++;
-                    renderPage();
-                }
+                goToPage(currentPage + 1);
             }
         };
         nextPageBtn.setRect(w - 20, h - 18, 16, 16);
@@ -214,7 +211,13 @@ public class WeeklyRankingsScene extends PixelScene {
     }
 
     private boolean isSceneAlive() {
-        return !leaving && ShatteredPixelDungeon.scene() instanceof WeeklyRankingsScene;
+        // 用场景实例身份而不是 instanceof：连续切换周榜时，另一个
+        // WeeklyRankingsScene 成为当前场景并不代表本实例仍然有效。
+        // 同时确认列表 UI 仍挂在场景上，避免 destroy() 后成员表被回收再写 UI。
+        return !leaving
+                && ShatteredPixelDungeon.scene() == this
+                && pane != null && pane.parent != null
+                && content != null;
     }
 
     private void updateWeekHeader() {
@@ -248,8 +251,12 @@ public class WeeklyRankingsScene extends PixelScene {
     }
 
     private void loadWeek() {
+        if (!isSceneAlive()) return;
+
         final int generation = ++fetchGeneration;
         loading = true;
+        serverPaged = true;
+        totalPlayers = 0;
         daysDone = 0;
         daysFailed = 0;
         currentPage = 1;
@@ -267,15 +274,18 @@ public class WeeklyRankingsScene extends PixelScene {
         nextPageBtn.visible = false;
 
         // Prefer the server-side weekly board (one aggregated entry per
-        // player). Older deployments without /weekly fall back to fetching
-        // the seven daily boards and merging them locally.
+        // player). Only the current page is requested; older deployments
+        // without /weekly fall back to fetching the seven daily boards and
+        // merging them locally.
         fetchWeeklyPage(1, generation);
     }
 
     private void fetchWeeklyPage(final int page, final int generation) {
         if (generation != fetchGeneration) return;
 
-        DailyImpl.getService().fetchWeeklyLeaderboard(weekStart, page, FETCH_PAGE_SIZE,
+        // summary=1 omits the full game_data snapshot. Old servers ignore the
+        // parameter and return full entries, which still works.
+        DailyImpl.getService().fetchWeeklyLeaderboard(weekStart, page, PAGE_SIZE, true,
                 new DailyService.DailyResultCallback<LeaderboardData>() {
                     @Override
                     public void onSuccess(LeaderboardData result) {
@@ -286,25 +296,88 @@ public class WeeklyRankingsScene extends PixelScene {
                             return;
                         }
 
-                        mergeWeekly(result.data.entries);
-
-                        int size = result.data.pageSize > 0
-                                ? result.data.pageSize : FETCH_PAGE_SIZE;
-                        if (page * size < result.data.totalPlayers
-                                && page < MAX_FETCH_PAGES) {
-                            fetchWeeklyPage(page + 1, generation);
-                            return;
-                        }
-                        finishFetch(generation);
+                        applyServerPage(result.data, generation);
                     }
 
                     @Override
                     public void onFailure(String error) {
-                        if (generation == fetchGeneration) {
-                            startLegacyFetch(generation);
-                        }
+                        if (generation != fetchGeneration) return;
+                        // startLegacyFetch touches scene UI, so run it on the
+                        // render thread like the other result callbacks.
+                        Game.runOnRenderThread(new Callback() {
+                            @Override
+                            public void call() {
+                                if (generation == fetchGeneration && isSceneAlive()) {
+                                    startLegacyFetch(generation);
+                                }
+                            }
+                        });
                     }
                 });
+    }
+
+    /** Renders one page returned by the server-side weekly aggregation. */
+    private void applyServerPage(final LeaderboardData.Data data, final int generation) {
+        Game.runOnRenderThread(new Callback() {
+            @Override
+            public void call() {
+                if (generation != fetchGeneration || !isSceneAlive()) return;
+
+                serverPaged = true;
+                totalPlayers = data.totalPlayers;
+                int size = data.pageSize > 0 ? data.pageSize : PAGE_SIZE;
+                totalPage = Math.max(1, (totalPlayers + size - 1) / size);
+                currentPage = data.page > 0 ? data.page : currentPage;
+                if (currentPage > totalPage) currentPage = totalPage;
+                if (currentPage < 1) currentPage = 1;
+
+                entries.clear();
+                byPlayer.clear();
+                if (data.entries != null) {
+                    for (LeaderboardData.Entry entry : data.entries) {
+                        if (entry == null) continue;
+                        entries.add(new WeeklyEntry(entry));
+                    }
+                }
+
+                loading = false;
+                daysDone = 7;
+                daysFailed = 0;
+
+                if (entries.isEmpty()) {
+                    statusText.visible = true;
+                    statusText.text(Messages.get(WeeklyRankingsScene.this, "empty"));
+                    pane.visible = false;
+                    pageText.text("");
+                    prevPageBtn.visible = false;
+                    nextPageBtn.visible = false;
+                } else {
+                    statusText.visible = false;
+                    renderPage();
+                }
+            }
+        });
+    }
+
+    private void goToPage(int page) {
+        if (!isSceneAlive() || loading) return;
+        if (page < 1 || page > totalPage) return;
+
+        if (!serverPaged) {
+            currentPage = page;
+            renderPage();
+            return;
+        }
+
+        currentPage = page;
+        final int generation = ++fetchGeneration;
+        loading = true;
+        statusText.visible = true;
+        statusText.text(Messages.get(this, "loading"));
+        pane.visible = false;
+        prevPageBtn.visible = false;
+        nextPageBtn.visible = false;
+        fetchWeeklyPage(page, generation);
     }
 
     private void mergeWeekly(List<LeaderboardData.Entry> list) {
@@ -330,6 +403,8 @@ public class WeeklyRankingsScene extends PixelScene {
     private void startLegacyFetch(final int generation) {
         if (generation != fetchGeneration) return;
 
+        serverPaged = false;
+        totalPlayers = 0;
         entries.clear();
         byPlayer.clear();
         daysDone = 0;
@@ -514,7 +589,7 @@ public class WeeklyRankingsScene extends PixelScene {
         float rowWidth = width - ROW_MARGIN * 2;
         float left = ROW_MARGIN;
 
-        int start = (currentPage - 1) * PAGE_SIZE;
+        int start = serverPaged ? 0 : (currentPage - 1) * PAGE_SIZE;
         int end = Math.min(entries.size(), start + PAGE_SIZE);
         float y = 0;
         for (int i = start; i < end; i++) {
@@ -552,6 +627,11 @@ public class WeeklyRankingsScene extends PixelScene {
 
         WeeklyEntry(LeaderboardData.Entry entry) {
             best = entry;
+            rank = entry.rank;
+            runs = entry.runs;
+            gold = entry.gold;
+            silver = entry.silver;
+            bronze = entry.bronze;
         }
 
         void mergeBest(LeaderboardData.Entry entry) {
@@ -716,6 +796,11 @@ public class WeeklyRankingsScene extends PixelScene {
             add(scoreBig);
         }
 
+        /** 名字/副信息至少保留的宽度：低于该值时 RenderedTextBlock 会逐字换行。 */
+        private static final int MIN_TEXT_WIDTH = 32;
+        /** 行宽低于该值时，压缩前三名的奖牌/头像区域，给名字让出空间。 */
+        private static final float COMPACT_WIDTH = 150;
+
         @Override
         protected void layout() {
             super.layout();
@@ -733,30 +818,34 @@ public class WeeklyRankingsScene extends PixelScene {
             float cardX = x + 1;
             float rankW;
             float textX;
-            float scoreW = podium ? scoreBig.width() : score.width();
-            float scoreX = x + width - 6 - scoreW;
+            // 省电模式/窄屏下主相机宽度会接近最小值；此时前三名固定预留的
+            // 奖牌 + 头像区域加上大号分数，会把名字挤到只剩 1~2 个字宽，
+            // RenderedTextBlock 就会逐字换行（看起来像竖排）。
+            boolean compact = width < COMPACT_WIDTH;
 
             if (podium) {
-                float badge = 22;
+                float badge = compact ? 18 : 22;
+                float badgeX = cardX + (compact ? 3 : 7);
                 rankW = badge;
-                rankText.setPos(cardX + 7 + (badge - rankText.width()) / 2f,
+                rankText.setPos(badgeX + (badge - rankText.width()) / 2f,
                         centerY - rankText.height() / 2f + 1);
                 if (medal.visible) {
                     // 奖牌 PNG 每格右侧有透明留白、圆章偏上，整体向右下微调，
                     // 使圆章中心与名次数字对齐。
-                    medal.x = cardX + 7 + (badge - medal.width()) / 2f + 2;
+                    medal.x = badgeX + (badge - medal.width()) / 2f + 2;
                     medal.y = centerY - medal.height() / 2f + 3;
                     PixelScene.align(medal);
                 }
-                flare.x = cardX + 7 + badge / 2f;
+                flare.x = badgeX + badge / 2f;
                 flare.y = centerY;
 
-                avatarBg.x = cardX + 36;
-                avatarBg.y = centerY - 10;
-                avatarBg.size(20, 20);
-                classIcon.x = avatarBg.x + (20 - classIcon.width()) / 2f;
-                classIcon.y = avatarBg.y + (20 - classIcon.height()) / 2f;
-                textX = cardX + 61;
+                float avatarSize = compact ? 16 : 20;
+                avatarBg.x = badgeX + badge + (compact ? 4 : 7);
+                avatarBg.y = centerY - avatarSize / 2f;
+                avatarBg.size(avatarSize, avatarSize);
+                classIcon.x = avatarBg.x + (avatarSize - classIcon.width()) / 2f;
+                classIcon.y = avatarBg.y + (avatarSize - classIcon.height()) / 2f;
+                textX = avatarBg.x + avatarSize + (compact ? 3 : 5);
             } else {
                 rankW = Math.max(22, rankText.width() + 6);
                 rankText.setPos(cardX + (rankW - rankText.width()) / 2f,
@@ -773,10 +862,24 @@ public class WeeklyRankingsScene extends PixelScene {
             PixelScene.align(rankText);
             PixelScene.align(classIcon);
 
+            // 前三名默认用大号分数；若大号分数会把名字挤得过窄，
+            // 该行改用普通号分数，保证名字/副信息仍有可读宽度。
+            boolean useBigScore = podium;
+            if (useBigScore) {
+                float bigScoreBgX = (x + width - 6 - scoreBig.width()) - 4;
+                if (bigScoreBgX - textX - 3 < MIN_TEXT_WIDTH) {
+                    useBigScore = false;
+                }
+            }
+            float scoreW = useBigScore ? scoreBig.width() : score.width();
+            float scoreX = x + width - 6 - scoreW;
+
             scoreBg.x = scoreX - 4;
             scoreBg.y = centerY - 7;
             scoreBg.size(scoreW + 8, 14);
-            if (podium) {
+            score.visible = !useBigScore;
+            scoreBig.visible = useBigScore;
+            if (useBigScore) {
                 scoreBig.x = scoreX;
                 scoreBig.y = centerY - scoreBig.height() / 2f + 1;
                 PixelScene.align(scoreBig);
@@ -786,7 +889,9 @@ public class WeeklyRankingsScene extends PixelScene {
                 PixelScene.align(score);
             }
 
-            int textWidth = (int) Math.max(1, scoreBg.x - textX - 3);
+            // 极端窄屏下仍保留最小宽度；宁可轻微压到分数底色，
+            // 也不要把每个字拆成单独一行。
+            int textWidth = (int) Math.max(MIN_TEXT_WIDTH, scoreBg.x - textX - 3);
             name.maxWidth(textWidth);
             meta.maxWidth(textWidth);
             float groupH = name.height() + 1 + meta.height();
@@ -806,9 +911,7 @@ public class WeeklyRankingsScene extends PixelScene {
         protected void onClick() {
             // 拖动滚动后松手不再误触发详情。
             if (pane.wasDragging()) return;
-            if (!WndLeaderboardEntry.open(weekly.best)) {
-                ShatteredPixelDungeon.scene().addToFront(new WndLeaderboardEntry(weekly.best));
-            }
+            WndLeaderboardEntry.openOrFetch(weekly.best, false);
         }
     }
 }

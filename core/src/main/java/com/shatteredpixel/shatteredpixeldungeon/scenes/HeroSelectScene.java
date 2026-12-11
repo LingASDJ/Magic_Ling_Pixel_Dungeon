@@ -41,6 +41,7 @@ import com.shatteredpixel.shatteredpixeldungeon.effects.Fireball;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp;
 import com.shatteredpixel.shatteredpixeldungeon.multiplayer.MpRoomScene;
+import com.shatteredpixel.shatteredpixeldungeon.multiplayer.MpRoomSetupScene;
 import com.shatteredpixel.shatteredpixeldungeon.services.daily.DailyImpl;
 import com.shatteredpixel.shatteredpixeldungeon.services.daily.DailySeedData;
 import com.shatteredpixel.shatteredpixeldungeon.services.daily.DailyService;
@@ -273,9 +274,12 @@ public class HeroSelectScene extends PixelScene {
 				// 联机房间的新档配置：只记录职业/种子/挑战，不直接开局，
 				// 返回房间后由房主点「开始游戏」统一开局。
 				if (Mp.get().isRoomNewGameConfig()) {
+					boolean setup = Mp.get().isSetupNewGameConfig();
 					if (Mp.get().finishRoomNewGameConfig(GamesInProgress.selectedClass)) {
 						StartScene.roomSelectMode = false;
-						ShatteredPixelDungeon.switchNoFade(MpRoomScene.class);
+						StartScene.setupSelectMode = false;
+						ShatteredPixelDungeon.switchNoFade(
+								setup ? MpRoomSetupScene.class : MpRoomScene.class);
 					}
 					return;
 				}
@@ -560,7 +564,8 @@ public class HeroSelectScene extends PixelScene {
 
 				// 房主单独在房间里时 connected 仍为 false，必须同时判断“在房间中”，
 				// 否则会从联机房间的新档配置流程里启动每日挑战。
-				if (Mp.get().connected || Mp.get().isInRoom()) {
+				if (Mp.get().connected || Mp.get().isInRoom()
+						|| Mp.get().isRoomNewGameConfig()) {
 					ShatteredPixelDungeon.scene().addToFront(new WndMessage(
 							Messages.get(HeroSelectScene.class, "daily_mp_blocked")));
 					return;
@@ -708,6 +713,11 @@ public class HeroSelectScene extends PixelScene {
 			}
 
 			private void showDailyContent(long diff, DailySeedData data){
+				if (Mp.get().isMultiplayerActive()) {
+					ShatteredPixelDungeon.scene().addToFront(new WndMessage(
+							Messages.get(Mp.class, "feature_locked")));
+					return;
+				}
 				long serverDay = DailyUtils.parseUtcDay(data.date);
 				long last = SPDSettings.lastDaily();
 

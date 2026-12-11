@@ -658,6 +658,24 @@ public class SPDSettings extends GameSettings {
 		return getBoolean(KEY_MP_CHAT_BUBBLE, true);
 	}
 
+	/** 上一次加入/创建的房间号（用于重进上次房间预填）。 */
+	public static void mpLastRoomCode(String code){
+		put("mp_last_room_code", code == null ? "" : code);
+	}
+
+	public static String mpLastRoomCode(){
+		return getString("mp_last_room_code", "");
+	}
+
+	/** 上一次房间密码（仅本机保存，用于重进预填）。 */
+	public static void mpLastRoomPassword(String password){
+		put("mp_last_room_password", password == null ? "" : password);
+	}
+
+	public static String mpLastRoomPassword(){
+		return getString("mp_last_room_password", "");
+	}
+
 	public static void updatenewsLastRead(long updatelastRead){
 		put(KEY_UPDATE_LAST_READ, updatelastRead);
 	}

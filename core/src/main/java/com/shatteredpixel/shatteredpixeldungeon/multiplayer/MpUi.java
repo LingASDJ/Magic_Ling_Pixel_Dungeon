@@ -1,7 +1,9 @@
 package com.shatteredpixel.shatteredpixeldungeon.multiplayer;
 
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
+import com.shatteredpixel.shatteredpixeldungeon.ui.Window;
 import com.watabou.noosa.Camera;
+import com.watabou.noosa.Game;
 
 /**
  * 联机自定义 UI 的等比缩放工具。
@@ -135,5 +137,24 @@ public final class MpUi {
     public static float windowHeightLimit(float chromeMarginVer) {
         return Math.max(px(40f),
                 screenHeight() - chromeMarginVer - sideMargin() * 2f);
+    }
+
+    /**
+     * 把弹窗移到屏幕正上方居中（Boss 楼梯等待等“非阻塞提示”用）。
+     *
+     * <p>Window 默认在屏幕正中；这里只改 y 偏移，x 保持居中。顶部留出
+     * 状态栏/菜单按钮的高度，避免遮挡时钟或右上角按钮。</p>
+     *
+     * @param w              目标窗口
+     * @param marginDesignPx 距屏幕顶部的设计像素
+     */
+    public static void alignTopCenter(Window w, float marginDesignPx) {
+        if (w == null || w.camera == null) return;
+        float zoom = Math.max(0.01f, w.camera.zoom);
+        float top = px(marginDesignPx);
+        float centeredTop = (Game.height - w.camera.screenHeight()) / 2f;
+        int yOffset = Math.round((top - centeredTop) / zoom);
+        w.offset(0, yOffset);
+        w.boundOffsetWithMargin(2);
     }
 }

@@ -29,11 +29,26 @@ import com.shatteredpixel.shatteredpixeldungeon.Challenges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
+import com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.CharSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 
+import java.util.ArrayList;
+
 public class PotionOfStrength extends Potion {
+
+	@Override
+	public ArrayList<String> actions(Hero hero) {
+		ArrayList<String> actions = super.actions(hero);
+		// 联合对抗防刷物资：力量药水只保留“饮用”，不能放下/扔出。
+		// 异界同战/各自为战每个世界独立，还原原版动作。
+		if (Mp.get().isCoopMode()) {
+			actions.remove(AC_DROP);
+			actions.remove(AC_THROW);
+		}
+		return actions;
+	}
 
 	{
 		icon = ItemSpriteSheet.Icons.POTION_STRENGTH;

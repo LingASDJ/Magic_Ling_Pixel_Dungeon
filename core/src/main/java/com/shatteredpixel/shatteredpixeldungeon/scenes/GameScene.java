@@ -72,6 +72,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Snake;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.hollow.minigame.GhostTemplate;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.PinkLingSprite;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Sheep;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Slyl;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.zero.fiveyears.BzmdrNewYears;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.rare.SpawnEvil;
@@ -385,6 +386,11 @@ public class GameScene extends PixelScene {
 	private LootIndicator loot;
 	private ActionIndicator action;
 	private ResumeIndicator resume;
+	/** 观战隐藏 HUD 前的可见性快照（退出时按原状态恢复，避免强行显示 Boss 血条等）。 */
+	private final java.util.IdentityHashMap<com.watabou.noosa.Gizmo, Boolean>
+			spectatorHudPrev = new java.util.IdentityHashMap<>();
+	private final java.util.IdentityHashMap<com.watabou.noosa.Gizmo, Boolean>
+			spectatorHudActivePrev = new java.util.IdentityHashMap<>();
 
 	/**
 	 * 私有方法，用于初始化游戏场景状态
@@ -719,7 +725,10 @@ public class GameScene extends PixelScene {
 			if (tagAppearing) layoutTags();
 		}
 
-		cellSelector.enable(Dungeon.hero.ready);
+		// 联机共享回合里 hero.ready 可能长时间为 false（等待别人行动）。
+		// 不关闭整个 CellSelector：select() 仍会检查 hero.ready 拦截点击，
+		// 但地图拖动/缩放可以继续使用（否则等待时视角拖不动）。
+		cellSelector.enable(true);
 
 		for (Gizmo g : toDestroy){
 			g.destroy();
@@ -980,6 +989,10 @@ public class GameScene extends PixelScene {
 		if (scene != null) {
 			scene.addMobSprite(mob);
 			Actor.add(mob);
+			// 大同步线：羊群类道具按客户端本地生成，出生点同步给对端。
+			if (mob instanceof Sheep) {
+				Mp.get().onSheepSpawned((Sheep) mob);
+			}
 		}
 	}
 
@@ -2372,7 +2385,50 @@ public class GameScene extends PixelScene {
 	}
 
 	public static void handleCell( int cell ) {
+		// 观战期间本地英雄不接收地图点击/行动。
+		if (Mp.get().isSpectating()) return;
 		cellSelector.select( cell, PointerEvent.LEFT );
+	}
+
+	/**
+	 * 观战模式：隐藏/恢复游戏常驻 HUD。
+	 * 只保留 Mp 自己管理的聊天/玩家/回合/观战按钮。
+	 */
+	public void setSpectatorHudVisible(boolean visible) {
+		// 保留右上角菜单按钮（menu）和 Mp 自己管理的聊天/回合 UI；其余 HUD
+		// 不仅要隐藏，还要从场景移除，否则隐藏按钮的 PointerArea 仍能点击。
+		com.watabou.noosa.Gizmo[] hud = {status, boss, scoreBar, log,
+				inventory, toolbar, toolbarv1, prompt, attack, loot, action, resume};
+		if (!visible) {
+			for (com.watabou.noosa.Gizmo g : hud) {
+				if (g == null) continue;
+				if (!spectatorHudPrev.containsKey(g)) {
+					spectatorHudPrev.put(g, g.visible);
+					spectatorHudActivePrev.put(g, g.active);
+				}
+				g.visible = false;
+				// PointerArea 是全局监听器，仅 visible=false 或从 Group 移除
+				// 都不会让它失效；必须同时把父组 active 置 false。
+				g.active = false;
+				if (g.parent == this) {
+					remove(g);
+				}
+			}
+		} else {
+			for (java.util.Map.Entry<com.watabou.noosa.Gizmo, Boolean> e
+					: spectatorHudPrev.entrySet()) {
+				com.watabou.noosa.Gizmo g = e.getKey();
+				if (g == null) continue;
+				if (g.parent == null) {
+					add(g);
+				}
+				g.visible = e.getValue();
+				Boolean wasActive = spectatorHudActivePrev.get(g);
+				g.active = wasActive == null || wasActive;
+			}
+			spectatorHudPrev.clear();
+			spectatorHudActivePrev.clear();
+		}
 	}
 
 	public static void selectCell( CellSelector.Listener listener ) {

@@ -91,6 +91,8 @@ import com.shatteredpixel.shatteredpixeldungeon.effects.Wound;
 import com.shatteredpixel.shatteredpixeldungeon.effects.particles.ShadowParticle;
 import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.multiplayer.GuestHeroProxy;
+import com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.AntiMagic;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.glyphs.Viscosity;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.ElectricalSmoke;
@@ -160,6 +162,19 @@ public abstract class Mob extends Char {
 	public AiState PASSIVE		= new Passive();
 	public AiState state = SLEEPING;
 
+	/** 大同步线：访客端的只读怪物镜像（不跑 AI，伤害转发给房主）。 */
+	public boolean mpMirror = false;
+	/** 大同步线：镜像对应的房主端 Actor id（-1=非镜像）。 */
+	public int mpNetId = -1;
+	/** 大同步线：当前模拟所有者（0=房主，>0=访客 peer id，Integer.MIN_VALUE=未知）。 */
+	public int mpOwner = Integer.MIN_VALUE;
+	/** 大同步线：房主端的冻结副本（不跑 AI，等待访客所有权/共享模式）。 */
+	public boolean mpFrozen = false;
+	/** 多组战斗调度：该怪所在战斗组正在等待玩家输入，暂停 AI。 */
+	public boolean mpBattlePaused = false;
+	/** 异界同战：该 Boss 的血量由跨世界共享池控制。 */
+	public boolean mpCrossBoss = false;
+
 	public boolean isOldDay = false;
 
 	public boolean isEndLess;
@@ -175,6 +190,13 @@ public abstract class Mob extends Char {
 
 	//该敌人死亡时是否实际为英雄提供过经验值。用于“仅在击杀获得经验值时触发”的效果（例如铲子的遗骸）
 	public boolean grantedExpOnDeath = false;
+
+	/** 联机：最后一次造成伤害的访客 peer id（0=本机英雄/环境）。 */
+	public int mpKillerPeerId = 0;
+	/** 联机：对本怪造成过实际伤害的访客 peer id（经验助攻分账）。 */
+	public final HashSet<Integer> mpExpPeers = new HashSet<>();
+	/** 联机：本机英雄是否对本怪造成过实际伤害。 */
+	public boolean mpHostHeroDamaged = false;
 
 	protected Char enemy;
 	protected int enemyID = -1; //used for save/restore
@@ -296,6 +318,8 @@ public abstract class Mob extends Char {
 				HT = Math.round(HT * ChampionEnemy.AloneCity.statModifier(this));
 			}
 			HP = Math.round(HT * percent);
+			// 联合对抗：按队伍人数放大怪物生命值（只在新怪物首次加入时执行）。
+			Mp.get().scaleMobOnAdd(this);
 			firstAdded = false;
 		}
 	}
@@ -518,6 +542,24 @@ public abstract class Mob extends Char {
 	@Override
 	protected boolean act() {
 
+		// 大同步线：共享模式下访客本地所有的怪也不允许继续跑 AI，
+		// 防止它在房主权威回合之外额外攻击访客。
+		if (mpBattlePaused) {
+			// 战斗组等待访客输入：暂停本怪，不阻塞 Actor 线程。
+			spendConstant(100000f);
+			return true;
+		}
+		if (Mp.get().shouldFreezeGuestLocalMob(this)) {
+			mpMirror = true;
+			mpRetireFromQueue();
+			return true;
+		}
+		if (mpMirror || mpFrozen) {
+			// 访客镜像/房主冻结副本：AI 由当前所有者运行；这里只保持调度，不执行行为。
+			spendConstant(100000f);
+			return true;
+		}
+
 		super.act();
 		NoteOfBzmdr noteOfBzmdr = Dungeon.hero.belongings.getItem(NoteOfBzmdr.class);
 		float exView;
@@ -634,7 +676,7 @@ public abstract class Mob extends Char {
                 && fieldOfView != null
                 && ch.pos >= 0
                 && ch.pos < fieldOfView.length
-                && inFov(ch);
+                && fieldOfView[ch.pos];
     }
 
     protected Char chooseEnemy() {
@@ -818,6 +860,9 @@ public abstract class Mob extends Char {
 				if (inFov(hero) && hero.invisible <= 0) {
 					enemies.add(hero);
 				}
+
+				// 大同步线：房主端的访客英雄代理（不在 level.mobs 中）
+				Mp.get().addGuestProxyTargets(enemies, this);
 
             }
 
@@ -1114,6 +1159,28 @@ public abstract class Mob extends Char {
 		if (state == HUNTING) state = WANDERING;
 	}
 
+	/** 大同步线：把镜像怪物移出 Actor 调度（仍保留在 chars 中，可被选为目标）。 */
+	public void mpRetireFromQueue() {
+		spendConstant(100000f);
+	}
+
+	/** 大同步线：共享回合切换时给怪一个短暂延迟，等另一端冻结完成。 */
+	public void mpPostpone(float time) {
+		postpone(time);
+	}
+
+	/** 大同步线：移除镜像怪物，不发经验/掉落/统计。 */
+	public void mpRemoveMirror() {
+		super.destroy();
+		if (Dungeon.level != null) {
+			Dungeon.level.mobs.remove(this);
+		}
+		if (sprite != null) {
+			sprite.killAndErase();
+			sprite = null;
+		}
+	}
+
     public float attackDelay() {
 		float delay = 1f;
 		if ( buff(Adrenaline.class) != null) delay /= 1.5f;
@@ -1139,7 +1206,11 @@ public abstract class Mob extends Char {
 	}
 
 	protected boolean doAttack( Char enemy ) {
-        if (sprite != null && (sprite.visible || enemy.sprite.visible)) {
+		if (!mpMirror && !mpFrozen) {
+			Mp.get().onHostMobAttack(this, enemy);
+		}
+        if (sprite != null && (sprite.visible
+				|| (enemy.sprite != null && enemy.sprite.visible))) {
 			sprite.attack( enemy.pos );
 			return false;
 
@@ -1259,6 +1330,19 @@ public abstract class Mob extends Char {
 	@Override
 	public void damage(int dmg, Object src, DamageType type) {
 
+		// 共享模式下即使本地所有权状态还没更新，也把该怪按镜像处理，避免
+		// 本地扣血而房主世界没有同步。
+		if (!mpMirror && Mp.get().shouldFreezeGuestLocalMob(this)) {
+			mpMirror = true;
+			mpRetireFromQueue();
+		}
+		if (mpMirror && Mp.get().onMirrorMobDamaged(this, dmg, src, type)) {
+			return;
+		}
+		if (mpFrozen && Mp.get().onFrozenMobDamaged(this, dmg, src, type)) {
+			return;
+		}
+
 		if(this.buff(ChampionEnemy.AntiMagic.class) != null && type == DamageType.MAGIC && !(src instanceof WandOfDisintegration)){
 			dmg *= 0.5f;
 		}
@@ -1305,7 +1389,24 @@ public abstract class Mob extends Char {
 			deferred.prolong( dmg/6 );
 		}
 
+        int hpBefore = HP;
         super.damage( dmg, src , type);
+        // 只有实际掉血才记账，避免 0 伤害/免疫攻击抢走击杀与助攻归属。
+        if (HP < hpBefore) {
+            if (src instanceof GuestHeroProxy || src instanceof Hero) {
+                Mp.get().onPartyAttackedMob(this, src);
+            }
+            if (src instanceof GuestHeroProxy) {
+                int pid = Mp.get().proxyPeerId((GuestHeroProxy) src);
+                if (pid > 0) {
+                    mpKillerPeerId = pid;
+                    mpExpPeers.add(pid);
+                }
+            } else if (src instanceof Hero) {
+                mpKillerPeerId = 0;
+                mpHostHeroDamaged = true;
+            }
+        }
 	}
 
 	//how many mobs this one should count as when determining spawning totals
@@ -1316,6 +1417,20 @@ public abstract class Mob extends Char {
     @Override
 	public void destroy() {
 
+		// 镜像移除不能走 Mob.destroy：那会给本机英雄加经验/掉落。
+		if (mpMirror) {
+			Mp.get().onMirrorMobDestroyed(this);
+			return;
+		}
+		if (mpFrozen) {
+			Mp.get().onFrozenMobDestroyed(this);
+			return;
+		}
+		Mp.get().onHostMobDestroyed(this);
+		if (mpOwner > 0 && mpOwner == Mp.get().myIdValue()) {
+			Mp.get().onLocalOwnedMobDestroyed(this);
+		}
+
         super.destroy();
 
         Dungeon.level.mobs.remove( this );
@@ -1323,6 +1438,13 @@ public abstract class Mob extends Char {
 		if (hero.buff(MindVision.class) != null){
 			Dungeon.observe();
 			GameScene.updateFog(pos, 2);
+		}
+
+		// 联机：按击杀/助攻/旁观分账。先算本机英雄份额，再给访客发各自的份额。
+		float hostExpMult = 1f;
+		if (alignment == Alignment.ENEMY) {
+			hostExpMult = Mp.get().hostMobExpMultiplier(this);
+			Mp.get().awardGuestMobExp(this);
 		}
 
 		if (hero.isAlive()) {
@@ -1343,7 +1465,7 @@ public abstract class Mob extends Char {
 
 				AscensionChallenge.processEnemyKill(this);
 
-                int exp = hero.lvl <= maxLvl ? EXP : 0;
+				int exp = hero.lvl <= maxLvl ? EXP : 0;
 
 				//during ascent, under-levelled enemies grant 10 xp each until level 30
 				// after this enemy kills which reduce the amulet curse still grant 10 effective xp
@@ -1353,13 +1475,15 @@ public abstract class Mob extends Char {
 					exp = Math.round(10 * spawningWeight());
 				}
 
+				// 多人分账：击杀 1.0 / 助攻 0.8 / 旁观 0.5；Boss 全队满额。
+				exp = Math.round(exp * hostExpMult);
 				if (exp > 0) {
 					hero.sprite.showStatus(CharSprite.POSITIVE, Messages.get(this, "exp", exp));
 					grantedExpOnDeath = true;
 				}
 				hero.earnExp(exp, getClass());
 
-				if (hero.subClass == HeroSubClass.MONK){
+				if (exp > 0 && hero.subClass == HeroSubClass.MONK){
 					Buff.affect(hero, MonkEnergy.class).gainEnergy(this);
 				}
 			}
@@ -1368,6 +1492,16 @@ public abstract class Mob extends Char {
 
     @Override
 	public void die( Object cause ) {
+		if (!mpMirror && Mp.get().shouldFreezeGuestLocalMob(this)) {
+			mpMirror = true;
+			mpRetireFromQueue();
+		}
+		if (mpMirror && Mp.get().onMirrorMobDied(this, cause)) {
+			return;
+		}
+		if (mpFrozen && Mp.get().onFrozenMobDied(this, cause)) {
+			return;
+		}
 		discovered = true;
 		// 片影惊鸿的击杀登记
 		// 不限击杀方式的全伤害增益

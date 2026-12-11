@@ -3,6 +3,7 @@ package com.shatteredpixel.shatteredpixeldungeon.multiplayer;
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Chrome;
 import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
+import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.TitleScene;
@@ -83,7 +84,9 @@ public class MpLobbyScene extends PixelScene {
             @Override
             protected void onClick() {
                 if (Mp.get().role != Mp.Role.NONE) return;
-                Mp.get().hostViaServer(Mp.defaultServerAddress());
+                // 不直接开房：先进入房间设置，点「开房」才真正建立房间。
+                Mp.get().resetRoomSetup();
+                ShatteredPixelDungeon.switchNoFade(MpRoomSetupScene.class);
             }
         };
         add(btnHost);
@@ -206,6 +209,7 @@ public class MpLobbyScene extends PixelScene {
     @Override
     public void update() {
         super.update();
+        Mp.get().uiHeartbeat();   // 大同步线看门狗
         if (!lobbyMessageChecked) {
             lobbyMessageChecked = true;
             String pending = Mp.get().consumeLobbyMessage();
@@ -270,7 +274,7 @@ public class MpLobbyScene extends PixelScene {
         ShatteredPixelDungeon.scene().addToFront(new WndTextInput(
                 Messages.get(MpLobbyScene.class, "room_code_title"),
                 Messages.get(MpLobbyScene.class, "room_code_prompt"),
-                "", 6, false,
+                SPDSettings.mpLastRoomCode(), 6, false,
                 Messages.get(MpLobbyScene.class, "connect"),
                 Messages.get(Mp.class, "cancel")) {
             @Override
@@ -292,7 +296,7 @@ public class MpLobbyScene extends PixelScene {
         ShatteredPixelDungeon.scene().addToFront(new WndTextInput(
                 Messages.get(MpLobbyScene.class, "password_title"),
                 Messages.get(MpLobbyScene.class, "password_prompt"),
-                "", 32, false,
+                SPDSettings.mpLastRoomPassword(), 32, false,
                 Messages.get(MpLobbyScene.class, "connect"),
                 Messages.get(Mp.class, "cancel")) {
             @Override
@@ -305,6 +309,8 @@ public class MpLobbyScene extends PixelScene {
 
     private void joinRoom(String code, String password) {
         if (Mp.get().role != Mp.Role.NONE) return;
+        SPDSettings.mpLastRoomCode(code);
+        SPDSettings.mpLastRoomPassword(password == null ? "" : password);
         Mp.get().joinViaServer(Mp.defaultServerAddress(), code, password);
         ShatteredPixelDungeon.switchNoFade(MpRoomScene.class);
     }
@@ -363,15 +369,17 @@ public class MpLobbyScene extends PixelScene {
         StringBuilder sb = new StringBuilder();
         for (Mp.RoomListing r : list) {
             sb.append(r.code).append('|').append(r.players).append('|')
-                    .append(r.maxPlayers).append('|').append(r.hostName).append('\n');
+                    .append(r.maxPlayers).append('|').append(r.hostName)
+                    .append('|').append(r.roomName).append('\n');
         }
         return sb.toString();
     }
 
-    /** 一行房间按钮：房间号 + 房主名 + 人数。点击由 ScrollPane 命中检测转发。 */
+    /** 一行房间按钮：房间名 + 房间号 + 房主名 + 人数。点击由 ScrollPane 命中检测转发。 */
     private static class RoomRow extends Component {
         final Mp.RoomListing info;
         private NinePatch bg;
+        private RenderedTextBlock name;
         private RenderedTextBlock code;
         private RenderedTextBlock host;
         private RenderedTextBlock players;
@@ -380,6 +388,10 @@ public class MpLobbyScene extends PixelScene {
             this.info = info;
             // Component 的父类构造会先调用 createChildren()，此时 info 尚未赋值；
             // 因此在构造体里填充文本。
+            // 房间名放第一行；旧大厅服务器没有房间名时显示默认名。
+            String roomName = info.roomName == null || info.roomName.trim().isEmpty()
+                    ? Messages.get(Mp.class, "default_room_name") : info.roomName.trim();
+            name.text(roomName);
             code.text(Messages.get(MpLobbyScene.class, "room_code_label", info.code)
                     + (info.locked ? "  " + Messages.get(MpLobbyScene.class, "locked_tag") : ""));
             host.text(Messages.get(MpLobbyScene.class, "room_host_label", info.hostName));
@@ -392,7 +404,10 @@ public class MpLobbyScene extends PixelScene {
             bg = Chrome.get(Chrome.Type.GEM);
             add(bg);
 
-            code = PixelScene.renderTextBlock(MpUi.font(12));
+            name = PixelScene.renderTextBlock(MpUi.font(13));
+            add(name);
+
+            code = PixelScene.renderTextBlock(MpUi.font(11));
             add(code);
 
             host = PixelScene.renderTextBlock(MpUi.font(10));
@@ -408,17 +423,23 @@ public class MpLobbyScene extends PixelScene {
             bg.y = y;
             bg.size(width, height);
 
-            // 先触发各文本的 layout，按内容总高度在行框内垂直居中
+            // 先触发各文本的 layout，按内容总高度在行框内垂直居中。
+            // 顺序：房间名 → 房间号（+锁标记）→ 房主名。
+            name.setPos(0, 0);
             code.setPos(0, 0);
             players.setPos(0, 0);
+            name.maxWidth((int) Math.max(MpUi.px(20f), width - MpUi.px(16f)));
+            name.setPos(0, 0);
             host.maxWidth((int) Math.max(MpUi.px(20f), width - MpUi.px(16f)));
             host.setPos(0, 0);
-            float groupHeight = code.height() + MpUi.px(4f) + host.height();
+            float groupHeight = name.height() + MpUi.px(2f)
+                    + code.height() + MpUi.px(2f) + host.height();
             float top = y + Math.max(MpUi.px(2f), (height - groupHeight) / 2f);
-            code.setPos(x + MpUi.px(8f), top);
-            host.setPos(x + MpUi.px(8f), code.bottom() + MpUi.px(4f));
+            name.setPos(x + MpUi.px(8f), top);
+            code.setPos(x + MpUi.px(8f), name.bottom() + MpUi.px(2f));
+            host.setPos(x + MpUi.px(8f), code.bottom() + MpUi.px(2f));
             players.setPos(x + width - players.width() - MpUi.px(8f),
-                    top + (code.height() - players.height()) / 2f);
+                    top + (name.height() - players.height()) / 2f);
         }
 
         boolean hitTest(float px, float py) {

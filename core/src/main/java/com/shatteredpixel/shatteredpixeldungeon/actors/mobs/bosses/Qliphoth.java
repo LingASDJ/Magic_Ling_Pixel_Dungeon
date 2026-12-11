@@ -450,7 +450,7 @@ public class Qliphoth extends Boss {
         Statistics.bossScores[0] += 2000;
         Badges.KILLSAPPLE();
 
-        ScrollOfTeleportation.appear(hero, 676);
+        com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp.get().partyTeleportTo(676);
 
         if (!Badges.isUnlocked(Badges.Badge.KILL_APPLE)){
             Dungeon.level.drop( new LifeTreeSword(), pos ).sprite.drop();

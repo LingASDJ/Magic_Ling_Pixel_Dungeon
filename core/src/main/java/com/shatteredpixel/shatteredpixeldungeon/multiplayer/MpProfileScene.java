@@ -1,5 +1,6 @@
 package com.shatteredpixel.shatteredpixeldungeon.multiplayer;
 
+import com.badlogic.gdx.Gdx;
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Chrome;
@@ -10,6 +11,7 @@ import com.shatteredpixel.shatteredpixeldungeon.effects.BadgeBanner;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Archs;
+import com.shatteredpixel.shatteredpixeldungeon.ui.Button;
 import com.shatteredpixel.shatteredpixeldungeon.ui.ExitButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Icons;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RedButton;
@@ -87,6 +89,8 @@ public class MpProfileScene extends PixelScene {
 
     private WndProfileLoading loading;
     private long loadingAt;
+    /** 徽章为按需拉取；超时后只显示一次失败提示，避免反复重试。 */
+    private boolean badgeLoadFailed = false;
 
     @Override
     public void create() {
@@ -197,6 +201,12 @@ public class MpProfileScene extends PixelScene {
                 openMessage(Messages.get(MpProfileScene.class, "load_failed"));
             }
         }
+        if (!editable && tab == TAB_BADGES && !badgeLoadFailed
+                && !Mp.get().isPlayerProfileLoaded(playerId)
+                && Mp.get().isPlayerProfileTimedOut(playerId)) {
+            badgeLoadFailed = true;
+            buildPage();
+        }
         if (Mp.get().getRoomUiVersion() != lastUiVersion) {
             lastUiVersion = Mp.get().getRoomUiVersion();
             info = Mp.get().getRoomPlayerProfile(playerId);
@@ -210,6 +220,7 @@ public class MpProfileScene extends PixelScene {
     }
 
     private void closeProfile() {
+        if (!editable) Mp.get().cancelPlayerProfileRequest(playerId);
         Class<? extends PixelScene> target = returnScene == null ? MpLobbyScene.class : returnScene;
         ShatteredPixelDungeon.switchNoFade(target);
     }
@@ -251,13 +262,34 @@ public class MpProfileScene extends PixelScene {
         if ((uuid == null || uuid.isEmpty()) && Mp.get().isSelfProfileId(playerId)) {
             uuid = Mp.get().getMyProfile().getUuid();
         }
-        if (uuid == null || uuid.isEmpty()) uuid = "—";
-        RenderedTextBlock uuidText = PixelScene.renderTextBlock(
-                Messages.get(MpProfileScene.class, "uuid", uuid), 6);
+        final boolean hasUuid = uuid != null && !uuid.trim().isEmpty();
+        final String copyUuid = hasUuid ? uuid.trim() : "";
+        if (!hasUuid) uuid = "—";
+        String uuidLabel = Messages.get(MpProfileScene.class, "uuid", uuid);
+        if (hasUuid) {
+            uuidLabel += " " + Messages.get(MpProfileScene.class, "uuid_copy_hint");
+        }
+        final RenderedTextBlock uuidText = PixelScene.renderTextBlock(uuidLabel, 6);
         uuidText.hardlight(0x9D9D9D);
         uuidText.maxWidth((int) w);
         uuidText.setPos(x, y);
         page.add(uuidText);
+        if (hasUuid) {
+            final float uuidWidth = w;
+            Button copy = new Button() {
+                @Override
+                protected void onClick() {
+                    if (Gdx.app != null && Gdx.app.getClipboard() != null) {
+                        Gdx.app.getClipboard().setContents(copyUuid);
+                    }
+                    uuidText.text(Messages.get(MpProfileScene.class, "uuid_copied"));
+                    uuidText.hardlight(0x88FF88);
+                    uuidText.maxWidth((int) uuidWidth);
+                }
+            };
+            copy.setRect(x, y, w, uuidText.height());
+            page.add(copy);
+        }
         y = uuidText.bottom() + 8;
 
         ColorBlock line = new ColorBlock(w, 1, 0x555555);
@@ -350,6 +382,28 @@ public class MpProfileScene extends PixelScene {
     }
 
     private void buildBadgesPage() {
+        if (!editable && (info == null || info.allBadges == null || info.allBadges.isEmpty())
+                && !Mp.get().isPlayerProfileLoaded(playerId)) {
+            if (!Mp.get().isPlayerProfileTimedOut(playerId)) {
+                Mp.get().requestPlayerProfile(playerId);
+                RenderedTextBlock loadingText = PixelScene.renderTextBlock(
+                        Messages.get(MpProfileScene.class, "loading_badges"), 7);
+                loadingText.hardlight(0xAAAAAA);
+                loadingText.maxWidth((int) innerW);
+                loadingText.setPos(innerX, innerY + 4);
+                page.add(loadingText);
+            } else {
+                badgeLoadFailed = true;
+                RenderedTextBlock failed = PixelScene.renderTextBlock(
+                        Messages.get(MpProfileScene.class, "load_badges_failed"), 7);
+                failed.hardlight(0xFF7777);
+                failed.maxWidth((int) innerW);
+                failed.setPos(innerX, innerY + 4);
+                page.add(failed);
+            }
+            return;
+        }
+        badgeLoadFailed = false;
         List<Badges.Badge> badges = info == null || info.allBadges == null
                 ? new ArrayList<>() : info.allBadges;
         if (badges.isEmpty()) {

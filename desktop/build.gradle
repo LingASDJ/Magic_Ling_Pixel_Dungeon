@@ -37,7 +37,7 @@ task release(type: Jar) {
     manifest {
         attributes 'Main-Class': appMainClass
         attributes 'Specification-Title': appName
-        attributes 'Specification-Version': appVersionName
+        attributes 'Specification-Version': appVersionName + "-INDEV"
         attributes 'Implementation-Version': appVersionCode
     }
 }

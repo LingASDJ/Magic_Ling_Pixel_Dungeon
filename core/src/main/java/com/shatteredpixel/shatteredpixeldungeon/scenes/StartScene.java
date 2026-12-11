@@ -30,6 +30,7 @@ import com.shatteredpixel.shatteredpixeldungeon.journal.Journal;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp;
 import com.shatteredpixel.shatteredpixeldungeon.multiplayer.MpRoomScene;
+import com.shatteredpixel.shatteredpixeldungeon.multiplayer.MpRoomSetupScene;
 import com.shatteredpixel.shatteredpixeldungeon.services.multiplayer.MultiplayerImpl;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Archs;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Button;
@@ -54,10 +55,20 @@ public class StartScene extends PixelScene {
 
 	/** 联机房间「选择存档」模式：点击存档只回房间，不启动游戏。 */
 	public static boolean roomSelectMode = false;
+	/** 开房前的「房间设置 → 选择存档」模式：选完返回房间设置界面。 */
+	public static boolean setupSelectMode = false;
 
 	/** 从联机房间进入存档选择。 */
 	public static void openRoomSelect() {
 		roomSelectMode = true;
+		setupSelectMode = false;
+		ShatteredPixelDungeon.switchNoFade(StartScene.class);
+	}
+
+	/** 从开房设置界面进入存档选择。 */
+	public static void openSetupSelect() {
+		setupSelectMode = true;
+		roomSelectMode = false;
 		ShatteredPixelDungeon.switchNoFade(StartScene.class);
 	}
 
@@ -68,6 +79,13 @@ public class StartScene extends PixelScene {
 		ShatteredPixelDungeon.switchNoFade(MpRoomScene.class);
 	}
 
+	/** 关闭开房设置的选档，返回房间设置界面（保留模式/人数/密码设置）。 */
+	private static void closeSetupSelect() {
+		setupSelectMode = false;
+		Mp.get().cancelSetupSaveSelect();
+		ShatteredPixelDungeon.switchNoFade(MpRoomSetupScene.class);
+	}
+
 	@Override
 	public void create() {
 		super.create();
@@ -75,6 +93,10 @@ public class StartScene extends PixelScene {
 		// 联机房间已断开时，清掉可能残留的选档模式，避免影响单机开始游戏
 		if (roomSelectMode && !Mp.get().isInRoom()) {
 			roomSelectMode = false;
+		}
+		// 开房设置已被放弃时同样清掉，避免影响单机开始游戏
+		if (setupSelectMode && !Mp.get().isRoomSetupActive()) {
+			setupSelectMode = false;
 		}
 
 		Badges.loadGlobal();
@@ -92,7 +114,9 @@ public class StartScene extends PixelScene {
 		ExitButton btnExit = new ExitButton() {
 			@Override
 			protected void onClick() {
-				if (roomSelectMode) {
+				if (setupSelectMode) {
+					closeSetupSelect();
+				} else if (roomSelectMode) {
 					closeRoomSelect();
 				} else {
 					super.onClick();
@@ -103,7 +127,7 @@ public class StartScene extends PixelScene {
 		add( btnExit );
 
 		IconTitle title = new IconTitle( Icons.ENTER.get(), Messages.get(this,
-				roomSelectMode ? "title_room" : "title"));
+				roomSelectMode || setupSelectMode ? "title_room" : "title"));
 		title.setSize(200, 0);
 		title.setPos(
 				(w - title.reqWidth()) / 2f,
@@ -144,7 +168,7 @@ public class StartScene extends PixelScene {
 			add(newGame);
 		}
 		
-		if (!roomSelectMode) {
+		if (!roomSelectMode && !setupSelectMode) {
 			GamesInProgress.curSlot = 0;
 		}
 
@@ -154,7 +178,9 @@ public class StartScene extends PixelScene {
 
 	@Override
 	protected void onBackPressed() {
-		if (roomSelectMode) {
+		if (setupSelectMode) {
+			closeSetupSelect();
+		} else if (roomSelectMode) {
 			closeRoomSelect();
 		} else {
 			ShatteredPixelDungeon.switchNoFade( TitleScene.class );
@@ -337,9 +363,32 @@ public class StartScene extends PixelScene {
 					new WndMessage(Messages.get(StartScene.class, "mp_blocked")));
 				return;
 			}
+			// 开房设置选档：已有档记录到 RoomSetup；空档进原版新建界面。
+			if (setupSelectMode) {
+				if (!newGame && Mp.get().isRoomSetupCrossMode()) {
+					ShatteredPixelDungeon.scene().add(new WndMessage(
+							Messages.get(Mp.class, "cross_need_new_save")));
+					return;
+				}
+				if (newGame) {
+					Mp.get().beginSetupNewGameConfig(slot);
+					GamesInProgress.curSlot = slot;
+					ShatteredPixelDungeon.switchScene(HeroSelectScene.class);
+					return;
+				}
+				Mp.get().selectSetupSave(slot);
+				setupSelectMode = false;
+				ShatteredPixelDungeon.switchNoFade(MpRoomSetupScene.class);
+				return;
+			}
 			// 房间选档模式：已有档直接记录并回房间；空档先进入原版新建游戏
 			// 界面（选职业/种子/挑战等），设置完成后由 HeroSelectScene 返回房间。
 			if (roomSelectMode) {
+				if (!newGame && Mp.get().isCrossMode()) {
+					ShatteredPixelDungeon.scene().add(new WndMessage(
+							Messages.get(Mp.class, "cross_need_new_save")));
+					return;
+				}
 				if (newGame) {
 					Mp.get().beginRoomNewGameConfig(slot);
 					GamesInProgress.curSlot = slot;

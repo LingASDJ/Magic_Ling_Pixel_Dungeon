@@ -35,6 +35,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Bones;
 import com.shatteredpixel.shatteredpixeldungeon.Challenges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
+import com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
@@ -527,12 +528,15 @@ public abstract class RegularLevel extends Level {
 			mobs += 3;
 		}
 
-		return mobs;
+		// 联合对抗 4 人局：标准怪量 ×2（其他人数保持原版）。
+		return Math.round(mobs * Mp.get().mpMobCountMultiplier());
 	}
-	
+
 	@Override
 	protected void createMobs() {
-		int mobsToSpawn = Dungeon.depth == 1 ? Dungeon.isChallenged(CS) ? 5 : 10 : mobLimit();
+		int mobsToSpawn = Dungeon.depth == 1
+				? Math.round((Dungeon.isChallenged(CS) ? 5 : 10) * Mp.get().mpMobCountMultiplier())
+				: mobLimit();
 
 		ArrayList<Room> stdRooms = new ArrayList<>();
 		for (Room room : rooms) {

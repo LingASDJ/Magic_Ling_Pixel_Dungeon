@@ -64,8 +64,21 @@ public class PathFinder {
 	public static int[] CIRCLE7;
 
 	public static int[] NEIGHBOURS49;
-	
-	public static void setMapSize( int width, int height ) {
+
+	/**
+	 * 全局数组是否与本次寻路使用的 passable 尺寸一致。
+	 * 联机中后台读取离层层档会调用 Level.setSize；若它改动了全局 PathFinder，
+	 * 正在活动层寻路的角色就会拿到“别的层”的数组尺寸并越界。
+	 */
+	private static boolean validMap( boolean[] passable ) {
+		return passable != null && size > 0
+				&& passable.length == size
+				&& distance != null && distance.length == size
+				&& queue != null && queue.length == size
+				&& maxVal != null && maxVal.length == size;
+	}
+
+	public static synchronized void setMapSize( int width, int height ) {
 		
 		PathFinder.width = width;
 		PathFinder.size = width * height;
@@ -149,7 +162,58 @@ public class PathFinder {
 		};
 	}
 
-	public static Path find( int from, int to, boolean[] passable ) {
+	/**
+	 * 执行 body 期间保留调用前的 PathFinder 全局状态，结束后恢复。
+	 * 反序列化层档会调用 Level.setSize → PathFinder.setMapSize；若该层只是
+	 * 离层/后台层档，不能把活动层的寻路尺寸改掉（否则正在寻路的角色会越界）。
+	 * 整个区间持有 PathFinder 锁，其他线程的寻路调用会等待。
+	 */
+	public static synchronized <T> T preserveMapState( java.util.function.Supplier<T> body ) {
+		int oldWidth = width;
+		int oldSize = size;
+		int[] oldDistance = distance;
+		int[] oldMaxVal = maxVal;
+		boolean[] oldGoals = goals;
+		int[] oldQueue = queue;
+		boolean[] oldQueued = queued;
+		int[] oldDir = dir;
+		int[] oldDirLR = dirLR;
+		int[] oldN1 = NEIGHBOURS1, oldN4 = NEIGHBOURS4, oldN8 = NEIGHBOURS8,
+				oldN9 = NEIGHBOURS9, oldN13 = NEIGHBOURS13, oldN13_4 = NEIGHBOURS13_4,
+				oldN5 = NEIGHBOURS5, oldCross = CROSS, oldCross7 = CROSS_7x7,
+				oldC4 = CIRCLE4, oldC8 = CIRCLE8, oldC7 = CIRCLE7, oldN49 = NEIGHBOURS49;
+
+		try {
+			return body.get();
+		} finally {
+			if (oldSize > 0) {
+				width = oldWidth;
+				size = oldSize;
+				distance = oldDistance;
+				maxVal = oldMaxVal;
+				goals = oldGoals;
+				queue = oldQueue;
+				queued = oldQueued;
+				dir = oldDir;
+				dirLR = oldDirLR;
+				NEIGHBOURS1 = oldN1;
+				NEIGHBOURS4 = oldN4;
+				NEIGHBOURS8 = oldN8;
+				NEIGHBOURS9 = oldN9;
+				NEIGHBOURS13 = oldN13;
+				NEIGHBOURS13_4 = oldN13_4;
+				NEIGHBOURS5 = oldN5;
+				CROSS = oldCross;
+				CROSS_7x7 = oldCross7;
+				CIRCLE4 = oldC4;
+				CIRCLE8 = oldC8;
+				CIRCLE7 = oldC7;
+				NEIGHBOURS49 = oldN49;
+			}
+		}
+	}
+
+	public static synchronized Path find( int from, int to, boolean[] passable ) {
 
 		if (!buildDistanceMap( from, to, passable )) {
 			return null;
@@ -184,7 +248,7 @@ public class PathFinder {
 		return result;
 	}
 	
-	public static int getStep( int from, int to, boolean[] passable ) {
+	public static synchronized int getStep( int from, int to, boolean[] passable ) {
 		
 		if (!buildDistanceMap( from, to, passable )) {
 			return -1;
@@ -207,7 +271,7 @@ public class PathFinder {
 		return best;
 	}
 	
-	public static int getStepBack( int cur, int from, int lookahead, boolean[] passable, boolean canApproachFromPos ) {
+	public static synchronized int getStepBack( int cur, int from, int lookahead, boolean[] passable, boolean canApproachFromPos ) {
 
 		int d = buildEscapeDistanceMap( cur, from, lookahead, passable );
 		if (d == 0) return -1;
@@ -279,8 +343,12 @@ public class PathFinder {
 		return mins;
 	}
 	
-	private static boolean buildDistanceMap( int from, int to, boolean[] passable ) {
-		
+	private static synchronized boolean buildDistanceMap( int from, int to, boolean[] passable ) {
+
+		if (!validMap( passable ) || from < 0 || from >= size || to < 0 || to >= size ) {
+			return false;
+		}
+
 		if (from == to) {
 			return false;
 		}
@@ -323,8 +391,12 @@ public class PathFinder {
 		return pathFound;
 	}
 	
-	public static void buildDistanceMap( int to, boolean[] passable, int limit ) {
-		
+	public static synchronized void buildDistanceMap( int to, boolean[] passable, int limit ) {
+
+		if (!validMap( passable ) || to < 0 || to >= size ) {
+			return;
+		}
+
 		System.arraycopy(maxVal, 0, distance, 0, maxVal.length);
 		
 		int head = 0;
@@ -359,8 +431,13 @@ public class PathFinder {
 		}
 	}
 	
-	private static boolean buildDistanceMap( int from, boolean[] to, boolean[] passable ) {
-		
+	private static synchronized boolean buildDistanceMap( int from, boolean[] to, boolean[] passable ) {
+
+		if (to == null || !validMap( passable ) || from < 0 || from >= size
+				|| to.length != size ) {
+			return false;
+		}
+
 		if (to[from]) {
 			return false;
 		}
@@ -409,8 +486,12 @@ public class PathFinder {
 
 	//the lookahead is the target number of cells to retreat toward from our current position's
 	// distance from the position we are escaping from. Returns the highest found distance, up to the lookahead
-	private static int buildEscapeDistanceMap( int cur, int from, int lookAhead, boolean[] passable ) {
-		
+	private static synchronized int buildEscapeDistanceMap( int cur, int from, int lookAhead, boolean[] passable ) {
+
+		if (!validMap( passable ) || cur < 0 || cur >= size || from < 0 || from >= size ) {
+			return 0;
+		}
+
 		System.arraycopy(maxVal, 0, distance, 0, maxVal.length);
 		
 		int destDist = Integer.MAX_VALUE;
@@ -458,8 +539,12 @@ public class PathFinder {
 	}
 
 	// 牢的地图在代码里不是二维的而是一维的，地图本质上是一个大的矩形，矩形的横边长记为宽度，牢是将二维地图映射到一维上然后利用一维数组进行计算的
-	public static void buildDistanceMap( int to, boolean[] passable ) {
-		
+	public static synchronized void buildDistanceMap( int to, boolean[] passable ) {
+
+		if (!validMap( passable ) || to < 0 || to >= size ) {
+			return;
+		}
+
 		System.arraycopy(maxVal, 0, distance, 0, maxVal.length);
 
 		// head表示队列首的索引、tail表示队列尾的索引
