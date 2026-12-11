@@ -278,7 +278,7 @@ public abstract class RegularLevel extends Level {
 			}
 		}
 
-		if(RegularLevel.chinaHoliday == ChinaHoliday.ZQJ){
+		if(RegularLevel.chinaHoliday == ChinaHoliday.ZQJ && !GameScene.demoMode){
 			if(Dungeon.depth == 17 && branch == 0){
 				initRooms.add(new HeartRoom());
 			}
@@ -315,10 +315,10 @@ public abstract class RegularLevel extends Level {
 			}
 		}
 
-		if(!SPDSettings.KillDragon() && !Statistics.noClearKill && depth == 9 && Badges.isUnlocked(Badges.Badge.KILL_APPLE)){
+		if(!SPDSettings.KillDragon() && !Statistics.noClearKill && depth == 9 && Badges.isUnlocked(Badges.Badge.KILL_APPLE) && !GameScene.demoMode){
 			initRooms.add(new FayiNaRoom());
 			initRooms.add(new DragonCaveRoom());
-		} else if(depth == 9 && SPDSettings.KillDragon()){
+		} else if(depth == 9 && SPDSettings.KillDragon() && !GameScene.demoMode){
 			initRooms.add(new DragonCaveRoom());
 		}
 
@@ -331,7 +331,7 @@ public abstract class RegularLevel extends Level {
 		if (Dungeon.aqiLevel() && (Dungeon.isChallenged(AQUAPHOBIA)))
 			initRooms.add(new AquariumRoom());
 
-		if(Statistics.goldchestmazeCollected>=3 && Dungeon.depth == 9){
+		if(Statistics.goldchestmazeCollected>=3 && Dungeon.depth == 9 && !GameScene.demoMode){
 			initRooms.add(new MagicDimandRoom());
 		}
 		int areas = Dungeon.depth/5 == 1 ? 2 : Dungeon.depth/5;
@@ -403,7 +403,7 @@ public abstract class RegularLevel extends Level {
 
 
 
-		if (depth == 18 && !anCityQuestProgress && !(Statistics.RandMode || Statistics.bossRushMode)) {
+		if (depth == 18 && !anCityQuestProgress && !(Statistics.RandMode || Statistics.bossRushMode) && !GameScene.demoMode) {
 			initRooms.add(new DreamcatcherRoom());
 			DragonGirlBlue.Quest.spawned = true;
 			anCityQuestProgress = true;

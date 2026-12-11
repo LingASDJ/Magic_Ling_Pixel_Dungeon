@@ -127,8 +127,8 @@ public class Chasm implements Hero.Doom {
 
 		jumpConfirmed = false;
 
-		// 标题演示：试玩中跳楼则留在演示世界内换到下一层（不进入真实游戏/存档）
-		if (GameScene.demoMode && GameScene.demoPlayerInControl) {
+		// 标题演示：演示世界跳楼都留在演示世界内换到下一层（不进入真实游戏/存档）
+		if (GameScene.demoMode) {
 			GameScene.requestDemoLevel(Dungeon.depth + 1, Dungeon.branch);
 			return;
 		}

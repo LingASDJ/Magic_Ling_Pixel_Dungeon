@@ -97,4 +97,13 @@ public class SerratedRuneSword extends MeleeWeapon {
         hero.spendAndNext(Actor.TICK);
         afterAbilityUsed(hero);
     }
+
+    @Override
+    public String abilityInfo() {
+        if (isIdentified() && Dungeon.hero != null) {
+            return Messages.get(this, "ability_desc", 5 + buffedLvl());
+        } else {
+            return Messages.get(this, "typical_ability_desc", 5);
+        }
+    }
 }

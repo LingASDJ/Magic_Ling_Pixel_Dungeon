@@ -109,4 +109,13 @@ public class TwoStick extends MeleeWeapon {
             }
         });
     }
+
+    @Override
+    public String abilityInfo() {
+        if (isIdentified() && Dungeon.hero != null) {
+            return Messages.get(this, "ability_desc", 4 + buffedLvl());
+        } else {
+            return Messages.get(this, "typical_ability_desc", 4);
+        }
+    }
 }
