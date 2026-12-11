@@ -121,7 +121,7 @@ public class StyledButton extends Button {
 	@Override
 	protected void onPointerDown() {
 		bg.brightness( 1.2f );
-		Sample.INSTANCE.play( Assets.Sounds.CLICK );
+		Sample.INSTANCE.playUi( Assets.Sounds.CLICK );
 	}
 
 	@Override
@@ -142,6 +142,11 @@ public class StyledButton extends Button {
 
 	public String text(){
 		return text.text();
+	}
+
+	/** 供竖排文字等特殊排版使用。 */
+	public RenderedTextBlock textBlock(){
+		return text;
 	}
 
 	public void textColor( int value ) {

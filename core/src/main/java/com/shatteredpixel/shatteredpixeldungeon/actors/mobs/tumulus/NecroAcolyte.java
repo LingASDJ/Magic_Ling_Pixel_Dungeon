@@ -159,6 +159,7 @@ public class NecroAcolyte extends Mob {
         // 生成鬼火WispDead
         WispDead wisp = new WispDead();
         wisp.pos = summoningPos;
+        //wisp.state = WANDERING;
         GameScene.add(wisp);
         Dungeon.level.occupyCell(wisp);
         ((NecroAcolyteSprite)sprite).finishSummoning();
@@ -203,6 +204,8 @@ public class NecroAcolyte extends Mob {
         {
             spriteClass = WispDeadSprite.class;
             immunities.add(HalomethaneBurning.class);
+
+            properties.add(Property.INORGANIC);
         }
         public static class  WispDeadSprite extends WispSprite {
 

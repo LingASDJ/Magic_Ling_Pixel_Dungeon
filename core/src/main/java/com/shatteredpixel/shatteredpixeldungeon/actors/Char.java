@@ -94,6 +94,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Smashed;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.SnipersMark;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Speed;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Stamina;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.StellarKill;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Terror;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.TimeStasis;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.TipsyEffect;
@@ -127,6 +128,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.PrismaticImage;
 import com.shatteredpixel.shatteredpixeldungeon.effects.FloatingText;
 import com.shatteredpixel.shatteredpixeldungeon.effects.IconFloatingText;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
+import com.shatteredpixel.shatteredpixeldungeon.effects.StarAscension;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Transmuting;
 import com.shatteredpixel.shatteredpixeldungeon.effects.particles.ShadowParticle;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
@@ -148,6 +150,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.props.PureRouge;
 import com.shatteredpixel.shatteredpixeldungeon.items.quest.Pickaxe;
 import com.shatteredpixel.shatteredpixeldungeon.items.quest.RandomChest;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfElements;
+import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfForce;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfRetribution;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfTeleportation;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfChallenge;
@@ -168,6 +171,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Kineti
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Shocking;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.EndingBlade;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.RedBloodMoon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Sickle;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.spdtomlpd.CursedBlade;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.spdtomlpd.ExorcistMaul;
@@ -188,6 +192,7 @@ import com.shatteredpixel.shatteredpixeldungeon.plants.Earthroot;
 import com.shatteredpixel.shatteredpixeldungeon.plants.Swiftthistle;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.CharSprite;
+import com.shatteredpixel.shatteredpixeldungeon.sprites.HeroSkins;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.MobSprite;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.watabou.noosa.audio.Sample;
@@ -455,6 +460,12 @@ public abstract class Char extends Actor {
 		boolean kill = false;
 		// 空保护
 		if (enemy == null) return false;
+
+		// 玩家主动攻击时立即让待命的法师之手出现，不依赖视野扫描。
+		if (this == Dungeon.hero){
+			MageHand.onHeroAttack((Hero)this);
+		}
+
 		// 是视野外战斗标记 ,用于动画控制,通过一张布尔表实现pos自然是发起攻击者的位置,enemy.pos是被攻击者的位置,也就是战斗双方有一方处于英雄视野内则播放战斗动画
 		boolean visibleFight = Dungeon.level.heroFOV[pos] || Dungeon.level.heroFOV[enemy.pos];
 		//  判断目标对自身这个攻击类型是无敌的
@@ -738,7 +749,8 @@ public abstract class Char extends Actor {
 				}
 			}
 			// 命中后触发武器的命中后效果，也就是所谓的命中后钩子
-			if (this instanceof Hero) {
+			if (this instanceof Hero
+					&& !RingOfForce.fightingUnarmed((Hero) this)) {
 				KindOfWeapon w = ((Hero) this).belongings.attackingWeapon();
 				if (w != null) w.onAttackHit(this, enemy, effectiveDamage);
 			}
@@ -961,6 +973,24 @@ public abstract class Char extends Actor {
 		return 1;
 	}
 
+	/**
+	 * Restores health and returns the amount actually restored.
+	 * Hero overrides this to enforce effects which completely prevent healing.
+	 */
+	public int heal(int amount) {
+		if (amount <= 0 || !isAlive() || HP >= HT) {
+			return 0;
+		}
+
+		int healed = Math.min(amount, HT - HP);
+		if (healed <= 0) {
+			return 0;
+		}
+
+		HP += healed;
+		return healed;
+	}
+
 	//TODO it would be nice to have a pre-armor and post-armor proc.
 	// atm attack is always post-armor and defence is already pre-armor
 
@@ -1032,8 +1062,10 @@ public abstract class Char extends Actor {
 			}
 		}
 
-		if(Statistics.BzmdrCJMobSpeed!=0){
-			speed *= 1+Statistics.BzmdrCJMobSpeed;
+		if (this instanceof Mob
+				&& alignment == Alignment.ENEMY
+				&& Statistics.BzmdrCJMobSpeed != 0f) {
+			speed *= 1f + Statistics.BzmdrCJMobSpeed;
 		}
 
 		if ( buff( Cripple.class ) != null ) speed /= 2f;
@@ -1089,6 +1121,9 @@ public abstract class Char extends Actor {
 		if (!isAlive() || dmg < 0) {
 			return;
 		}
+
+		// 玩家法杖施法期间记录真实命中目标，供法师之手选择追加施法对象。
+		MageHand.recordSpellHit(this, src);
 
 		String str = "";
 
@@ -1202,7 +1237,7 @@ public abstract class Char extends Actor {
 
 		Artifact artR = hero.belongings.artifact instanceof CapeOfThorns ? hero.belongings.artifact : null;
 		artR = hero.belongings.misc instanceof CapeOfThorns ? (Artifact) hero.belongings.misc : artR;
-		if(artR != null && artR.cursed && src != hero){
+		if(artR != null && artR.cursed && src != hero && this ==hero ){
 			Buff.affect( hero, Bleeding.class ).set( (float) dmg /5 );
 		} else if(thornsTime != null){
 			Artifact art = thornsTime.getEquippedArtifact();
@@ -1577,6 +1612,28 @@ public abstract class Char extends Actor {
 	}
 
 	public void die( Object src ) {
+		// 群星契约：被 SpiritBow 击杀的目标会化成星空飞升
+		boolean stellarAscension = buff(StellarKill.class) != null
+				&& HeroSkins.hasSpiritBowFx(Dungeon.hero);
+		if (stellarAscension) {
+			buff(StellarKill.class).detach();
+		}
+
+		if (Dungeon.hero != null) {
+			RedBloodMoon.onUnitDeath(Dungeon.hero);
+		}
+
+		// 广播死亡事件：供依赖“任意单位死亡”的 Boss 机制使用。
+		for (Char ch : Actor.chars().toArray(new Char[0])) {
+			if (ch != this && ch instanceof DeathListener) {
+				try {
+					((DeathListener) ch).onCharDeath(this);
+				} catch (RuntimeException ignored) {
+					// 监听器异常不能阻断正常死亡流程
+				}
+			}
+		}
+
 		destroy();
 		if(sprite != null){
 			if (src != Chasm.class) {
@@ -1584,6 +1641,11 @@ public abstract class Char extends Actor {
 				if (flying && Dungeon.level != null && sprite instanceof MobSprite && Dungeon.level.map[pos] == Terrain.CHASM){
 					((MobSprite) sprite).fall();
 				}
+			}
+
+			// 飞升特效叠加在死亡动画上：尸体在星空光柱里淡出消散
+			if (stellarAscension) {
+				StarAscension.play( sprite );
 			}
 		}
 	}

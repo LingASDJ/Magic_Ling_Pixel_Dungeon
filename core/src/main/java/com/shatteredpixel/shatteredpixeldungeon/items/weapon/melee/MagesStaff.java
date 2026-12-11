@@ -261,6 +261,9 @@ public class MagesStaff extends MeleeWeapon {
 	@Override
 	public int reachFactor(Char owner) {
 		int reach = super.reachFactor(owner);
+		if (isBrawlerUnarmed(owner)) {
+			return reach;
+		}
 
 		if (owner instanceof Hero
 				&& wand instanceof WandOfDisintegration
@@ -417,9 +420,7 @@ public class MagesStaff extends MeleeWeapon {
 			if ((!cursed && !hasCurseEnchant()) || !cursedKnown)    info += " " + wand.statsDesc();
 			else                                                    info += " " + Messages.get(this, "cursed_wand");
 
-			if (hero.subClass == HeroSubClass.BATTLEMAGE){
-				info += "\n\n" + Messages.get(wand, "bmage_desc",Dungeon.hero.className(),Messages.get(MagesStaff.class,"bd_desc"));
-			} else if(hero.subClass == HeroSubClass.OLDBATTLEMAGE){
+			if(hero.subClass == HeroSubClass.OLDBATTLEMAGE){
 				info += "\n\n" + Messages.get(wand, "bmage_desc",Dungeon.hero.className(),Messages.get(MagesStaff.class,"bk_desc"));
 			}
 		}

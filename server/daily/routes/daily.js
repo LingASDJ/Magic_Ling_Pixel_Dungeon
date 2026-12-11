@@ -20,11 +20,25 @@ const {
   submitReplayScore,
   getReplayLeaderboard,
   getReplayPlayerRank,
-  getReplayTotalPlayers
+  getReplayTotalPlayers,
+  getPlayerBan
 } = require('../db');
 
 function fail(res, code, message) {
   return res.json({ code, message, data: null });
+}
+
+/**
+ * 被封禁的 UUID 无法进入每日挑战。
+ * 1003 沿用客户端已有的“成绩异常/作弊”错误分类；data.reason 供新客户端
+ * 显示「封禁原因：...」，message 也带上原因以兼容旧客户端。
+ */
+function banned(res, reason) {
+  const cleanReason = String(reason == null ? '' : reason).trim();
+  const message = cleanReason
+      ? '该玩家已被禁止参加每日挑战。封禁原因：' + cleanReason
+      : '该玩家已被禁止参加每日挑战';
+  return res.json({ code: 1003, message, data: { reason: cleanReason } });
 }
 
 /**
@@ -47,6 +61,12 @@ function setBoardCache(res, immutable) {
  */
 router.get('/today', (req, res) => {
   try {
+    // 新客户端会带上 playerId；旧客户端不带时无法在进入阶段识别，但提交阶段仍会被拒绝。
+    const playerId = req.query.playerId ? String(req.query.playerId) : '';
+    const ban = playerId ? getPlayerBan(playerId) : null;
+    if (ban) {
+      return banned(res, ban.reason);
+    }
     const date = req.query.date ? String(req.query.date) : getTodayString();
     const day = parseUtcDay(date);
     if (day == null) {
@@ -85,6 +105,10 @@ router.post('/submit', (req, res) => {
     }
     if (!playerId || typeof playerId !== 'string') {
       return fail(res, -1, '参数不完整: 缺少 playerId');
+    }
+    const submitBan = getPlayerBan(playerId);
+    if (submitBan) {
+      return banned(res, submitBan.reason);
     }
 
     date = date ? String(date) : getTodayString();

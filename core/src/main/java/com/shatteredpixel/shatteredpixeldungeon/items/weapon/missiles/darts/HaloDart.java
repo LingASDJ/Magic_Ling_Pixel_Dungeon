@@ -22,9 +22,12 @@ public class HaloDart extends TippedDart {
         if ((enemy == null || enemy == curUser) && Dungeon.level.flamable[cell]) {
             GameScene.add(Blob.seed(cell, 7, HalomethaneFire.class));
             decrementDurability();
-            if (durability > 0){
+            if (durability > 0) {
                 super.onThrow(cell);
             } else {
+                if (diedCrossBow != null) {
+                    diedCrossBow.tacticalDartExplosion(cell);
+                }
                 Dungeon.level.drop(new Dart(), cell).sprite.drop();
             }
         } else{

@@ -96,6 +96,8 @@ public abstract class CustomLuaRoom extends ConnectionRoom {
                 return EMPTY;
             case 50:
                 return Terrain.WALL_DECO;
+            case 65:
+                return Terrain.ALCHEMY;
             case 67:
                 return Terrain.HIGH_GRASS;
             case 73:
@@ -118,6 +120,8 @@ public abstract class CustomLuaRoom extends ConnectionRoom {
                 return Terrain.WALL;
             case 25:
                 return Terrain.CHASM;
+            case 88:
+                return Terrain.GRASS;
             case 20:
                 return Terrain.EMPTY_WELL;
             case 21:

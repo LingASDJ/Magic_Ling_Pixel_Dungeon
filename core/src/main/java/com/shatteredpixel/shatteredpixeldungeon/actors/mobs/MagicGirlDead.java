@@ -488,7 +488,9 @@ public class MagicGirlDead extends Boss {
     @Override
     protected boolean canAttack(Char enemy){
         if(enemy!=null && enemySeen){
-            return Dungeon.level.distance(pos, enemy.pos) < 3;
+			return Dungeon.level.distance(pos, enemy.pos) < 3
+					&& new Ballistica(pos, enemy.pos, Ballistica.PROJECTILE).collisionPos == enemy.pos
+					&& new Ballistica(enemy.pos, pos, Ballistica.PROJECTILE).collisionPos == pos;
         }
         return false;
     }

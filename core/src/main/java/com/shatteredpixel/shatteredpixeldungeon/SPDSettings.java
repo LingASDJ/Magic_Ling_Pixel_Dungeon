@@ -212,9 +212,21 @@ public class SPDSettings extends GameSettings {
 	private static final String KEY_DRAGON = "DRAGON";
 
 	private static final String KEY_KILLADF = "DWAXF";
+	private static final String KEY_VISUAL_BUDDLE = "visual_buddle";
 	private static final String KEY_FAYINA = "FAYINA";
 
 	private static final String KEY_CAT = "CATS";
+
+	private static final String KEY_LEGEND_WEAPON_KILLS = "legend_weapon_kills_";
+
+	public static int legendaryWeaponKills(Class<?> weaponClass) {
+		return getInt(KEY_LEGEND_WEAPON_KILLS + weaponClass.getName(), 0);
+	}
+
+	public static void addLegendaryWeaponKill(Class<?> weaponClass) {
+		String key = KEY_LEGEND_WEAPON_KILLS + weaponClass.getName();
+		put(key, getInt(key, 0) + 1);
+	}
 
 	public static void fullscreen( boolean value ) {
 		put( KEY_FULLSCREEN, value );
@@ -1162,11 +1174,11 @@ public class SPDSettings extends GameSettings {
 	}
 
 	public static void visualBuddle(boolean value) {
-		put(KEY_KILLADF, value );
+		put(KEY_VISUAL_BUDDLE, value);
 	}
 
 	public static boolean visualBuddle() {
-		return getBoolean(KEY_KILLADF, true);
+		return getBoolean(KEY_VISUAL_BUDDLE, true);
 	}
 
 	//Seedfinder

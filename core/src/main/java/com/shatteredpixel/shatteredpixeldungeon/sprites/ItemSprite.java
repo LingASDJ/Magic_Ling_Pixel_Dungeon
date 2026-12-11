@@ -49,6 +49,7 @@ import com.watabou.utils.Random;
 import com.watabou.utils.RectF;
 
 import java.nio.Buffer;
+import java.util.function.BooleanSupplier;
 
 public class ItemSprite extends MovieClip {
 
@@ -65,6 +66,7 @@ public class ItemSprite extends MovieClip {
 	//FIXME: a lot of this emitter functionality isn't very well implemented.
 	//right now I want to ship 0.3.0, but should refactor in the future.
 	protected Emitter emitter;
+	protected Item item;
 	private float phase;
 	private boolean glowUp;
 
@@ -179,9 +181,11 @@ public class ItemSprite extends MovieClip {
 		if (curAnim == null || curAnim.frames == null || item == null) return;
 		RectF staticRect = ItemSpriteSheet.film.get(item.image());
 		if (staticRect == null) return;
-		float sw = ItemSpriteSheet.film.width(staticRect);
-		float sh = ItemSpriteSheet.film.height(staticRect);
-		if (sw <= 0 || sh <= 0) return;
+		// film 的尺寸是“UV * 纹理尺寸”反算出来的 float（可能 15.999999），
+		// 这里直接取整数像素，保证裁剪后的帧和静态图标是同一个整数尺寸。
+		int targetW = ItemSpriteSheet.widthOf(item.image());
+		int targetH = ItemSpriteSheet.heightOf(item.image());
+		if (targetW <= 0 || targetH <= 0) return;
 
 		float texW = texture.width;
 		float texH = texture.height;
@@ -198,16 +202,38 @@ public class ItemSprite extends MovieClip {
 				newFrames[i] = null;
 				continue;
 			}
-			float fw = f.width() * texW;
-			float fh = f.height() * texH;
-			if (Math.abs(fw - sw) < 0.01f && Math.abs(fh - sh) < 0.01f) {
+
+			// 帧矩形对齐到整数纹素上。落在半个纹素上时，NEAREST 采样会按设备不同
+			// 而多取/少取一行，缩略图看起来就会“偏离”一格。
+			int left   = Math.round(f.left   * texW);
+			int top    = Math.round(f.top    * texH);
+			int right  = Math.round(f.right  * texW);
+			int bottom = Math.round(f.bottom * texH);
+
+			int frameW = right - left;
+			int frameH = bottom - top;
+
+			// 只裁剪、不放大：动画帧比静态图标小的时候不能向外扩，否则会取到隔壁格子
+			int cropW = Math.min(frameW, targetW);
+			int cropH = Math.min(frameH, targetH);
+			int offX  = (frameW - cropW) / 2;
+			int offY  = (frameH - cropH) / 2;
+
+			// 尺寸本来就一致、且已经落在整数纹素上，保持原帧（不产生多余对象）
+			boolean pixelAligned = Math.abs(left   - f.left   * texW) < 0.01f
+					&& Math.abs(top    - f.top    * texH) < 0.01f
+					&& Math.abs(right  - f.right  * texW) < 0.01f
+					&& Math.abs(bottom - f.bottom * texH) < 0.01f;
+			if (pixelAligned && cropW == frameW && cropH == frameH) {
 				newFrames[i] = f;
 				continue;
 			}
 
-			float dx = (fw - sw) / 3f / texW;
-			float dy = (fh - sh) / 3f / texH;
-			newFrames[i] = new RectF(f.left + dx, f.top + dy, f.right - dx, f.bottom - dy);
+			newFrames[i] = new RectF(
+					(left + offX)           / texW,
+					(top  + offY)           / texH,
+					(left + offX + cropW)   / texW,
+					(top  + offY + cropH)   / texH);
 			changed = true;
 		}
 
@@ -224,10 +250,16 @@ public class ItemSprite extends MovieClip {
 
 	/**
 	 * 从 ItemSpriteSheet 的全局注册表查 item 对应的动画并播放。
-	 * 查不到动画时直接返回（view(item.image(), glowing()) 已经把静态帧设好了）。
+	 * 查不到动画、或该图标的启用条件此刻不成立时直接返回
+	 * （view(item.image(), glowing()) 已经把静态帧设好了）。
 	 */
 	private void playRegisteredAnimation(Item item){
 		int key = item.image();
+
+		// 条件动画（如群星契约的 SpiritBow）：条件不满足时保持静态图标
+		BooleanSupplier condition = ItemSpriteSheet.ANIMATION_CONDITIONS.get(key);
+		if (condition != null && !condition.getAsBoolean()) return;
+
 		boolean alt = item.animationToidle;
 		MovieClip.Animation anim = alt
 				? ItemSpriteSheet.ANIMATIONS_ALT.get(key)
@@ -235,6 +267,12 @@ public class ItemSprite extends MovieClip {
 		if (anim == null) return;
 		play(anim);
 		alignAnimationToStaticSize(item);
+	}
+
+	/** 该物品是否有可播放的动态图标（含只在特定条件下生效的动画）。 */
+	private static boolean animatable(Item item){
+		return item != null
+				&& (item instanceof Item.AnimationItem || ItemSpriteSheet.hasAnimation(item.image()));
 	}
 
 	public void visible(boolean value){
@@ -314,23 +352,32 @@ public class ItemSprite extends MovieClip {
 			this.emitter = null;
 		}
 
+		// 记录动态图标的播放进度：快捷栏/背包刷新会反复调用 view()，
+		// 同一个动画不应该每次都被重置到第一帧。
+		MovieClip.Animation prevAnim = curAnim;
+		int prevFrame = curFrame;
+		float prevTimer = frameTimer;
+		boolean prevFinished = finished;
+
 		// 精灵状态重置统一在 view(int, Glowing) 中完成，这里不再重复重置；
 		// 动态物品(AnimationItem)的动画由下方 frames() 按需启用。
 		view(item.image(), item.glowing());
 
-		Emitter emitter = item.emitter();
-		if (emitter != null && parent != null) {
-			emitter.pos( this );
-			parent.add( emitter );
-			this.emitter = emitter;
-		}
-
-		// 动态物品(AnimationItem)：从 ItemSpriteSheet 的全局注册表查动画。
+		// 动态物品(AnimationItem/条件动画)：从 ItemSpriteSheet 的全局注册表查动画。
 		// 精灵已挂载时直接播放；尚未挂载（如 ChangeButton 构造时的 ItemSprite）
 		// 则暂存物品，等挂载后由 update() 自动补播。
-		if (!b && item instanceof Item.AnimationItem) {
+		if (!b && animatable(item)) {
 			if (parent != null) {
 				playRegisteredAnimation(item);
+
+				// 还是同一个动画：恢复帧进度，让“常驻动态”保持连续
+				if (curAnim != null && curAnim == prevAnim && curAnim.frames != null) {
+					curFrame = Math.min(prevFrame, curAnim.frames.length - 1);
+					frameTimer = prevTimer;
+					finished = prevFinished;
+					frame(curAnim.frames[curFrame]);
+				}
+
 				pendingAnimItem = null;
 			} else {
 				pendingAnimItem = item;
@@ -339,7 +386,33 @@ public class ItemSprite extends MovieClip {
 			pendingAnimItem = null;
 		}
 
+		this.item = item;
 		return this;
+	}
+
+	/**
+	 * 给世界空间中的投掷物精灵挂上物品自带的粒子发射器。
+	 *
+	 * <p>只在 {@link MissileSprite} 这类真正飞在地图上的精灵里调用；
+	 * 快捷栏、背包、拾取动画等 UI 精灵使用的是 UI 相机坐标系，如果也挂发射器，
+	 * 粒子会画在屏幕坐标上，镜头缩放/滚动后就会和箭矢完全脱离。</p>
+	 *
+	 * @param item 正在飞行的投掷物；null 表示清空。
+	 */
+	protected void attachItemEmitter(Item item) {
+		if (emitter != null) {
+			emitter.killAndErase();
+			emitter = null;
+		}
+
+		if (item == null || parent == null) return;
+
+		Emitter e = item.emitter();
+		if (e != null) {
+			e.pos( this );
+			parent.add( e );
+			this.emitter = e;
+		}
 	}
 
 	public ItemSprite view( Heap heap ){
@@ -385,6 +458,7 @@ public class ItemSprite extends MovieClip {
 	public ItemSprite view( int image, Glowing glowing ) {
 		if (this.emitter != null) this.emitter.killAndErase();
 		emitter = null;
+		this.item = null;
 
 		curAnim = null;
 		resetColor();
@@ -481,12 +555,23 @@ public class ItemSprite extends MovieClip {
 		if (pendingAnimItem != null && parent != null) {
 			Item i = pendingAnimItem;
 			pendingAnimItem = null;
-			if (i instanceof Item.AnimationItem) {
+			if (animatable(i)) {
 				playRegisteredAnimation(i);
 			}
 		}
 
 		visible = (heap == null || heap.seen);
+
+		// 快捷栏/背包/世界上的物品图标也要显示物品自带的粒子（如法杖、书籍）。
+		// 投掷物精灵在 reset() 中自行挂载，这里通过 emitter != null 跳过。
+		if (item != null && emitter == null && parent != null && alive) {
+			Emitter e = item.emitter();
+			if (e != null) {
+				e.pos(this);
+				parent.add(e);
+				emitter = e;
+			}
+		}
 
 		if (emitter != null){
 			emitter.visible = visible;

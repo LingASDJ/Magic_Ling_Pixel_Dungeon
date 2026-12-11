@@ -80,6 +80,8 @@ public class PixelScene extends Scene {
 	public static int defaultZoom = 0;
 	public static int maxDefaultZoom = 0;
 	public static int maxScreenZoom = 0;
+	// 玩家可选的 UI 缩放最小值：不再强制从 2x 设备密度起步，允许手机端选择更小的缩放进
+	public static int minUserZoom = 2;
 	public static float minZoom;
 	public static float maxZoom;
 
@@ -134,10 +136,12 @@ public class PixelScene extends Scene {
 
 		maxDefaultZoom = (int)Math.min(Game.width/minWidth, Game.height/minHeight);
 		maxScreenZoom = (int)Math.min(Game.dispWidth/minWidth, Game.dispHeight/minHeight);
+		// 允许玩家选择更小的 UI 缩放（手机端不再固定从 7x 起步），默认值仍按设备密度自动选择
+		minUserZoom = Math.max(2, (int)Math.ceil( Game.density * 1.5 ));
 		defaultZoom = SPDSettings.scale();
 
-		if (defaultZoom < Math.ceil( Game.density * 2 ) || defaultZoom > maxDefaultZoom){
-			defaultZoom = (int)GameMath.gate(2, (int)Math.ceil( Game.density * 2.5 ), maxDefaultZoom);
+		if (defaultZoom < minUserZoom || defaultZoom > maxDefaultZoom){
+			defaultZoom = (int)GameMath.gate(minUserZoom, (int)Math.ceil( Game.density * 2.5 ), maxDefaultZoom);
 
 			if (SPDSettings.interfaceSize() > 0 && defaultZoom < (maxDefaultZoom+1)/2){
 				defaultZoom = (maxDefaultZoom+1)/2;

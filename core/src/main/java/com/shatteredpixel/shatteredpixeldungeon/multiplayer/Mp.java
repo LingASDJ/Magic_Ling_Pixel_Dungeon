@@ -1,6 +1,7 @@
 package com.shatteredpixel.shatteredpixeldungeon.multiplayer;
 
 import com.badlogic.gdx.Gdx;
+import com.shatteredpixel.shatteredpixeldungeon.scenes.demo.TitleDemoScene;
 import com.badlogic.gdx.Input;
 import com.badlogic.gdx.files.FileHandle;
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
@@ -164,10 +165,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
-import java.lang.management.LockInfo;
-import java.lang.management.ManagementFactory;
-import java.lang.management.ThreadInfo;
-import java.lang.management.ThreadMXBean;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
@@ -351,39 +348,13 @@ public class Mp {
                 .append(" heroReady=").append(Dungeon.hero != null && Dungeon.hero.ready)
                 .append(" (watchdog does not read game state)\n");
         try {
-            ThreadMXBean mx = ManagementFactory.getThreadMXBean();
-            long[] deadlocked = mx.findDeadlockedThreads();
-            if (deadlocked != null && deadlocked.length > 0) {
-                sb.append("DEADLOCKED-THREAD-IDS:");
-                for (long id : deadlocked) sb.append(' ').append(id);
-                sb.append('\n');
-            }
-            Map<Long, ThreadInfo> infos = new HashMap<>();
-            ThreadInfo[] raw = mx.getThreadInfo(mx.getAllThreadIds(), true, true);
-            if (raw != null) {
-                for (ThreadInfo ti : raw) {
-                    if (ti != null) infos.put(ti.getThreadId(), ti);
-                }
-            }
+            // Android 没有 java.lang.management；只输出线程状态与栈，Desktop 同样适用。
             for (Map.Entry<Thread, StackTraceElement[]> e : Thread.getAllStackTraces().entrySet()) {
                 Thread th = e.getKey();
-                ThreadInfo ti = infos.get(th.getId());
                 sb.append("\n--- \"").append(th.getName())
                         .append("\" id=").append(th.getId())
                         .append(" state=").append(th.getState())
                         .append(" daemon=").append(th.isDaemon()).append(" ---\n");
-                if (ti != null) {
-                    if (ti.getLockName() != null) {
-                        sb.append("  lock=").append(ti.getLockName()).append('\n');
-                    }
-                    if (ti.getLockOwnerName() != null) {
-                        sb.append("  lockOwner=").append(ti.getLockOwnerName()).append('\n');
-                    }
-                    LockInfo[] holds = ti.getLockedSynchronizers();
-                    if (holds != null) {
-                        for (LockInfo li : holds) sb.append("  holds=").append(li).append('\n');
-                    }
-                }
                 for (StackTraceElement ste : e.getValue()) {
                     sb.append("    at ").append(ste).append('\n');
                 }
@@ -401,8 +372,12 @@ public class Mp {
         } catch (Throwable t) {
             try {
                 File f = new File(name);
-                java.nio.file.Files.write(f.toPath(),
-                        sb.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                java.io.FileOutputStream fos = new java.io.FileOutputStream(f);
+                try {
+                    fos.write(sb.toString().getBytes("UTF-8"));
+                } finally {
+                    fos.close();
+                }
                 path = f.getAbsolutePath();
             } catch (Throwable ignored) {}
         }
@@ -4282,7 +4257,7 @@ public class Mp {
         unreadChat.set(0);
         if (role != Role.CLIENT || !isInRoom()) {
             if (Game.scene() instanceof GameScene) {
-                ShatteredPixelDungeon.switchScene(TitleScene.class);
+                ShatteredPixelDungeon.switchScene(TitleDemoScene.class);
             }
             return;
         }
@@ -5399,7 +5374,7 @@ public class Mp {
                     // 其他断连情况：访客回标题（被 /kick 的由 KICKED 帧统一处理）
                     Game.runOnRenderThread(() -> {
                         if (Game.scene() instanceof GameScene) {
-                            ShatteredPixelDungeon.switchScene(TitleScene.class);
+                            ShatteredPixelDungeon.switchScene(TitleDemoScene.class);
                         }
                     });
                 }
@@ -5445,7 +5420,7 @@ public class Mp {
     private void showTitleMessage(final String msg) {
         status = msg;
         if (Game.scene() != null && !(Game.scene() instanceof TitleScene)) {
-            ShatteredPixelDungeon.switchScene(TitleScene.class, new Game.SceneChangeCallback() {
+            ShatteredPixelDungeon.switchScene(TitleDemoScene.class, new Game.SceneChangeCallback() {
                 @Override
                 public void beforeCreate() {}
 
@@ -7258,7 +7233,7 @@ public class Mp {
                                     disconnect();               // 取消选择 = 取消本次加入
                                     Game.runOnRenderThread(() -> {
                                         if (Game.scene() instanceof GameScene) {
-                                            ShatteredPixelDungeon.switchScene(TitleScene.class);
+                                            ShatteredPixelDungeon.switchScene(TitleDemoScene.class);
                                         }
                                     });
                                     return;

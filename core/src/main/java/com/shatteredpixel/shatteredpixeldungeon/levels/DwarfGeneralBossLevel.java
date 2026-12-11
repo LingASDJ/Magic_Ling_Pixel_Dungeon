@@ -431,6 +431,12 @@ public class DwarfGeneralBossLevel extends Level {
 
     @Override
     public boolean activateTransition(Hero hero, LevelTransition transition) {
+        // 旧版本中 DWAXF 与地图粒子开关冲突。当前存档已经完成剧情时，
+        // 自动补写全局完成标记，解除已卡住的 20-A 层。
+        if (Statistics.dwarfKill && !SPDSettings.KillDwarf()) {
+            SPDSettings.KillDwarf(true);
+        }
+
         if(Statistics.isSmallLeaf){
             Game.runOnRenderThread(new Callback() {
                 @Override
@@ -439,7 +445,7 @@ public class DwarfGeneralBossLevel extends Level {
                 }
             });
             return false;
-        } else if(Dungeon.branch == 1 && Statistics.dwarfKill && SPDSettings.KillDwarf()) {
+        } else if(Dungeon.branch == 1 && Statistics.dwarfKill) {
             TimekeepersHourglass.timeFreeze timeFreeze = Dungeon.hero.buff(TimekeepersHourglass.timeFreeze.class);
             if (timeFreeze != null) timeFreeze.disarmPresses();
             Swiftthistle.TimeBubble timeBubble = Dungeon.hero.buff(Swiftthistle.TimeBubble.class);
@@ -452,9 +458,6 @@ public class DwarfGeneralBossLevel extends Level {
             InterlevelScene.curTransition.type = LevelTransition.Type.REGULAR_ENTRANCE;
             InterlevelScene.curTransition.centerCell = -1;
             Game.switchScene(InterlevelScene.class);
-            return false;
-        } else if(Statistics.dwarfKill && !SPDSettings.KillDwarf()) {
-            GLog.n(Messages.get(DwarfGeneral.class,"story"));
             return false;
         } else if(Statistics.bossRushMode || Statistics.RandMode) {
             return super.activateTransition(hero, transition);

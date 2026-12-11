@@ -64,11 +64,10 @@
 
 ## Android
 
-Android 构建树 `android-dev` 与桌面共用 core，差异主要在
-`multiplayer/Mp.java`：Android 没有 `java.lang.management`，看门狗只输出
-线程状态/栈，异常日志用 `FileOutputStream` 写入。差异补丁见
-`android-Mp-adaptations.patch`。Android APK 包名 `.indev`、testkey 签名、
-versionCode `2147483000`，与桌面共用协议 152。
+Android 构建树 `android-dev` 与桌面共用 core。`Mp.java` 的看门狗已改为
+只使用 `Thread.getAllStackTraces()` 与 `FileOutputStream`，不再依赖
+`java.lang.management`，可直接被 Android CI 同步。Android APK 包名
+`.indev`、testkey 签名、versionCode `2147483000`，与桌面共用协议 152。
 
 ## 验证状态
 

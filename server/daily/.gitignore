@@ -1,4 +1,6 @@
 node_modules/
 daily.db
+admin-token.txt
 *.log
 tls/
+apache-certs/

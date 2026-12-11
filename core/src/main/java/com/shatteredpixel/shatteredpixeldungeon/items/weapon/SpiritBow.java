@@ -28,10 +28,12 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Regeneration;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.RevealedArea;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.StellarKill;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.huntress.NaturesPower;
+import com.shatteredpixel.shatteredpixeldungeon.effects.SpiritTrailEmitter;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Splash;
 import com.shatteredpixel.shatteredpixeldungeon.effects.particles.LeafParticle;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.RingOfSharpshooting;
@@ -47,6 +49,7 @@ import com.shatteredpixel.shatteredpixeldungeon.plants.Sorrowmoss;
 import com.shatteredpixel.shatteredpixeldungeon.plants.Stormvine;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.CellSelector;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
+import com.shatteredpixel.shatteredpixeldungeon.sprites.HeroSkins;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.MissileSprite;
 import com.shatteredpixel.shatteredpixeldungeon.ui.QuickSlotButton;
@@ -64,12 +67,22 @@ public class SpiritBow extends Weapon {
 	
 	{
 		image = ItemSpriteSheet.SPIRIT_BOW;
-		
+
 		defaultAction = AC_SHOOT;
 		usesTargeting = true;
-		
+
 		unique = true;
 		bones = false;
+	}
+
+	@Override
+	public int image() {
+		// 群星契约皮肤下，静态图标就是星空弓的第一帧；
+		// 其它皮肤/没有英雄时保持原版弓图标。
+		if (HeroSkins.hasSpiritBowFx(Dungeon.hero)) {
+			return ItemSpriteSheet.SRB_F1;
+		}
+		return super.image();
 	}
 	
 	public boolean sniperSpecial = false;
@@ -133,9 +146,15 @@ public class SpiritBow extends Weapon {
 
 		}
 
-		return super.proc(attacker, defender, damage);
-	}
+		int dmg = super.proc(attacker, defender, damage);
 
+		// 群星契约：这一箭会把目标击杀时留下飞升标记，死亡时播放星空飞升特效
+		if (defender.HP <= dmg) {
+			Buff.affect(defender, StellarKill.class);
+		}
+
+		return dmg;
+	}
 	@Override
 	public String info() {
 		String info = super.info();
@@ -302,6 +321,12 @@ public class SpiritBow extends Weapon {
 
 		@Override
 		public Emitter emitter() {
+			// 群星契约：和“森之祝福”叶粒子拖尾同一套机制，
+			// 由 ItemSprite 挂到箭矢精灵上并设置 target，位置永远跟随箭矢
+			if (HeroSkins.hasSpiritBowFx(Dungeon.hero)) {
+				return new SpiritTrailEmitter();
+			}
+
 			if (Dungeon.hero.buff(NaturesPower.naturesPowerTracker.class) != null && !sniperSpecial){
 				Emitter e = new Emitter();
 				e.pos(5, 5);

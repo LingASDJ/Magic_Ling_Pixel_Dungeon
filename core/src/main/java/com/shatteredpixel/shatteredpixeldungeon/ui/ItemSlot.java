@@ -57,6 +57,7 @@ public class ItemSlot extends Button {
 	protected Item       item;
 	protected BitmapText status;
 	protected BitmapText extra;
+	protected BitmapText extraStatus;
 	protected Image      itemIcon;
 	protected BitmapText level;
 	
@@ -132,6 +133,9 @@ public class ItemSlot extends Button {
 		
 		level = new BitmapText( PixelScene.pixelFont);
 		add(level);
+
+		extraStatus = new BitmapText(PixelScene.pixelFont);
+		add(extraStatus);
 	}
 	
 	@Override
@@ -166,6 +170,18 @@ public class ItemSlot extends Button {
 			}
 		}
 
+		if (extraStatus != null) {
+			if (extraStatus.width > width - (margin.left + margin.right)) {
+				extraStatus.scale.set(PixelScene.align(0.8f));
+			} else {
+				extraStatus.scale.set(1f);
+			}
+
+			extraStatus.x = x + margin.left;
+			extraStatus.y = y + height - extraStatus.baseLine() - 1 - margin.bottom;
+			PixelScene.align(extraStatus);
+		}
+
 		if (itemIcon != null){
 			//center the icon slightly if there is enough room
 			if (width >= 24 || height >= 24) {
@@ -193,6 +209,7 @@ public class ItemSlot extends Button {
 		if (status != null)     status.alpha(value);
 		if (itemIcon != null)   itemIcon.alpha(value);
 		if (level != null)      level.alpha(value);
+		if (extraStatus != null)extraStatus.alpha(value);
 	}
 
 	public void clear(){
@@ -239,11 +256,17 @@ public class ItemSlot extends Button {
 		}
 
 		if (item == null){
+			extraStatus.visible = false;
 			status.visible = extra.visible = level.visible = false;
 			return;
 		} else {
 			status.visible = extra.visible = level.visible = true;
 		}
+
+		String secondaryText = item.extraStatus();
+		extraStatus.text(secondaryText);
+		extraStatus.visible = secondaryText != null;
+		extraStatus.measure();
 
 		status.text( item.status() );
 
@@ -327,6 +350,7 @@ public class ItemSlot extends Button {
 		status.alpha( alpha );
 		extra.alpha( alpha );
 		level.alpha( alpha );
+		extraStatus.alpha( alpha );
 		if (itemIcon != null) itemIcon.alpha( alpha );
 	}
 

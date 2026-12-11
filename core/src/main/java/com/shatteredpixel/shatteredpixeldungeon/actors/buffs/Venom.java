@@ -9,7 +9,7 @@ import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.watabou.noosa.Image;
 import com.watabou.utils.Bundle;
 
-public class Venom extends Buff implements Hero.Doom {
+public class Venom extends Buff implements Hero.Doom, DotBuff {
 
     private float damage = 2;
     protected float left;
@@ -64,6 +64,22 @@ public class Venom extends Buff implements Hero.Doom {
     @Override
     public String heroMessage() {
         return Messages.get(this, "heromsg");
+    }
+
+    @Override
+    public int dotTickDamage() {
+        return (int) damage;
+    }
+
+    @Override
+    public float dotLeftTurns() {
+        return left;
+    }
+
+    @Override
+    public void dotShrinkTurns(float turns) {
+        left -= turns;
+        if (left <= 0) detach();
     }
 
     @Override

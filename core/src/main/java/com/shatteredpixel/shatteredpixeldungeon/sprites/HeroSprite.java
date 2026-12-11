@@ -52,6 +52,11 @@ public class HeroSprite extends CharSprite {
 	// 联机补丁：支持任意 Hero 的精灵（远端幽灵），不硬编码 Dungeon.hero
 	private Hero owner;
 
+	/** 该精灵对应的英雄；供自定义皮肤读取形态等英雄状态。 */
+	protected Hero owner() {
+		return owner;
+	}
+
 	public HeroSprite() {
 		this(Dungeon.hero);
 	}

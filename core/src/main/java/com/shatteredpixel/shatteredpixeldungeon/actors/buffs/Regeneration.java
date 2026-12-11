@@ -144,7 +144,7 @@ public class Regeneration extends Buff {
 		partialRegen -= whole;
 
 		if (whole > 0) {
-			target.HP = Math.min(target.HP + whole, regencap());
+			target.heal(Math.min(whole, regencap() - target.HP));
 			// 英雄满血时停止睡觉
 			if (target.HP == regencap() && target instanceof Hero) {
 				((Hero) target).resting = false;

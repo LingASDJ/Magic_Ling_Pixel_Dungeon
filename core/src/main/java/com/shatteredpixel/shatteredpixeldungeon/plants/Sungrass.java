@@ -105,8 +105,10 @@ public class Sungrass extends Plant {
 
 				if (target.HP < target.HT) {
 
-					target.HP += healThisTurn;
-					target.sprite.showStatusWithIcon(CharSprite.POSITIVE, Integer.toString(healThisTurn), FloatingText.HEALING);
+					int healed = target.heal(healThisTurn);
+					if (healed > 0) {
+						target.sprite.showStatusWithIcon(CharSprite.POSITIVE, Integer.toString(healed), FloatingText.HEALING);
+					}
 
 					if (target.HP >= target.HT) {
 						target.HP = target.HT;

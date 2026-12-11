@@ -65,6 +65,9 @@ public class CellSelector extends ScrollArea {
 	
 	@Override
 	protected void onScroll( ScrollEvent event ) {
+		// 标题演示：玩家接管前相机由演示脚本控制，不接受玩家缩放
+		if (GameScene.demoCameraLocked) return;
+
 		float diff = event.amount/10f;
 		
 		//scale zoom difference so zooming is consistent
@@ -221,6 +224,8 @@ public class CellSelector extends ScrollArea {
 	
 	@Override
 	protected void onDrag( PointerEvent event ) {
+		// 标题演示：玩家接管前相机由演示脚本控制，不接受玩家拖动
+		if (GameScene.demoCameraLocked) return;
 
 		if (pinching) {
 

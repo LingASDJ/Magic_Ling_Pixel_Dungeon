@@ -113,6 +113,7 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard.MagicDiman
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard.StandardRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard.exit.GoldBurretyRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.tomb.DemonShopRoom;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.tomb.TombHiddenRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.BlazingTrap;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.BurningTrap;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.ChillingTrap;
@@ -122,6 +123,7 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.traps.FrostTrap;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.PitfallTrap;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.WornDartTrap;
+import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.watabou.utils.Bundle;
 import com.watabou.utils.Point;
@@ -277,7 +279,7 @@ public abstract class RegularLevel extends Level {
 			}
 		}
 
-		if(RegularLevel.chinaHoliday == ChinaHoliday.ZQJ){
+		if(RegularLevel.chinaHoliday == ChinaHoliday.ZQJ && !GameScene.demoMode){
 			if(Dungeon.depth == 17 && branch == 0){
 				initRooms.add(new HeartRoom());
 			}
@@ -314,10 +316,10 @@ public abstract class RegularLevel extends Level {
 			}
 		}
 
-		if(!SPDSettings.KillDragon() && !Statistics.noClearKill && depth == 9 && Badges.isUnlocked(Badges.Badge.KILL_APPLE)){
+		if(!SPDSettings.KillDragon() && !Statistics.noClearKill && depth == 9 && Badges.isUnlocked(Badges.Badge.KILL_APPLE) && !GameScene.demoMode){
 			initRooms.add(new FayiNaRoom());
 			initRooms.add(new DragonCaveRoom());
-		} else if(depth == 9 && SPDSettings.KillDragon()){
+		} else if(depth == 9 && SPDSettings.KillDragon() && !GameScene.demoMode){
 			initRooms.add(new DragonCaveRoom());
 		}
 
@@ -330,7 +332,7 @@ public abstract class RegularLevel extends Level {
 		if (Dungeon.aqiLevel() && (Dungeon.isChallenged(AQUAPHOBIA)))
 			initRooms.add(new AquariumRoom());
 
-		if(Statistics.goldchestmazeCollected>=3 && Dungeon.depth == 9){
+		if(Statistics.goldchestmazeCollected>=3 && Dungeon.depth == 9 && !GameScene.demoMode){
 			initRooms.add(new MagicDimandRoom());
 		}
 		int areas = Dungeon.depth/5 == 1 ? 2 : Dungeon.depth/5;
@@ -402,7 +404,7 @@ public abstract class RegularLevel extends Level {
 
 
 
-		if (depth == 18 && !anCityQuestProgress && !(Statistics.RandMode || Statistics.bossRushMode)) {
+		if (depth == 18 && !anCityQuestProgress && !(Statistics.RandMode || Statistics.bossRushMode) && !GameScene.demoMode) {
 			initRooms.add(new DreamcatcherRoom());
 			DragonGirlBlue.Quest.spawned = true;
 			anCityQuestProgress = true;
@@ -420,8 +422,16 @@ public abstract class RegularLevel extends Level {
 		}
 
 		//TEST
-		if(Statistics.Tomb_Reach && depth == 11){
-			initRooms.add(new DemonShopRoom());
+		if(Statistics.Tomb_Reach){
+			switch (depth){
+				case 11:
+					initRooms.add(new DemonShopRoom());
+				break;
+				case 16:
+					initRooms.add(new TombHiddenRoom());
+				break;
+			}
+
 		}
 
 
@@ -498,34 +508,39 @@ public abstract class RegularLevel extends Level {
 	
 	@Override
 	public int mobLimit() {
+		int mobs;
 		if (Dungeon.depth <= 1){
-			if (!Statistics.amuletObtained) return 0;
-			else                            return 10;
+			mobs = !Statistics.amuletObtained ? 0 : 10;
+		} else {
+			mobs = 3 + Dungeon.depth % 5 + Random.Int(3);
+
+			if (feeling == Feeling.BIGROOMS){
+				mobs = (int)Math.ceil(mobs * 1.75f);
+			}
+
+			if (feeling == Feeling.SKYCITY){
+				mobs = (int)Math.ceil(mobs * 0.25f);
+			}
+
+			if (feeling == Feeling.LARGE){
+				mobs = (int)Math.ceil(mobs * 1.33f);
+			}
+
+			// 在特定挑战中怪物生成翻倍
+			if (Dungeon.isChallenged(MOREROOM) && !Dungeon.isChallenged(CS)) {
+				mobs *= Random.NormalIntRange(1,3);
+			}
+
+			if(Dungeon.isChallenged(CS) && Statistics.bossRushMode && depth != 21){
+				mobs -= 1;
+			} else if(Statistics.bossRushMode && depth == 21){
+				mobs += 3;
+			}
 		}
 
-		int mobs = 3 + Dungeon.depth % 5 + Random.Int(3);
-
-		if (feeling == Feeling.BIGROOMS){
-			mobs = (int)Math.ceil(mobs * 1.75f);
-		}
-
-		if (feeling == Feeling.SKYCITY){
-			mobs = (int)Math.ceil(mobs * 0.25f);
-		}
-
-		if (feeling == Feeling.LARGE){
-			mobs = (int)Math.ceil(mobs * 1.33f);
-		}
-
-		// 在特定挑战中怪物生成翻倍
-		if (Dungeon.isChallenged(MOREROOM) && !Dungeon.isChallenged(CS)) {
-			mobs *= Random.NormalIntRange(1,3);
-		}
-
-		if(Dungeon.isChallenged(CS) && Statistics.bossRushMode && depth != 21){
-			mobs -= 1;
-		} else if(Statistics.bossRushMode && depth == 21){
-			mobs += 3;
+		// 标题演示：怪物会自相残杀，生成上限提升到原始的 2倍
+		if (GameScene.demoMode) {
+			mobs *= 2;
 		}
 
 		// 联合对抗 4 人局：标准怪量 ×2（其他人数保持原版）。
@@ -534,9 +549,17 @@ public abstract class RegularLevel extends Level {
 
 	@Override
 	protected void createMobs() {
-		int mobsToSpawn = Dungeon.depth == 1
-				? Math.round((Dungeon.isChallenged(CS) ? 5 : 10) * Mp.get().mpMobCountMultiplier())
-				: mobLimit();
+		int mobsToSpawn;
+		if (Dungeon.depth == 1) {
+			mobsToSpawn = Dungeon.isChallenged(CS) ? 5 : 10;
+			// 标题演示：怪物会自相残杀，生成量提升到原始的 3 倍
+			if (GameScene.demoMode) {
+				mobsToSpawn *= 3;
+			}
+			mobsToSpawn = Math.round(mobsToSpawn * Mp.get().mpMobCountMultiplier());
+		} else {
+			mobsToSpawn = mobLimit();
+		}
 
 		ArrayList<Room> stdRooms = new ArrayList<>();
 		for (Room room : rooms) {

@@ -22,6 +22,7 @@
 package com.shatteredpixel.shatteredpixeldungeon.scenes;
 
 import static com.shatteredpixel.shatteredpixeldungeon.ui.Icons.RENAME_OFF;
+import com.shatteredpixel.shatteredpixeldungeon.scenes.demo.TitleDemoScene;
 
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
@@ -580,7 +581,7 @@ public class HeroSelectScene extends PixelScene {
 					return;
 				}
 
-				if( TitleScene.NTP_NOINTER || TitleScene.NTP_ERROR || TitleScene.NTP_NOINTER_VEFY || TitleScene.NTP_ERROR_VEFY ) {
+				if( TitleDemoScene.NTP_NOINTER || TitleDemoScene.NTP_ERROR ) {
 					ShatteredPixelDungeon.scene().addToFront( new WndError(Messages.get(HeroSelectScene.class,"daily_nointernet")) );
 					return;
 				}
@@ -610,8 +611,9 @@ public class HeroSelectScene extends PixelScene {
 				ShatteredPixelDungeon.scene().addToFront(loading);
 
 				// The server is authoritative for today's seed and daily
-				// difficulty/challenge configuration.
-				DailyImpl.getService().fetchTodaySeed(new DailyService.DailyResultCallback<DailySeedData>() {
+				// difficulty/challenge configuration. Force a network request
+				// so a banned UUID is rejected before entering the run.
+				DailyImpl.getService().fetchTodaySeed(true, new DailyService.DailyResultCallback<DailySeedData>() {
 					@Override
 					public void onSuccess(DailySeedData result) {
 						Game.runOnRenderThread(new Callback() {
@@ -934,7 +936,7 @@ public class HeroSelectScene extends PixelScene {
 			ShatteredPixelDungeon.switchScene(StartScene.class);
 			return;
 		}
-		ShatteredPixelDungeon.switchScene(TitleScene.class);
+		ShatteredPixelDungeon.switchScene(TitleDemoScene.class);
 	}
 
 	private static class Sky extends Visual {

@@ -63,6 +63,8 @@ public class Assets {
 		public static final String Tomb_DemonRoom_MapLua      = "lua/tomb/demonshoproom.lua";
 
 		public static final String Tomb_DeathTower_MapLua      = "lua/tomb/deadtowerroom.lua";
+
+		public static final String Tomb_DIY_PLAYER_ONE      = "lua/tomb/diy/tombplayerdiyone.lua";
 	}
 
 	public static class Environment {
@@ -223,6 +225,8 @@ public class Assets {
 		//Boss 贴图
 		public static final String QliPhothEX_Title  = "interfaces/bosslogo/qliphoth-title-ex.png";
 		public static final String QliPhoth_Title  = "interfaces/bosslogo/qliphoth-title.png";
+		public static final String EGRET_TITLE = "interfaces/bosslogo/egret-title.png";
+		public static final String EGRET_CLEAR = "interfaces/bosslogo/egret-clear.png";
 		public static final String QliPhoth_Clear  = "interfaces/bosslogo/qliphoth-clear.png";
 
 		public static final String DMOR_Title  = "interfaces/bosslogo/dm300or-title.png";
@@ -574,6 +578,7 @@ public class Assets {
 
 
 		public static final String FAYINA_0 = "splashes/firedragon/guard_npc_portraits(0).png";
+		public static final String EGRET_0 = "splashes/tombs/egret/egret_portraits(0).png";
 		public static final String FAYINA_1 = "splashes/firedragon/guard_npc_portraits(1).png";
 		public static final String FAYINA_2 = "splashes/firedragon/guard_npc_portraits(2).png";
 		public static final String FAYINA_3 = "splashes/firedragon/guard_npc_portraits(3).png";
@@ -874,6 +879,13 @@ public class Assets {
 		public static final String AGGREATUS	= "sprites/tumulus/aggregatus_of_grudge.png";
 		public static final String NECRO_WARLOCK	= "sprites/tumulus/necro_warlock.png";
 
+		public static final String EGRET	= "sprites/tumulus/boss/egret.png";
+		public static final String WHITEFLOWER	= "sprites/tumulus/boss/whiteflower.png";
+		public static final String NECRO_WARRIOR	= "sprites/tumulus/boss/necro_warrior.png";
+		public static final String NECRO_PREDATOR	= "sprites/tumulus/boss/necro_predator.png";
+		public static final String BLAZING_WRAITH	= "sprites/tumulus/boss/blazing_wraith.png";
+		public static final String ENERGY_CORE	= "sprites/tumulus/boss/energy_core.png";
+
 		//BOSS
 		public static final String FRDG	= "sprites/boss/fireDragon.png";
 		public static final String DICT		= "sprites/boss/DictFish.png";
@@ -1081,6 +1093,8 @@ public class Assets {
 
 		public static final String BUNNY	   = "sprites/bunny.png";
 		public static final String CRIMSON	   = "sprites/crimson_fatebound.png";
+
+		public static final String GALAXYLINK	   = "sprites/stellar_covenant.png";
 
 		public static final String SUCCUBUS_QUEEN	= "sprites/succubus_queen.png";
 		public static final String IFE_SCORPIO	= "sprites/ife_scriopi.png";

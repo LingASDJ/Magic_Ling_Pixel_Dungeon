@@ -22,6 +22,7 @@
 package com.shatteredpixel.shatteredpixeldungeon.scenes;
 
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
+import com.shatteredpixel.shatteredpixeldungeon.scenes.demo.TitleDemoScene;
 import com.shatteredpixel.shatteredpixeldungeon.Chrome;
 import com.shatteredpixel.shatteredpixeldungeon.GamesInProgress;
 import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
@@ -183,7 +184,7 @@ public class StartScene extends PixelScene {
 		} else if (roomSelectMode) {
 			closeRoomSelect();
 		} else {
-			ShatteredPixelDungeon.switchNoFade( TitleScene.class );
+			ShatteredPixelDungeon.switchNoFade(TitleDemoScene.class );
 		}
 	}
 	

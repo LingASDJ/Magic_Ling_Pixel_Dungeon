@@ -7,13 +7,16 @@ import com.badlogic.gdx.utils.JsonValue;
 import com.badlogic.gdx.utils.JsonWriter;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
+import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp;
+import com.shatteredpixel.shatteredpixeldungeon.scenes.HeroSelectScene;
 import com.shatteredpixel.shatteredpixeldungeon.utils.DungeonSeed;
 import com.watabou.noosa.Game;
 import com.watabou.utils.Bundle;
 import com.watabou.utils.FileUtils;
 
 import java.io.StringWriter;
+import java.net.URLEncoder;
 import java.security.cert.X509Certificate;
 import java.util.ArrayList;
 import java.util.Locale;
@@ -100,21 +103,53 @@ public class DailyServiceImpl extends DailyService {
 
     @Override
     public void fetchTodaySeed(DailyResultCallback<DailySeedData> callback) {
-        DailySeedData cached = cachedResult();
-        if (cached != null) {
-            callback.onSuccess(cached);
-            return;
+        fetchTodaySeed(false, callback);
+    }
+
+    @Override
+    public void fetchTodaySeed(boolean forceRefresh, DailyResultCallback<DailySeedData> callback) {
+        if (!forceRefresh) {
+            DailySeedData cached = cachedResult();
+            if (cached != null) {
+                callback.onSuccess(cached);
+                return;
+            }
         }
 
         String url = apiBase() + "/today";
+        // 进入每日挑战前带上本机持久 UUID，服务端据此在 /today 阶段拦截封禁玩家。
+        // 旧服务端会忽略该参数；旧客户端不带该参数，但 /submit 仍会被拒绝。
+        try {
+            String playerId = DailyIdentity.getPlayerId();
+            if (playerId != null && !playerId.trim().isEmpty()) {
+                url += "?playerId=" + URLEncoder.encode(playerId.trim(), "UTF-8");
+            }
+        } catch (Throwable ignored) {
+        }
 
         httpGet(url, new Net.HttpResponseListener() {
             @Override
             public void handleHttpResponse(Net.HttpResponse httpResponse) {
                 try {
                     JsonValue root = jsonReader.parse(httpResponse.getResultAsString());
-                    if (root.getInt("code") != 0) {
-                        callback.onFailure("服务器错误: " + root.getInt("code"));
+                    int code = root.getInt("code");
+                    if (code != 0) {
+                        if (code == 1003) {
+                            String reason = "";
+                            JsonValue banData = root.get("data");
+                            if (banData != null && !banData.isNull() && banData.has("reason")) {
+                                reason = banData.getString("reason", "").trim();
+                            }
+                            if (!reason.isEmpty()) {
+                                callback.onFailure(Messages.get(
+                                        HeroSelectScene.class, "daily_banned_reason", reason));
+                            } else {
+                                callback.onFailure(Messages.get(
+                                        "scenes.heroselectscene.daily_banned"));
+                            }
+                        } else {
+                            callback.onFailure("服务器错误: " + code);
+                        }
                         return;
                     }
 

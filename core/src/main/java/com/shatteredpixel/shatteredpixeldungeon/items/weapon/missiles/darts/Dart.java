@@ -39,6 +39,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Crossbow;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.legend.DiedCrossBow;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.legend.ForestBow;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon;
+import com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.plants.Plant;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
@@ -200,30 +201,36 @@ public class Dart extends MissileWeapon {
 	public static ForestBow forestBow;
 
 	public static DiedCrossBow diedCrossBow;
-	
-	private void updateCrossbow(){
+
+	private void updateCrossbow() {
+		bow = null;
+		diedCrossBow = null;
+		forestBow = null;
+
 		if (Dungeon.hero == null) {
-			bow = null;
-			diedCrossBow = null;
-			forestBow = null;
-		} else if (Dungeon.hero.belongings.weapon() instanceof Crossbow){
+			return;
+		}
+
+		if (Dungeon.hero.belongings.weapon() instanceof Crossbow) {
 			bow = (Crossbow) Dungeon.hero.belongings.weapon();
 		} else if (Dungeon.hero.belongings.secondWep() instanceof Crossbow) {
 			bow = (Crossbow) Dungeon.hero.belongings.secondWep();
-		} else if(Dungeon.hero.belongings.weapon() instanceof DiedCrossBow){
+		} else if (Dungeon.hero.belongings.weapon() instanceof DiedCrossBow) {
 			diedCrossBow = (DiedCrossBow) Dungeon.hero.belongings.weapon();
-		} else if(Dungeon.hero.belongings.secondWep() instanceof DiedCrossBow){
+		} else if (Dungeon.hero.belongings.secondWep() instanceof DiedCrossBow) {
 			diedCrossBow = (DiedCrossBow) Dungeon.hero.belongings.secondWep();
-		} else if(Dungeon.hero.belongings.weapon() instanceof ForestBow){
+		} else if (Dungeon.hero.belongings.weapon() instanceof ForestBow) {
 			forestBow = (ForestBow) Dungeon.hero.belongings.weapon();
-		} else if(Dungeon.hero.belongings.secondWep() instanceof ForestBow){
+		} else if (Dungeon.hero.belongings.secondWep() instanceof ForestBow) {
 			forestBow = (ForestBow) Dungeon.hero.belongings.secondWep();
-		} else {
-			bow = null;
-			diedCrossBow = null;
-			forestBow = null;
 		}
 	}
+
+	public boolean isDiedCrossBowPiercingShot() {
+		return diedCrossBow != null;
+	}
+
+	private Ballistica diedCrossBowShotPath;
 
 	public boolean crossbowHasEnchant( Char owner ){
 		return (bow != null
@@ -327,15 +334,86 @@ public class Dart extends MissileWeapon {
 	@Override
 	public int throwPos(Hero user, int dst) {
 		updateCrossbow();
+
+		if (diedCrossBow != null) {
+			// 只被墙阻挡，不被沿途敌人截停。
+			diedCrossBowShotPath = new Ballistica(
+					user.pos,
+					dst,
+					Ballistica.STOP_TARGET | Ballistica.STOP_SOLID
+			);
+			return diedCrossBowShotPath.collisionPos;
+		}
+
+		diedCrossBowShotPath = null;
 		return super.throwPos(user, dst);
 	}
 
 	@Override
 	protected void onThrow(int cell) {
 		updateCrossbow();
-		//we have to set this here, as on-hit effects can move the target we aim at
 		chargedShotPos = cell;
-		super.onThrow(cell);
+
+		if (diedCrossBow == null) {
+			super.onThrow(cell);
+			return;
+		}
+
+		ArrayList<Char> targets = piercingTargets(cell);
+
+		if (targets.isEmpty()) {
+			super.onThrow(cell);
+			diedCrossBow.tacticalDartExplosion(cell);
+			return;
+		}
+
+		Char lastHit = null;
+		int lastHitCell = -1;
+
+		for (Char enemy : targets) {
+			if (!enemy.isAlive()) {
+				continue;
+			}
+
+			int impactCell = enemy.pos;
+
+			if (curUser.shoot(enemy, this)) {
+				lastHit = enemy;
+				lastHitCell = impactCell;
+
+				// 每个实际命中的敌人分别触发一次3×3爆炸。
+				diedCrossBow.tacticalDartExplosion(impactCell);
+			}
+		}
+
+		if (lastHit != null) {
+			rangedHit(lastHit, lastHitCell);
+		} else {
+			rangedMiss(cell);
+			diedCrossBow.tacticalDartExplosion(cell);
+		}
+	}
+
+	private ArrayList<Char> piercingTargets(int cell) {
+		Ballistica path = diedCrossBowShotPath;
+
+		if (path == null) {path = new Ballistica(curUser.pos, cell, Ballistica.STOP_TARGET | Ballistica.STOP_SOLID);}
+
+		ArrayList<Char> result = new ArrayList<>();
+		int end = Math.min(path.dist, path.path.size() - 1);
+
+		for (int i = 1; i <= end; i++) {
+			Char ch = Actor.findChar(path.path.get(i));
+
+			if (ch != null
+					&& ch != curUser
+					&& ch.isAlive()
+					&& !result.contains(ch)) {
+				result.add(ch);
+			}
+		}
+
+		return result;
 	}
 
 	protected boolean processingChargedShot = false;

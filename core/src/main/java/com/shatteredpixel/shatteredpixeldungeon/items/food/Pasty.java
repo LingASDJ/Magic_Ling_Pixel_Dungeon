@@ -127,7 +127,7 @@ public class Pasty extends Food {
 					break; //do nothing extra
 				case HWEEN:
 					//heals for 10% max hp
-					hero.HP = Math.min(hero.HP + hero.HT/10, hero.HT);
+					hero.heal(hero.HT / 10);
 					hero.sprite.emitter().burst( Speck.factory( Speck.HEALING ), 1 );
 					break;
 				case XMAS:
@@ -226,7 +226,7 @@ public class Pasty extends Food {
 		@Override
 		protected void satisfy(Hero hero) {
 			super.satisfy(hero);
-			hero.HP = Math.min(hero.HP + hero.HT/10, hero.HT);
+			hero.heal(hero.HT / 10);
 			hero.sprite.emitter().burst( Speck.factory( Speck.HEALING ), 1 );
 			Buff.affect( hero, Recharging.class, 2f );
 			ScrollOfRecharging.charge( hero );

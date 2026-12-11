@@ -30,6 +30,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Belongings;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.bosses.tumulus.Egret;
 import com.shatteredpixel.shatteredpixeldungeon.custom.CollectRankings;
 import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
@@ -40,7 +41,9 @@ import com.shatteredpixel.shatteredpixeldungeon.items.rings.Ring;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.Trinket;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Notes;
+import com.shatteredpixel.shatteredpixeldungeon.levels.tomb.PalePalaceBossLevel;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
+import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.ui.QuickSlotButton;
 import com.watabou.noosa.Game;
 import com.watabou.utils.Bundlable;
@@ -111,6 +114,9 @@ public enum Rankings {
 
     public void submit(boolean win, Object cause) {
 
+        // 标题演示：试玩成绩不写入真实排行榜
+        if (GameScene.demoMode) return;
+
         load();
 
         Record rec = new Record();
@@ -127,7 +133,12 @@ public enum Rankings {
 		DateFormat format = new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT);
 		rec.date = format.format(new Date(Game.realTime));
 
-        rec.cause = cause instanceof Class ? (Class) cause : cause.getClass();
+        // 在白鹭 Boss 层死亡时，无论死于白鹭、召唤物还是纯白之花，统一显示为白鹭的傀儡
+        if (!win && Dungeon.level instanceof PalePalaceBossLevel) {
+            rec.cause = Egret.class;
+        } else {
+            rec.cause = cause instanceof Class ? (Class) cause : cause.getClass();
+        }
         rec.win = win;
         rec.heroClass	= hero.heroClass;
 		rec.armorTier	= hero.tier();
@@ -273,9 +284,13 @@ public enum Rankings {
 
         Statistics.totalScore *= DifficultyScore();
 
-        int totalProps = (int) (Statistics.badMultiplier + Statistics.goodMultiplier);
-        if(totalProps != 0){
-            Statistics.totalScore *= totalProps;
+        // 藏品倍率是按件累加的小数（正面 0.2x、混沌 0.25x、负面 0.5x），
+        // 必须用浮点倍率参与计分，不能截断成整数：
+        // 截断会让 WndScoreBreakdown 显示的 3.7x 实际只按 3x 结算，丢掉 0.7 倍。
+        // 与界面展示保持一致（界面显示的就是这个和），最终分数四舍五入到整分。
+        float totalProps = Statistics.badMultiplier + Statistics.goodMultiplier;
+        if(totalProps > 0){
+            Statistics.totalScore = Math.round(Statistics.totalScore * totalProps);
         }
 
         return Statistics.totalScore;
@@ -559,6 +574,9 @@ public enum Rankings {
 
         public Bundle gameData;
         public String gameID;
+        // 每日/周榜记录专用：玩家持久 UUID。本地排行记录不设置该字段，
+        // 也不需要写入存档。
+        public String playerId = "";
 
         //Note this is for summary purposes, visible score should be re-calculated from game data
         public int score;

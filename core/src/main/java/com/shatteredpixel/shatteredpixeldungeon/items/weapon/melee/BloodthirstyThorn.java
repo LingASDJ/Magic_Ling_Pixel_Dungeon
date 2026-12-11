@@ -242,7 +242,7 @@ public class BloodthirstyThorn extends MeleeWeapon {
 
     @Override
     public int min(int lvl) {
-        if (lvl > 10) {
+        if (level() > 10) {
             return 0;
         }
         return 2 + lvl * 2;
@@ -250,7 +250,7 @@ public class BloodthirstyThorn extends MeleeWeapon {
 
     @Override
     public int max(int lvl) {
-        if (lvl > 10) {
+        if (level() > 10) {
             return 0;
         }
         return 6 + lvl * 4;
@@ -276,8 +276,10 @@ public class BloodthirstyThorn extends MeleeWeapon {
             healAmt = Math.min( healAmt, attacker.HT - attacker.HP );
 
             if (healAmt > 0 && attacker.isAlive() && Random.Float()<=0.7f) {
-                attacker.HP += healAmt;
-                hero.sprite.showStatus(CharSprite.POSITIVE, ("+" +Math.min( attacker.HT, damage/5) + "HP"));
+                int healed = attacker.heal(healAmt);
+                if (healed > 0) {
+                    hero.sprite.showStatus(CharSprite.POSITIVE, ("+" + healed + "HP"));
+                }
             }
 
         }

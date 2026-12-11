@@ -28,7 +28,7 @@ import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.watabou.utils.Bundle;
 import com.watabou.utils.Random;
 
-public class Ooze extends Buff {
+public class Ooze extends Buff implements DotBuff {
 
 	public static final float DURATION = 20f;
 
@@ -71,6 +71,24 @@ public class Ooze extends Buff {
 	@Override
 	public String iconTextDisplay() {
 		return Integer.toString((int)left);
+	}
+
+	@Override
+	public int dotTickDamage() {
+		if (Dungeon.scalingDepth() > 5) return 1 + Dungeon.scalingDepth() / 5;
+		if (Dungeon.scalingDepth() == 5) return 1;
+		return Random.Int(2) == 0 ? 1 : 0;
+	}
+
+	@Override
+	public float dotLeftTurns() {
+		return left;
+	}
+
+	@Override
+	public void dotShrinkTurns(float turns) {
+		left -= turns;
+		if (left <= 0) detach();
 	}
 
 	@Override

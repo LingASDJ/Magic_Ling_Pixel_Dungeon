@@ -28,13 +28,10 @@ import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
 import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.level;
 import static com.shatteredpixel.shatteredpixeldungeon.Statistics.lanterfireactive;
 
-import com.shatteredpixel.shatteredpixeldungeon.Assets;
-import com.shatteredpixel.shatteredpixeldungeon.Badges;
-import com.shatteredpixel.shatteredpixeldungeon.Challenges;
-import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
-import com.shatteredpixel.shatteredpixeldungeon.Statistics;
+import com.shatteredpixel.shatteredpixeldungeon.*;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.DamageContext;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Adrenaline;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AllyBuff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Amok;
@@ -111,11 +108,14 @@ import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.extra.ScrollOfSoul
 import com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfAggression;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.ExoticCrystals;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.ShardOfOblivion;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfDisintegration;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.SpiritBow;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Lucky;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.RedBloodMoon;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.legend.LegendWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.darts.Dart;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Bestiary;
@@ -203,6 +203,16 @@ public abstract class Mob extends Char {
 	protected boolean enemySeen;
 	protected boolean alerted = false;
 
+	/**
+	 * 演示用：渲染线程请求重置该怪物的敌对目标。
+	 * 渲染线程只置标记，实际清理在 Actor 线程的 act() 里完成，避免与回合处理竞争。
+	 */
+	public volatile boolean pendingAggroReset = false;
+
+	public void requestAggroReset() {
+		pendingAggroReset = true;
+	}
+
 	public boolean isAnimal = false;
 
 	public boolean firstAttack = false;
@@ -228,18 +238,6 @@ public abstract class Mob extends Char {
 			damageAttackProcLanterMob();
 		}
 
-
-		if (enemy != null && enemy == Dungeon.hero) {
-			if (properties.contains(Property.NECRO)) {
-				DeathBuff death = enemy.buff(DeathBuff.class);
-				if (death != null) {
-					float percentLost = damage / (float) enemy.HT * 100;
-					death.onDamageTaken(percentLost);
-				} else {
-					Buff.affect(enemy, DeathBuff.class).set((3), 5);
-				}
-			}
-		}
 
 		if(Dungeon.isChallenged(CS)){
 			if(properties.contains(Property.UNDEAD)){
@@ -561,6 +559,16 @@ public abstract class Mob extends Char {
 		}
 
 		super.act();
+
+		// 演示世界：渲染线程请求过的目标重置在这里安全执行（本方法运行在 Actor 线程）
+		if (pendingAggroReset) {
+			pendingAggroReset = false;
+			enemy = null;
+			if (state == HUNTING) {
+				state = WANDERING;
+			}
+		}
+
 		NoteOfBzmdr noteOfBzmdr = Dungeon.hero.belongings.getItem(NoteOfBzmdr.class);
 		float exView;
 		if(noteOfBzmdr != null){
@@ -666,18 +674,19 @@ public abstract class Mob extends Char {
 	boolean hasGetCloserOverride = false;
 	boolean hasGetonZapComplete = false;
 	boolean hasCall = false;
-    /**
-     * 安全地判断某个 Char 是否在视野内。
-     * 某些临时/已销毁的 Char 可能 pos = -1（例如正在被推拽、或刚刚移除），
-     * 直接读 fieldOfView[pos] 会触发 ArrayIndexOutOfBoundsException。
-     */
-    private boolean inFov(Char ch) {
-        return ch != null
-                && fieldOfView != null
-                && ch.pos >= 0
-                && ch.pos < fieldOfView.length
-                && fieldOfView[ch.pos];
-    }
+	/**
+	 * 安全地判断某个 Char 是否在视野内。
+	 * 某些临时/已销毁的 Char 可能 pos = -1（例如正在被推拽、或刚刚移除），
+	 * 直接读 fieldOfView[pos] 会触发 ArrayIndexOutOfBoundsException。
+	 * 解决类似于火龙的问题
+	 */
+	private boolean inFov(Char ch) {
+		return ch != null
+				&& fieldOfView != null
+				&& ch.pos >= 0
+				&& ch.pos < fieldOfView.length
+				&& fieldOfView[ch.pos];
+	}
 
     protected Char chooseEnemy() {
 
@@ -835,6 +844,15 @@ public abstract class Mob extends Char {
 
                 //if we are an enemy...
             } else if (alignment == Alignment.ENEMY) {
+				//标题演示：全敌对世界，其它怪物也是目标，会自相残杀
+				if (GameScene.demoAllHostile) {
+					for (Mob mob : Dungeon.level.mobs)
+						if (mob != this && mob.alignment == Alignment.ENEMY
+								&& inFov(mob) && mob.invisible <= 0
+								&& !mob.isInvulnerable(getClass()))
+							enemies.add(mob);
+				}
+
 				for (Mob mob : Dungeon.level.mobs)
 					if (mob instanceof DemonFodder && inFov(mob) && mob.invisible <= 0)
 						enemies.add(mob);
@@ -1313,8 +1331,11 @@ public abstract class Mob extends Char {
 				restoration = Math.round(restoration * 0.4f* hero.pointsInTalent(Talent.SOUL_SIPHON)/3f);
 			}
 			if (restoration > 0) {
-				Buff.affect(hero, Hunger.class).affectHunger(restoration* hero.pointsInTalent(Talent.SOUL_EATER)/3f);
-				hero.HP = (int) Math.ceil(Math.min(hero.HT, hero.HP + (restoration * 0.4f)));
+				float demonPlague = Talent.consumeDemonPlagueMultiplier(hero);
+				// 本次物理伤害致死时，让死亡结算复用同一层倍率
+				if (damage >= HP + shielding()) {demonPlagueDeathMultiplier = demonPlague;}
+				Buff.affect(hero, Hunger.class).affectHunger(restoration* hero.pointsInTalent(Talent.SOUL_EATER)/3f* demonPlague);
+				hero.heal((int) Math.ceil(restoration * 0.4f * demonPlague));
 				hero.sprite.emitter().burst(Speck.factory(Speck.HEALING), 1);
 			}
 		}
@@ -1326,6 +1347,43 @@ public abstract class Mob extends Char {
 		return enemy == ch;
 	}
 	protected float lootChance = 0;
+	//灵魂分食怨灵爪牙的友军伤害辅助方法
+	private Char friendlyDamageSource(Object src) {
+		Char source = null;
+
+		if (src instanceof Char) {
+			source = (Char) src;
+		} else if (src instanceof Wand) {
+			source = ((Wand) src).caster();
+		}
+
+		if (source == null
+				|| source == hero
+				|| source.alignment != Alignment.ALLY) {
+			return null;
+		}
+		return source;
+	}
+
+	private void tryApplySoulSiphonMark(int damage, Char source) {
+		if (hero == null
+				|| hero.subClass != HeroSubClass.WARLOCK
+				|| damage <= 0
+				|| !isAlive()
+				|| source == this
+				|| source.alignment == alignment) {
+			return;
+		}
+		int points = hero.pointsInTalent(Talent.SOUL_SIPHON);
+		if (points <= 0) {
+			return;
+		}
+		// +1：伤害值×0.33%
+		// +2：伤害值×0.66%
+		// +3：伤害值×1%
+		float chance = Math.min(1f, damage * points / 300f);
+		if (Random.Float() < chance) {SoulMark.prolong(this, SoulMark.class, SoulMark.DURATION);}
+	}
 
 	@Override
 	public void damage(int dmg, Object src, DamageType type) {
@@ -1369,6 +1427,15 @@ public abstract class Mob extends Char {
 			dmg *= atkMul;
 		}
 
+		Char friendlySource = friendlyDamageSource(src);
+		if (friendlySource != null
+				&& friendlySource != this
+				&& friendlySource.alignment != alignment) {
+			int minionPoints = hero.pointsInTalent(Talent.NECROMANCERS_MINIONS);
+			if (minionPoints > 0) {dmg = Math.round(dmg * (1f + 0.2f * minionPoints));}
+			tryApplySoulSiphonMark(dmg, friendlySource);
+		}
+
 		if (state == SLEEPING) {
 			state = WANDERING;
 		}
@@ -1387,6 +1454,23 @@ public abstract class Mob extends Char {
 		if(this.buff(ChampionEnemy.DelayMob.class) != null && dmg> 0 && HP<HT/2){
 			Viscosity.DeferedDamage deferred = Buff.affect( this, Viscosity.DeferedDamage.class );
 			deferred.prolong( dmg/6 );
+		}
+		//魔幻的魔法加成
+		RedBloodMoon.MagicForm magicForm =
+				hero.buff(RedBloodMoon.MagicForm.class);
+		// DamageType.MAGIC 或直接来自法杖的伤害都视为英雄直接法术伤害。
+		boolean directSpellDamage = type == DamageType.MAGIC || src instanceof Wand;
+		if (directSpellDamage && magicForm != null) {
+			Hero sourceHero = DamageContext.sourceHero();
+			if (sourceHero == null) {
+				sourceHero = Talent.phantomFlashDamageSource(src);
+			}
+			if (sourceHero == hero) {
+				dmg += Random.NormalIntRange(
+						magicForm.minMagicBonus(),
+						magicForm.maxMagicBonus()
+				);
+			}
 		}
 
         int hpBefore = HP;
@@ -1518,9 +1602,18 @@ public abstract class Mob extends Char {
 					this,
 					lastDamageOverkill()
 			);
+
+			if (lastDamageSourceHero() == Dungeon.hero) {
+				Item.LengedsItem legendWeapon =
+						LegendWeapon.weaponForLegendaryKill(cause);
+
+				if (legendWeapon != null) {
+					SPDSettings.addLegendaryWeaponKill(legendWeapon.getClass());
+				}
+			}
 		}
 
-		if (cause == Chasm.class){
+		if (cause == Chasm.class) {
 			//50% chance to round up, 50% to round down
 			if (EXP % 2 == 1) EXP += Random.Int(2);
 			EXP /= 2;
@@ -1538,9 +1631,9 @@ public abstract class Mob extends Char {
 			}
 		}
 
-		if(Dungeon.level.feeling == Level.Feeling.SKYCITY && alignment == Alignment.ENEMY){
+		if (Dungeon.level.feeling == Level.Feeling.SKYCITY && alignment == Alignment.ENEMY) {
 			rollToDropLoot();
-		} else if (alignment == Alignment.ENEMY){
+		} else if (alignment == Alignment.ENEMY) {
 			rollToDropLoot();
 
 			if (cause == hero) {
@@ -1565,43 +1658,56 @@ public abstract class Mob extends Char {
 				Talent.onEnemyKilledByHero(Dungeon.hero);
 			}
 
-			if (cause == Dungeon.hero || cause instanceof Weapon || cause instanceof Weapon.Enchantment){
+			if (cause == Dungeon.hero || cause instanceof Weapon || cause instanceof Weapon.Enchantment) {
 				if (Dungeon.hero.hasTalent(Talent.LETHAL_MOMENTUM)
-						&& Random.Float() < 0.34f + 0.33f* Dungeon.hero.pointsInTalent(Talent.LETHAL_MOMENTUM)){
+						&& Random.Float() < 0.34f + 0.33f * Dungeon.hero.pointsInTalent(Talent.LETHAL_MOMENTUM)) {
 					Buff.affect(Dungeon.hero, Talent.LethalMomentumTracker.class, 0f);
 				}
 				if (Dungeon.hero.heroClass != HeroClass.DUELIST
 						&& Dungeon.hero.hasTalent(Talent.LETHAL_HASTE)
-						&& Dungeon.hero.buff(Talent.LethalHasteCooldown.class) == null){
+						&& Dungeon.hero.buff(Talent.LethalHasteCooldown.class) == null) {
 					Buff.affect(Dungeon.hero, Talent.LethalHasteCooldown.class, 100f);
-					Buff.affect(Dungeon.hero, GreaterHaste.class).set(2 + 2*Dungeon.hero.pointsInTalent(Talent.LETHAL_HASTE));
+					Buff.affect(Dungeon.hero, GreaterHaste.class).set(2 + 2 * Dungeon.hero.pointsInTalent(Talent.LETHAL_HASTE));
 				}
 			}
 
 		}
 
 		if (hero.isAlive() && !Dungeon.level.heroFOV[pos]) {
-			GLog.i( Messages.get(this, "died") );
+			GLog.i(Messages.get(this, "died"));
 		}
 
 		boolean soulMarked = buff(SoulMark.class) != null;
 
-		super.die( cause );
+		super.die(cause);
 
+		int wraithPoints = hero.pointsInTalent(Talent.NECROMANCERS_MINIONS);
 		if (!(this instanceof Wraith)
 				&& soulMarked
-				&& Random.Float() < (0.4f* hero.pointsInTalent(Talent.NECROMANCERS_MINIONS)/3f)){
-			Wraith w = Wraith.spawnAt(pos, Wraith.class);
-			if (w != null) {
-				Buff.affect(w, Corruption.class);
-				if (Dungeon.level.heroFOV[pos]) {
-					CellEmitter.get(pos).burst(ShadowParticle.CURSE, 6);
-					Sample.INSTANCE.play(Assets.Sounds.CURSED);
+				&& wraithPoints > 0) {
+			float demonPlague = resolveDemonPlagueDeathMultiplier();
+			float wraithChance = Math.min(1f, 0.4f * wraithPoints / 3f * demonPlague);
+			if (Random.Float() < wraithChance) {
+				int wraithCount = Talent.demonPlagueEffectCount(demonPlague);
+				for (int i = 0; i < wraithCount; i++) {
+					Wraith w = Wraith.spawnAt(pos, Wraith.class);
+					if (w != null) {
+						Buff.affect(w, Corruption.class);
+						if (Dungeon.level.heroFOV[pos]) {
+						    CellEmitter.get(pos).burst(ShadowParticle.CURSE, 6);
+							Sample.INSTANCE.play(Assets.Sounds.CURSED
+							);
+						}
+					}
 				}
 			}
 		}
+
+		if (soulMarked) {
+		    Talent.onDemonPlagueMarkedDeath(hero, pos);
+		}
 	}
-	
+
 	public void rollToDropLoot(){
 
 		if (lanterfireactive && hero.lanterfire <= 25) {
@@ -1657,9 +1763,15 @@ public abstract class Mob extends Char {
 		}
 
 		//soul eater talent
-		if (buff(SoulMark.class) != null &&
-				Random.Int(10) < hero.pointsInTalent(Talent.SOUL_EATER)){
-			Talent.onFoodEaten(hero, 0, null);
+		int soulEaterPoints = hero.pointsInTalent(Talent.SOUL_EATER);
+		if (buff(SoulMark.class) != null && soulEaterPoints > 0) {
+			float demonPlague = resolveDemonPlagueDeathMultiplier();
+			float foodChance = Math.min(1f, 0.1f * soulEaterPoints * demonPlague);
+			if (Random.Float() < foodChance) {
+				int foodCount = Talent.demonPlagueEffectCount(demonPlague);
+				for (int i = 0; i < foodCount; i++) {Talent.onFoodEaten(hero, 0, null);
+				}
+			}
 		}
 
 	}
@@ -2179,5 +2291,16 @@ public abstract class Mob extends Char {
 		}
 	}
 
+	private float demonPlagueDeathMultiplier = -1f;
+
+	private float resolveDemonPlagueDeathMultiplier() {
+		if (demonPlagueDeathMultiplier < 0f) {
+			demonPlagueDeathMultiplier = buff(SoulMark.class) != null
+					? Talent.consumeDemonPlagueMultiplier(hero)
+					: 1f;
+		}
+
+		return demonPlagueDeathMultiplier;
+	}
 
 }

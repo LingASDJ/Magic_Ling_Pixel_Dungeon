@@ -58,10 +58,12 @@ import com.shatteredpixel.shatteredpixeldungeon.ui.Icons;
 import com.shatteredpixel.shatteredpixeldungeon.ui.ItemSlot;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RedButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RenderedTextBlock;
+import com.shatteredpixel.shatteredpixeldungeon.ui.ScrollPane;
 import com.shatteredpixel.shatteredpixeldungeon.ui.TalentButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.TalentsPane;
 import com.shatteredpixel.shatteredpixeldungeon.utils.DungeonSeed;
 import com.shatteredpixel.shatteredpixeldungeon.utils.PreviewMode;
+import com.watabou.noosa.BitmapText;
 import com.watabou.noosa.ColorBlock;
 import com.watabou.noosa.Game;
 import com.watabou.noosa.Group;
@@ -72,12 +74,16 @@ import com.watabou.utils.Bundle;
 import com.watabou.utils.DeviceCompat;
 
 import java.text.NumberFormat;
+import java.util.ArrayList;
 import java.util.Locale;
 
 public class WndRanking extends WndTabbed {
 
     private static final int WIDTH = 115;
     private static final int HEIGHT = 144;
+
+    /** 每日榜记录多一行 UUID；窗口按行高动态加高，避免内容压到页签。 */
+    private int contentHeight = HEIGHT;
 
     private static WndRanking INSTANCE;
 
@@ -100,6 +106,9 @@ public class WndRanking extends WndTabbed {
     private Level savedLevel;
     private boolean previewOpen = false;
     private boolean badgesPreviewOpen = false;
+
+    // 物品页的滚动面板，用来区分“拖动滚动”与“点击查看物品”
+    private ScrollPane itemScroll;
 
     private String seedType() {
         String seed;
@@ -135,10 +144,26 @@ public class WndRanking extends WndTabbed {
         }
     }
 
+    /** 详情窗口里的 UUID 行文案（含“点击复制”提示）。 */
+    private static String uuidLine(String playerId) {
+        return Messages.get(WndRanking.StatsTab.class, "uuid") + ": " + playerId
+                + " " + Messages.get(WndRanking.StatsTab.class, "uuid_copy_hint");
+    }
+
+    /** 每日榜记录需要的额外窗口高度；本地记录返回 0。 */
+    private static int uuidRowExtraHeight(String playerId) {
+        if (playerId == null || playerId.isEmpty()) return 0;
+        RenderedTextBlock measure = PixelScene.renderTextBlock(uuidLine(playerId), 6);
+        measure.maxWidth(WIDTH - 4);
+        // 行高 + 上边距 + GAP；多留 1px 兼容 GAP=4 的错误记录分支。
+        return (int) Math.ceil(measure.height()) + 7;
+    }
+
     public WndRanking(final Rankings.Record rec) {
 
         super();
-        resize(WIDTH, HEIGHT);
+        contentHeight = HEIGHT + uuidRowExtraHeight(rec.playerId);
+        resize(WIDTH, contentHeight);
         clipboard = Gdx.app.getClipboard();
         if (INSTANCE != null) {
             INSTANCE.hide();
@@ -252,7 +277,7 @@ public class WndRanking extends WndTabbed {
 
         if (Dungeon.hero != null) {
             Icons[] icons = {
-                Icons.RANKINGS, Icons.TALENT, Icons.BACKPACK_LRG, Icons.BADGES, Icons.CHANGES
+                Icons.RANKINGS, Icons.TALENT, Icons.BACKPACK_LRG, Icons.BADGES, Icons.CHALLENGE_ON
             };
             Group[] pages = {
                 new StatsTab(), new TalentsTab(), new ItemsTab(), new BadgesTab(), null
@@ -353,6 +378,12 @@ public class WndRanking extends WndTabbed {
             add(version);
 
             pos = date.bottom() + 5;
+
+            // 每日/周榜记录：显示服务器记录的玩家 UUID，整行点击复制，
+            // 方便管理员在服务端执行 /ban。
+            if (record.playerId != null && !record.playerId.isEmpty()) {
+                pos = uuidSlot(this, pos);
+            }
 
             NumberFormat num = NumberFormat.getInstance(Locale.US);
             if (Dungeon.hero == null) {
@@ -539,7 +570,7 @@ public class WndRanking extends WndTabbed {
                 pos = statSlot(this, Messages.get(this, "mode"), Messages.get(this, mode()), pos);
             }
 
-            int buttontop = HEIGHT - 16;
+            int buttontop = contentHeight - 16;
 
             if (Dungeon.hero != null
                     && Dungeon.seed != -1
@@ -610,6 +641,40 @@ public class WndRanking extends WndTabbed {
             }
         }
 
+        private float uuidSlot(Group parent, float pos) {
+            final String playerId = record.playerId;
+            final int maxWidth = WIDTH - 4;
+            final RenderedTextBlock uuid = PixelScene.renderTextBlock(uuidLine(playerId), 6);
+            uuid.hardlight(0xAAAAAA);
+            uuid.maxWidth(maxWidth);
+
+            float h = uuid.height() + 3;
+            ColorBlock bg = new ColorBlock(WIDTH, h, 0x223344);
+            bg.alpha(0.7f);
+            bg.x = 1;
+            bg.y = pos;
+            parent.add(bg);
+
+            uuid.setPos(3, pos + 1);
+            parent.add(uuid);
+
+            Button copy = new Button() {
+                @Override
+                protected void onClick() {
+                    if (clipboard != null) {
+                        clipboard.setContents(playerId);
+                    }
+                    uuid.text(Messages.get(WndRanking.StatsTab.class, "uuid_copied"));
+                    uuid.hardlight(0x88FF88);
+                    uuid.maxWidth(maxWidth);
+                }
+            };
+            copy.setRect(0, pos, WIDTH, h);
+            parent.add(copy);
+
+            return pos + h + GAP;
+        }
+
         private float statSlot(Group parent, String label, String value, float pos) {
 
             RenderedTextBlock txt = PixelScene.renderTextBlock(label, 7);
@@ -657,75 +722,107 @@ public class WndRanking extends WndTabbed {
             TalentsPane p = new TalentsPane(TalentButton.Mode.INFO, Dungeon.hero);
             add(p);
             p.setPos(0, 0);
-            p.setSize(WIDTH, HEIGHT);
+            p.setSize(WIDTH, contentHeight);
             p.setPos(0, 0);
         }
     }
 
     private class ItemsTab extends Group {
 
+        // 快捷栏格子固定尺寸并按列换行：槽位数量增加后不再被压缩成一排，
+        // 也不会出现数量/等级文字互相叠在一起的情况。
+        private static final int QUICK_COLS = 4;
+        private static final int QUICK_W = 27;
+        private static final int QUICK_H = 23;
+        private static final int QUICK_GAP = 1;
+
         private float pos;
 
         public ItemsTab() {
             super();
 
+            // 本页在 createControls() 中是先构造、后加入窗口的，
+            // 构造期还没有父级，必须先把窗口相机绑定到本页，
+            // 否则 ScrollPane 首次布局时 camera() 为 null 会抛异常。
+            camera = WndRanking.this.camera;
+
+            // 物品与快捷栏的总高度可能超过窗口，用滚动面板承载，避免内容被裁掉
+            ScrollPane pane = new ScrollPane(new Component());
+            itemScroll = pane;
+            Component content = pane.content();
+            add(pane);
+            pane.setRect(0, 0, WIDTH, contentHeight);
+
             Belongings stuff = Dungeon.hero.belongings;
             if (stuff.weapon != null) {
-                addItem(stuff.weapon);
+                addItem(content, stuff.weapon);
             }
             if (stuff.armor != null) {
-                addItem(stuff.armor);
+                addItem(content, stuff.armor);
             }
             if (stuff.artifact != null) {
-                addItem(stuff.artifact);
+                addItem(content, stuff.artifact);
             }
             if (stuff.misc != null) {
-                addItem(stuff.misc);
+                addItem(content, stuff.misc);
             }
             if (stuff.ring != null) {
-                addItem(stuff.ring);
+                addItem(content, stuff.ring);
             }
 
-            pos = 0;
-
-            int slotsActive = 0;
-            for (int i = 0; i < QuickSlot.SIZE; i++) {
-                if (Dungeon.quickslot.isNonePlaceholder(i)) {
-                    slotsActive++;
-                }
-            }
-
+            // 饰品与快捷栏物品放在同一组，沿用旧版顺序（饰品排在最前）
+            ArrayList<Item> quickItems = new ArrayList<>();
             Trinket trinket = stuff.getItem(Trinket.class);
             if (trinket != null) {
-                slotsActive++;
+                quickItems.add(trinket);
             }
-
-            float slotWidth = Math.min(28, ((WIDTH - slotsActive + 1) / (float) slotsActive));
-
-            for (int i = -1; i < QuickSlot.SIZE; i++) {
-                Item item = null;
-                if (i == -1) {
-                    item = trinket;
-                } else if (Dungeon.quickslot.isNonePlaceholder(i)) {
-                    item = Dungeon.quickslot.getItem(i);
-                }
-                if (item != null) {
-                    QuickSlotButton slot = new QuickSlotButton(item);
-
-                    slot.setRect(pos, 120, slotWidth, 23);
-                    PixelScene.align(slot);
-
-                    add(slot);
-
-                    pos += slotWidth + 1;
+            for (int i = 0; i < QuickSlot.SIZE; i++) {
+                if (Dungeon.quickslot.isNonePlaceholder(i)) {
+                    quickItems.add(Dungeon.quickslot.getItem(i));
                 }
             }
+            addQuickSlots(content, quickItems);
+
+            content.setSize(WIDTH, pos + 2);
+            // 内容尺寸变化后重新布局，刷新滚动条状态
+            pane.setRect(0, 0, WIDTH, contentHeight);
+            pane.scrollTo(0, 0);
+            // 让滚动控制器先于内部按钮接收事件，拖动滚动时不会触发物品点击
+            pane.refreshPointerPriority();
         }
 
-        private void addItem(Item item) {
+        /** 快捷栏以固定尺寸的网格展示，每行最多 QUICK_COLS 个。 */
+        private void addQuickSlots(Component parent, ArrayList<Item> items) {
+            if (items.isEmpty()) {
+                return;
+            }
+
+            int cols = Math.min(QUICK_COLS, items.size());
+
+            for (int i = 0; i < items.size(); i++) {
+                QuickSlotButton slot = new QuickSlotButton(items.get(i));
+
+                int col = i % cols;
+                int row = i / cols;
+
+                slot.setRect(
+                        col * (QUICK_W + QUICK_GAP),
+                        pos + row * (QUICK_H + QUICK_GAP),
+                        QUICK_W,
+                        QUICK_H);
+                PixelScene.align(slot);
+
+                parent.add(slot);
+            }
+
+            int rows = (items.size() + cols - 1) / cols;
+            pos += rows * QUICK_H + (rows - 1) * QUICK_GAP;
+        }
+
+        private void addItem(Component parent, Item item) {
             ItemButton slot = new ItemButton(item);
-            slot.setRect(0, pos, width, ItemButton.HEIGHT);
-            add(slot);
+            slot.setRect(0, pos, WIDTH, ItemButton.HEIGHT);
+            parent.add(slot);
 
             pos += slot.height() + 1;
         }
@@ -745,7 +842,7 @@ public class WndRanking extends WndTabbed {
                 badges = new BadgesGrid(false);
             }
             add(badges);
-            badges.setSize(WIDTH, HEIGHT);
+            badges.setSize(WIDTH, contentHeight);
         }
     }
 
@@ -847,6 +944,9 @@ public class WndRanking extends WndTabbed {
 
         @Override
         protected void onClick() {
+            if (itemScroll != null && itemScroll.wasDragging()) {
+                return;
+            }
             Game.scene().add(new WndInfoItem(item));
         }
     }
@@ -885,6 +985,25 @@ public class WndRanking extends WndTabbed {
             bg.size(width(), height());
 
             super.layout();
+
+            // 格子比原来窄，数量文字（如 1005/52）可能超出边界，
+            // 按实际宽度继续缩小，避免压到相邻格子
+            fitText(status);
+        }
+
+        /** 按当前格子宽度收缩 BitmapText，仅在文字仍超宽时生效。 */
+        private void fitText(BitmapText txt) {
+            if (txt == null || txt.text() == null) {
+                return;
+            }
+            txt.measure();
+            float textWidth = txt.width();
+            float maxWidth = width() - 2;
+            if (textWidth <= 0 || maxWidth <= 0 || textWidth <= maxWidth) {
+                return;
+            }
+            float scale = Math.max(0.5f, Math.min(txt.scale.x, maxWidth / textWidth));
+            txt.scale.set(PixelScene.align(scale));
         }
 
         @Override
@@ -899,6 +1018,9 @@ public class WndRanking extends WndTabbed {
 
         @Override
         protected void onClick() {
+            if (itemScroll != null && itemScroll.wasDragging()) {
+                return;
+            }
             Game.scene().add(new WndInfoItem(item));
         }
     }

@@ -31,7 +31,7 @@ public class BlessGoRead extends ClearLanterBuff {
 
             if(hero.lanterfire > (Dungeon.isChallenged(Challenges.DHXD)? 59 :90) && !hungerBuff.isStarving()) {
                 //effectively 1HP at lvl 0-5, 2HP lvl 6-8, 3HP lvl 9, and 5HP lvl 10.
-                target.HP = Math.min( target.HT, target.HP + 1);
+                target.heal(1);
                 spend(7f);
             }
 

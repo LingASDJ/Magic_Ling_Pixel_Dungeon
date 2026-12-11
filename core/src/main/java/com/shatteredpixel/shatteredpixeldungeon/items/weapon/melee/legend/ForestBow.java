@@ -1,5 +1,6 @@
 package com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.legend;
 
+import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
@@ -12,6 +13,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.darts.Dart;
 import com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
+import com.shatteredpixel.shatteredpixeldungeon.sprites.CharSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
 import com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
@@ -144,5 +146,43 @@ public class ForestBow extends MeleeWeapon implements Item.LengedsItem {
             return BuffIndicator.DUEL_XBOW;
         }
 
+    }
+    @Override
+    public String lengedsDesc() {
+        int healAmount = 3 + buffedLvl();
+        int dartMin = 3 + level();
+        int dartMax = (int) (6 + level() * 2.5f);
+        int triggerChance = 15 + 4 * buffedLvl();
+        int duration = 3 + buffedLvl() / 4;
+
+        return Messages.get(this, "xdesc",
+                healAmount,
+                dartMin,
+                dartMax,
+                triggerChance,
+                duration
+        );
+    }
+    //森林弩飞镖的治疗效果
+    public void healAlliesOnDartHit(Hero hero) {
+        int amount = 3 + buffedLvl();
+
+        for (Char ch : Actor.chars()) {
+            if (ch == hero
+                    || ch.alignment != Char.Alignment.ALLY
+                    || !ch.isAlive()
+                    || ch.pos < 0
+                    || ch.pos >= Dungeon.level.heroFOV.length
+                    || !Dungeon.level.heroFOV[ch.pos]
+                    || ch.HP >= ch.HT) {
+                continue;
+            }
+
+            int healed = ch.heal(amount);
+
+            if (healed > 0 && ch.sprite != null) {
+                ch.sprite.showStatus(CharSprite.POSITIVE, "+" + healed);
+            }
+        }
     }
 }
