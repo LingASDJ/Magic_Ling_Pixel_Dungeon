@@ -29,6 +29,7 @@ import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.ancity.AnomaloCaris;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.ancity.ThreeLeafBug;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.ancity.Turtle;
@@ -94,6 +95,11 @@ public class MobSpawner extends Actor {
 
 	@Override
 	protected boolean act() {
+		// 大同步线：访客普通层的怪物由房主状态镜像，禁用本地刷怪，避免双份。
+		if (Mp.get().isGuestMirrorMode()) {
+			spend(Dungeon.level.respawnCooldown());
+			return true;
+		}
 		if (Dungeon.level.mobCount() < Dungeon.level.mobLimit()) {
 			if (Dungeon.level.spawnMob(12)){
 				spend(Dungeon.level.respawnCooldown());

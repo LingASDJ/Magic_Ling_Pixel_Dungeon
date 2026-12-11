@@ -108,6 +108,11 @@ public class InterlevelScene extends PixelScene {
 
 	public static boolean fallIntoPit;
 
+	/** 联机楼层主控交接：同一层的静默重载，不显示换层文字/滚动动画。 */
+	public static boolean silentReload = false;
+	/** 联机进入 Boss 层：底层用 RETURN，但加载文字显示为“下楼中”。 */
+	public static boolean bossEntryDescendText = false;
+
 	private enum Phase {
 		FADE_IN, STATIC, FADE_OUT
 	}
@@ -143,6 +148,15 @@ public class InterlevelScene extends PixelScene {
 	public void create() {
 		super.create();
 
+		final boolean silent = silentReload;
+		silentReload = false;
+		final boolean bossDescendText = bossEntryDescendText;
+		bossEntryDescendText = false;
+
+		// 异界同战新建随机世界：本场景生成期间显示“正在创建存档”。
+		boolean crossCreatingWorld = com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp.get().isCrossCreatingWorld();
+		com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp.get().clearCrossCreatingWorld();
+
 		int targetDepth = curTransition != null ? curTransition.destDepth : Dungeon.depth;
 		int targetBranch = curTransition != null ? curTransition.destBranch : Dungeon.branch;
 		boolean targetIsBoss = Dungeon.bossLevel(targetDepth)
@@ -154,11 +168,14 @@ public class InterlevelScene extends PixelScene {
 
 		int tip_i = tipset.remove(Random.Int(tipset.size()));
 
-		tip = PixelScene.renderTextBlock(Messages.get(this, "dialog_" + tip_i), 9);
+		String tipText = crossCreatingWorld
+				? Messages.get(com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp.class, "cross_creating_save")
+				: Messages.get(this, "dialog_" + tip_i);
+		tip = PixelScene.renderTextBlock(tipText, 9);
 		tip.maxWidth((int)Math.round(Camera.main.width * 0.8));
 		tip.setPos((Camera.main.width - tip.width()) / 2, (Camera.main.height - tip.height()) / 2);
 		align(tip);
-		add(tip);
+		if (!silent) add(tip);
 
 		String loadingAsset;
 		int loadingDepth;
@@ -228,6 +245,11 @@ public class InterlevelScene extends PixelScene {
 			//打包后的环境
 			fadeTime = 0.75f;
 		}
+		if (silent) {
+			// 楼层主控交接的同层重载：不显示换层动画，只保留极短淡入淡出。
+			fadeTime = 0.06f;
+		}
+		final float effectiveScrollSpeed = silent ? 0f : scrollSpeed;
 
 		SkinnedBlock bg = new SkinnedBlock(Camera.main.width, Camera.main.height, loadingAsset ){
 			@Override
@@ -245,12 +267,12 @@ public class InterlevelScene extends PixelScene {
 			@Override
 			public void update() {
 				super.update();
-				offset(0, Game.elapsed * scrollSpeed);
+				offset(0, Game.elapsed * effectiveScrollSpeed);
 			}
 		};
 		bg.scale(4, 4);
 		bg.autoAdjust = true;
-		add(bg);
+		if (!silent) add(bg);
 
 		Image im = new Image(TextureCache.createGradient(0xAA000000, 0xBB000000, 0xCC000000, 0xDD000000, 0xFF000000)){
 			@Override
@@ -266,23 +288,24 @@ public class InterlevelScene extends PixelScene {
 		im.scale.x = Camera.main.height/5f;
 		im.scale.y = Camera.main.width;
 		add(im);
+		Mode textMode = (bossDescendText && mode == Mode.RETURN) ? Mode.DESCEND : mode;
 		String text = Messages.get( Mode.class,
 				Statistics.YuanXiLimit == 0 && yxlook ? "ab" :
-						Statistics.YuanXiLimit == 1 && yxlook ? "cd" : mode.name());
+						Statistics.YuanXiLimit == 1 && yxlook ? "cd" : textMode.name());
 		message = PixelScene.renderTextBlock(text, 9);
 		message.x = (Camera.main.width - message.width()) / 2;
 		message.y = (Camera.main.height - message.height()) / 4;
 		align(message);
-		add(message);
+		if (!silent) add(message);
 
 		if(tipset == null || tipset.isEmpty())
 			newTipSet();
 
-		tip = PixelScene.renderTextBlock(Messages.get(this, "dialog_" + tip_i), 7);
+		tip = PixelScene.renderTextBlock(tipText, crossCreatingWorld ? 9 : 7);
 		tip.maxWidth((int)Math.round(Camera.main.width * 0.8));
 		tip.setPos((Camera.main.width - tip.width()) / 2, (Camera.main.height - tip.height()) / 2);
 		align(tip);
-		add(tip);
+		if (!silent) add(tip);
 
 		phase = Phase.FADE_IN;
 		timeLeft = fadeTime;
@@ -348,6 +371,7 @@ public class InterlevelScene extends PixelScene {
 	@Override
 	public void update() {
 		super.update();
+		com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp.get().uiHeartbeat();   // 大同步线看门狗
 
 		waitingTime += Game.elapsed;
 
@@ -553,6 +577,11 @@ public class InterlevelScene extends PixelScene {
 	private void returnTo() throws IOException {
 		Mob.holdAllies( Dungeon.level );
 		Dungeon.saveAll();
+
+		// 联机副本 Boss：发起人层档由 Mp 暂存，必须在保存源层之后再写入目标层文件，
+		// 否则“源层==目标层”时会被本次 saveAll 覆盖。
+		com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp.get()
+				.applyPendingCopiedLevel();
 
 		Level level;
 		Dungeon.depth = returnDepth;

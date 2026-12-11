@@ -8,6 +8,7 @@ import static com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.DragonGi
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp;
 import com.shatteredpixel.shatteredpixeldungeon.PaswordBadges;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
@@ -242,7 +243,7 @@ public class SakaFishBoss extends Boss {
             if (enemy != null) {
                 lastEnemyPos = enemy.pos;
             } else {
-                lastEnemyPos = hero.pos;
+                lastEnemyPos = Mp.get().nearestPartyTargetPos(this, Dungeon.hero.pos);
             }
         }
         if (beamCharged && state != HUNTING){
@@ -421,14 +422,14 @@ public class SakaFishBoss extends Boss {
 
     public void dropRocks( Char target ) {
 
-        hero.interrupt();
+        Mp.get().interruptPartyTarget(target);
         final int rockCenter;
         if (Dungeon.level.adjacent(pos, target.pos)){
             int oppositeAdjacent = target.pos + (target.pos - pos);
             Ballistica trajectory = new Ballistica(target.pos, oppositeAdjacent, Ballistica.MAGIC_BOLT);
             WandOfBlastWave.throwChar(target, trajectory, 20, false, false, getClass());
-            if (target == hero){
-                hero.interrupt();
+            if (Mp.get().isPartyPlayerTarget(target)){
+                Mp.get().interruptPartyTarget(target);
             }
             rockCenter = trajectory.path.get(Math.min(trajectory.dist, 200));
         } else {
@@ -599,7 +600,7 @@ public class SakaFishBoss extends Boss {
                             GLog.w(Messages.get(SakaFishBoss.this, "leap"));
                             sprite.parent.addToBack(new TargetedCell(leapPos, 0xFF0000));
                             ((SakaFishBossSprites)sprite).leapPrep( leapPos );
-                            hero.interrupt();
+                            Mp.get().interruptPartyTarget(enemy);
                         }
                         return true;
                     }

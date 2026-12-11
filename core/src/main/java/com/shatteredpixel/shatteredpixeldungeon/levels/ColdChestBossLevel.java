@@ -348,8 +348,9 @@ public class ColdChestBossLevel extends Level {
                         if (pro == START && boss.HP <= 360 && !Statistics.TPDoorDieds) {
                             //宝箱王移动到看戏位
                             ScrollOfTeleportation.appear(boss, MDX);
-                            //玩家移动到初始位
-                            ScrollOfTeleportation.appear(hero, STARTPOS);
+                            //玩家移动到初始位（联机时同层其他玩家一起移动）
+                            com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp.get()
+                                    .partyTeleportTo(STARTPOS);
                             boss.HP = 360;
                             pro = MAZE_START;
 

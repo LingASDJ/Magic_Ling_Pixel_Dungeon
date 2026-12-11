@@ -6,6 +6,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Challenges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp;
 import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
@@ -301,7 +302,7 @@ public class FireDragon extends Boss implements Callback {
             if (enemy != null) {
                 lastEnemyPos = enemy.pos;
             } else {
-                lastEnemyPos = Dungeon.hero.pos;
+                lastEnemyPos = Mp.get().nearestPartyTargetPos(this, Dungeon.hero.pos);
             }
         }
 
@@ -678,7 +679,8 @@ public class FireDragon extends Boss implements Callback {
             BossHealthBar.assignBoss(this);
             GameScene.bossReady();
             ////BGMPlayer.playBoss();
-            ScrollOfTeleportation.appear(hero, 845);
+            com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp.get()
+                    .partyTeleportTo(845);
             Mob testActor = Clearly();
             testActor.state = testActor.HUNTING;
             GameScene.add(testActor);
@@ -956,7 +958,7 @@ public class FireDragon extends Boss implements Callback {
                             GLog.w(Messages.get(FireDragon.class,"car"));
                             sprite.parent.addToBack(new TargetedCell(leapPos, 0xFF0000));
                             ((FireDragonSprite)sprite).leapPrep( leapPos );
-                            Dungeon.hero.interrupt();
+                            Mp.get().interruptPartyTarget(enemy);
                         }
                         return true;
                     }

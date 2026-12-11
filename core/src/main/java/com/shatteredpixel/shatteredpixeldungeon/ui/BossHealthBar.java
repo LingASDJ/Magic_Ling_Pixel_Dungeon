@@ -331,6 +331,9 @@ public class BossHealthBar extends Component {
 			return;
 		}
 		BossHealthBar.boss = boss;
+		try {
+			com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp.get().onBossAssigned(boss);
+		} catch (Throwable ignored) {}
 		bleed(false);
 		if (instance != null) {
 			ShatteredPixelDungeon.runOnRenderThread(new Callback() {

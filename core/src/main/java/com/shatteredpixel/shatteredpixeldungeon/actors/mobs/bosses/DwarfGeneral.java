@@ -5,6 +5,7 @@ import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp;
 import com.shatteredpixel.shatteredpixeldungeon.PaswordBadges;
 import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
 import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
@@ -300,7 +301,7 @@ public class DwarfGeneral extends Boss {
             }
         }
 
-        int heroPos = Dungeon.hero.pos;
+        int heroPos = Mp.get().nearestPartyTargetPos(this, Dungeon.hero.pos);
         int bossToHeroDistance = Dungeon.level.distance(pos, heroPos);
         if (targetingPos != -1 && bossToHeroDistance < 4){
             if (sprite != null && (sprite.visible || Dungeon.level.heroFOV[targetingPos])) {
@@ -845,7 +846,7 @@ public class DwarfGeneral extends Boss {
                 if (--level <= 0) {
                     detach();
                 }
-                if (target == hero && !target.isAlive()){
+                if (Mp.get().isPartyPlayerTarget(target) && !target.isAlive()){
                     GLog.n(Messages.get(this, "on_kill"));
                 }
 

@@ -117,6 +117,7 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap;
 import com.shatteredpixel.shatteredpixeldungeon.mechanics.ShadowCaster;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
+import com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp;
 import com.shatteredpixel.shatteredpixeldungeon.plants.Plant;
 import com.shatteredpixel.shatteredpixeldungeon.plants.Swiftthistle;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
@@ -277,7 +278,11 @@ public abstract class Level implements Bundlable {
 
 	//when a boss level has become locked.
 	public boolean locked = false;
-	
+	/** 联机联合对抗：本层关键道具已按玩家人数复制过（防止重复进入时反复复制）。 */
+	public boolean mpCoopItemsDuped = false;
+	/** 联机联合对抗：本层关键道具已标记为队伍份额（每名玩家可领取一份）。 */
+	public boolean mpPartyLootInit = false;
+
 	public HashSet<Mob> mobs;
 	public SparseArray<Heap> heaps;
 	public HashMap<Class<? extends Blob>,Blob> blobs;
@@ -310,6 +315,8 @@ public abstract class Level implements Bundlable {
 	private static final String MOBS		= "mobs";
 	private static final String BLOBS		= "blobs";
 	private static final String FEELING		= "feeling";
+	private static final String MP_COOP_ITEMS_DUPED = "mp_coop_items_duped";
+	private static final String MP_PARTY_LOOT_INIT = "mp_party_loot_init";
 
 	public void create() {
 
@@ -319,6 +326,10 @@ public abstract class Level implements Bundlable {
 		if (!Dungeon.bossLevel() && Dungeon.branch == 0) {
 
 			addItemToSpawn(Generator.random(Generator.Category.FOOD));
+			// 联合对抗：2/3 人补 1 份、4 人补 2 份，保证多人食物供给。
+			for (int i = 0; i < Mp.get().mpExtraFoodCount(); i++) {
+				addItemToSpawn(Generator.random(Generator.Category.FOOD));
+			}
 
 			if (Dungeon.posNeeded()) {
 				Dungeon.LimitedDrops.STRENGTH_POTIONS.count++;
@@ -584,6 +595,9 @@ public abstract class Level implements Bundlable {
 		if (feeling == Feeling.DARK)
 			viewDistance = Math.round(viewDistance/2f);
 
+		mpCoopItemsDuped = bundle.getBoolean( MP_COOP_ITEMS_DUPED );
+		mpPartyLootInit = bundle.getBoolean( MP_PARTY_LOOT_INIT );
+
 		if (bundle.contains( "mobs_to_spawn" )) {
 			for (Class<? extends Mob> mob : bundle.getClassArray("mobs_to_spawn")) {
 				if (mob != null) mobsToSpawn.add(mob);
@@ -624,6 +638,12 @@ public abstract class Level implements Bundlable {
 		bundle.put( MOBS, mobs );
 		bundle.put( BLOBS, blobs.values() );
 		bundle.put( FEELING, feeling );
+		if (mpCoopItemsDuped) {
+			bundle.put( MP_COOP_ITEMS_DUPED, true );
+		}
+		if (mpPartyLootInit) {
+			bundle.put( MP_PARTY_LOOT_INIT, true );
+		}
 		bundle.put( "mobs_to_spawn", mobsToSpawn.toArray(new Class[0]));
 		bundle.put( "respawner", respawner );
 		if (diedname != null) {
@@ -788,11 +808,37 @@ public abstract class Level implements Bundlable {
 			return false;
 		}
 
+		// 异界同战：前往 Boss 层前先等待同大层其他玩家（由 Mp 决定是否拦截）。
+		if (com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp.get()
+				.requestCrossBossEntry(transition)) {
+			return false;
+		}
+
+		// 联机模式投票：投票进行中，其他玩家到达第 0 层楼梯并点击即加入等待队伍。
+		if (com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp.get()
+				.tryJoinModeVote(transition)) {
+			return false;
+		}
+
 		beforeTransition();
 		InterlevelScene.curTransition = transition;
 
 		if (transition.type == LevelTransition.Type.REGULAR_EXIT
 				|| transition.type == LevelTransition.Type.BRANCH_EXIT || transition.type == LevelTransition.Type.DOUBLE_ENTRANCE) {
+			// 联机模式投票：第 0 层的特殊传送门/楼梯先由全房间投票决定模式。
+			if (depth == 0) {
+				if (hero.belongings.getItem(BossRushBloodGold.class) != null
+						&& com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp.get()
+								.requestBossRushModeVote()) {
+					return false;
+				}
+				if (hero.belongings.getItem(RushMobScrollOfRandom.class) != null
+						&& com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp.get()
+								.requestModeVote(
+										com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp.MODE_VOTE_RAND, 0)) {
+					return false;
+				}
+			}
 			if(hero.belongings.getItem(BossRushBloodGold.class) != null && depth == 0){
 				Game.runOnRenderThread(new Callback() {
 					@Override
@@ -840,6 +886,12 @@ public abstract class Level implements Bundlable {
 						talkToHero();
 					return false;
 				}
+			} else if (depth == 0 && transition.type == LevelTransition.Type.REGULAR_EXIT
+					&& com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp.get()
+							.requestModeVote(
+									com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp.MODE_VOTE_NORMAL, 0)) {
+				// 普通地牢：点击下第一层的楼梯时发起全房间模式投票。
+				return false;
 			}
 			InterlevelScene.mode = InterlevelScene.Mode.DESCEND;
 		} else {
@@ -903,6 +955,8 @@ public abstract class Level implements Bundlable {
 				Game.runOnRenderThread(() -> Music.INSTANCE.fadeOut(5f,
 						() -> Dungeon.level.playLevelMusic()));
 			}
+			// 联合对抗：房主端 Boss 层解锁 → 通知访客同步解锁/击杀横幅
+			Mp.get().onLevelUnsealed(this);
 		}
 	}
 
@@ -1239,6 +1293,11 @@ public abstract class Level implements Bundlable {
 	
 	public static void set( int cell, int terrain ){
 		set( cell, terrain, Dungeon.level );
+		// 大同步线：访客本地踩草/发现暗门等改地形后登记到房主权威世界；
+		// 房主端该方法由房主自己触发，Mp 内会直接忽略。
+		if (Dungeon.level != null) {
+			Mp.get().onGuestTerrainChanged(cell, terrain);
+		}
 	}
 
     public static void set( int cell, int terrain, Level level ) {
@@ -1318,6 +1377,12 @@ public abstract class Level implements Bundlable {
 			return heap;
 		}
 
+		// 大同步线：访客本地产生的任何掉落（玩家/怪物/陷阱等）先登记到房主，
+		// 由房主加入权威世界并广播最终地面堆。
+		if (this == Dungeon.level && Mp.get().isClient()) {
+			Mp.get().onGuestLevelDrop(item, cell);
+		}
+
 		Heap heap = heaps.get( cell );
 		if (heap == null) {
 			heap = new Heap();
@@ -1352,8 +1417,16 @@ public abstract class Level implements Bundlable {
 			heap.drop(item);
 		}
 
-		if (Dungeon.level != null && ShatteredPixelDungeon.scene() instanceof GameScene) {
+		if (Dungeon.level != null && ShatteredPixelDungeon.scene() instanceof GameScene
+				&& !Mp.get().isDropPressSuppressed()) {
 			pressCell( cell );
+		}
+
+		// 大同步线：房主当前层的地面物品变化广播给访客。
+		// Boss 死亡结算期间的掉落在广播前先标记队伍份额，访客收到时即带完整元数据。
+		if (this == Dungeon.level) {
+			Mp.get().onBossLootDrop(item, cell);
+			Mp.get().onHostHeapChanged(cell);
 		}
 
 		return heap;
@@ -1468,8 +1541,12 @@ public abstract class Level implements Bundlable {
 	public void discover( int cell ) {
 		set( cell, Terrain.discover( map[cell] ) );
 		Trap trap = traps.get( cell );
-		if (trap != null)
+		if (trap != null){
 			trap.reveal();
+			// 联机：搜索/魔法探测揭露的陷阱同步给权威端与其他玩家，
+			// 避免下一次全量层补丁把本地已揭露的陷阱又盖回隐藏。
+			Mp.get().onTrapRevealed(trap);
+		}
 		GameScene.updateMap( cell );
 	}
 
@@ -1935,6 +2012,43 @@ public abstract class Level implements Bundlable {
 					heap.seen = true;
 		}
 
+	}
+
+	/**
+	 * 联机共享回合判定专用：只按视线（LOS）计算自然视野。
+	 *
+	 * <p>与 {@link #updateFieldOfView(Char, boolean[])} 不同，这里不叠加
+	 * 灵视、魔能透视、感知类天赋/饰物提供的“透视”范围，只保留挡视线地形
+	 * 决定的真实可见区域。用于判断“两名玩家是否真的同时看到同一只怪”，
+	 * 避免全队喝灵视药水后隔着墙误触发共享回合；同时仍然保留怪物自身
+	 * 的视野触发，玩家不能靠灵视绕开已经发现自己的怪。</p>
+	 *
+	 * @param c           角色
+	 * @param fieldOfView 复用的输出数组（可为 null）
+	 * @return 自然视野数组
+	 */
+	public boolean[] computeNaturalFov(Char c, boolean[] fieldOfView) {
+		if (fieldOfView == null || fieldOfView.length != length()) {
+			fieldOfView = new boolean[length()];
+		} else {
+			BArray.setFalse(fieldOfView);
+		}
+		if (c == null || !cellInBounds(c.pos)) return fieldOfView;
+
+		boolean sighted = c.buff(Blindness.class) == null
+				&& c.buff(Shadows.class) == null && c.isAlive();
+		if (!sighted) return fieldOfView;
+
+		int cx = c.pos % width();
+		int cy = c.pos / width();
+		int viewDist = c.viewDistance;
+		if (c instanceof Hero) {
+			viewDist *= 1f + 0.25f * ((Hero) c).pointsInTalent(Talent.FARSIGHT);
+			viewDist *= EyeOfNewt.visionRangeMultiplier();
+		}
+		ShadowCaster.castShadow(cx, cy, width(), fieldOfView,
+				losBlocking, Math.round(viewDist));
+		return fieldOfView;
 	}
 
 	public boolean isLevelExplored( int depth ){

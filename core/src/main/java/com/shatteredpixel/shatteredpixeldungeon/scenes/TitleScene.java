@@ -25,6 +25,7 @@ import com.shatteredpixel.shatteredpixeldungeon.multiplayer.MpLobbyScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.demo.DemoBackdrop;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.demo.DemoSeed;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.demo.WndTitleMore;
+import com.shatteredpixel.shatteredpixeldungeon.windows.WndMessage;
 import com.shatteredpixel.shatteredpixeldungeon.services.daily.DailyConfig;
 import com.shatteredpixel.shatteredpixeldungeon.services.multiplayer.MultiplayerImpl;
 import com.shatteredpixel.shatteredpixeldungeon.services.news.News;
@@ -656,11 +657,21 @@ public class TitleScene extends PixelScene {
 
 		@Override
 		protected void onClick() {
+			if (Mp.get().isMultiplayerActive()) {
+				ShatteredPixelDungeon.scene().addToFront(new WndMessage(
+						Messages.get(Mp.class, "feature_locked")));
+				return;
+			}
 			ShatteredPixelDungeon.switchNoFade(SeedFinderScene.class);
 		}
 
 		@Override
 		protected boolean onLongClick() {
+			if (Mp.get().isMultiplayerActive()) {
+				ShatteredPixelDungeon.scene().addToFront(new WndMessage(
+						Messages.get(Mp.class, "feature_locked")));
+				return true;
+			}
 			ShatteredPixelDungeon.switchNoFade(SeedFinderScene.class);
 			return true;
 		}

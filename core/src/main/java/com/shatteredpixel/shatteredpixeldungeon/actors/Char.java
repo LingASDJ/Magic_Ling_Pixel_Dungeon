@@ -1283,6 +1283,12 @@ public abstract class Char extends Actor {
 		}
 		HP -= dmg;
 
+		// 异界同战：共享 Boss 的实际扣血上报给房主，由共享血量统一结算。
+		if (dmg > 0 && this instanceof Mob && ((Mob) this).mpCrossBoss) {
+			com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp.get()
+					.onCrossBossHpLost((Mob) this, dmg);
+		}
+
 		if (HP > 0 && shielded > 0 && shielding() == 0){
 			if (this instanceof Hero && ((Hero) this).hasTalent(Talent.PROVOKED_ANGER)){
 				Buff.affect(this, Talent.ProvokedAngerTracker.class, 5f);
@@ -1436,7 +1442,19 @@ public abstract class Char extends Actor {
 		}
 
 		if (!isAlive()) {
-			die( src );
+			// 联机联合对抗：Boss 死亡结算期间的掉落标记为队伍份额
+			// （部分副本 Boss 不是 Boss 类，但带 BOSS 属性，也要覆盖）
+			boolean bossDeath = this instanceof Boss || hasProp(this, Property.BOSS);
+			if (bossDeath) {
+				com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp.get().beginBossLootDup();
+			}
+			try {
+				die( src );
+			} finally {
+				if (bossDeath) {
+					com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp.get().endBossLootDup();
+				}
+			}
 		} else if (HP == 0 && buff(DeadBomb.TargetDead.class) != null){
 			DeathMark.processFearTheReaper(this);
 		} else if (HP == 0 && buff(DeathMark.DeathMarkTracker.class) != null){

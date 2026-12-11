@@ -191,7 +191,8 @@ public class CerDogBossLevel extends Level {
         hero.sprite.jump(getBossDoor, 449, new Callback() {
             @Override
             public void call() {
-                ScrollOfTeleportation.appear(hero, doorPos);
+                com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp.get()
+                        .partyTeleportTo(doorPos);
             }
         });
 

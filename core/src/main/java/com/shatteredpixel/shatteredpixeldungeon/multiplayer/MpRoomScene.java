@@ -12,18 +12,18 @@ import com.shatteredpixel.shatteredpixeldungeon.scenes.StartScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.HeroSkins;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Archs;
 import com.shatteredpixel.shatteredpixeldungeon.ui.ExitButton;
+import com.shatteredpixel.shatteredpixeldungeon.ui.IconButton;
+import com.shatteredpixel.shatteredpixeldungeon.ui.Icons;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RedButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RenderedTextBlock;
+import com.shatteredpixel.shatteredpixeldungeon.ui.ScrollPane;
 import com.shatteredpixel.shatteredpixeldungeon.ui.StyledButton;
 import com.shatteredpixel.shatteredpixeldungeon.utils.DungeonSeed;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndMessage;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndOptions;
-import com.shatteredpixel.shatteredpixeldungeon.windows.WndTextInput;
-import com.watabou.input.PointerEvent;
 import com.watabou.noosa.Camera;
 import com.watabou.noosa.Image;
 import com.watabou.noosa.NinePatch;
-import com.watabou.noosa.PointerArea;
 import com.watabou.noosa.audio.Music;
 import com.watabou.noosa.ui.Component;
 
@@ -42,15 +42,21 @@ public class MpRoomScene extends PixelScene {
     /** 房间内容（玩家列表/底部按钮）使用合适宽度并居中。 */
     private float contentWidth;
 
+    private RenderedTextBlock roomNameText;
     private RenderedTextBlock codeText;
     private RenderedTextBlock saveText;
+    private RenderedTextBlock settingsText;
     private RenderedTextBlock rosterTitle;
     private RenderedTextBlock statusText;
-    private Component roster;
+    private ScrollPane rosterPane;
+    private final List<RosterRow> rosterRows = new ArrayList<>();
+    private String lastRosterSignature = "";
+    private float buttonsY;
     private RedButton btnSave;
     private RedButton btnStart;
     private RedButton btnHero;
     private RedButton btnPassword;
+    private IconButton btnWorldDetails;
     private RedButton btnWait;
     private StyledButton btnChat;
     private MpGameLog roomLog;
@@ -109,6 +115,10 @@ public class MpRoomScene extends PixelScene {
         contentW = contentWidth;
         contentX = (w - contentW) / 2f;
 
+        roomNameText = PixelScene.renderTextBlock(MpUi.font(12));
+        roomNameText.maxWidth((int) contentW);
+        add(roomNameText);
+
         codeText = PixelScene.renderTextBlock(MpUi.font(14));
         codeText.maxWidth((int) contentW);
         add(codeText);
@@ -117,15 +127,41 @@ public class MpRoomScene extends PixelScene {
         saveText.maxWidth((int) contentW);
         add(saveText);
 
+        btnWorldDetails = new IconButton(Icons.get(Icons.INFO)) {
+            @Override
+            protected void onClick() {
+                ShatteredPixelDungeon.scene().addToFront(new WndWorldDetails(
+                        Mp.get().getRoomWorldInfo()));
+            }
+        };
+        add(btnWorldDetails);
+        btnWorldDetails.visible = Mp.get().isHost();
+
+        settingsText = PixelScene.renderTextBlock(MpUi.font(9));
+        settingsText.maxWidth((int) contentW);
+        settingsText.alpha(0.8f);
+        add(settingsText);
+
         rosterTitle = PixelScene.renderTextBlock(MpUi.font(11));
         rosterTitle.text(Messages.get(MpRoomScene.class, "roster_title"));
         rosterTitle.alpha(0.85f);
         add(rosterTitle);
 
-        roster = new Component();
-        add(roster);
+        rosterPane = new ScrollPane(new Component()) {
+            @Override
+            public void onClick(float x, float y) {
+                if (wasDragging()) return;
+                for (RosterRow row : rosterRows) {
+                    if (row.hitTest(x, y)) {
+                        openProfile(row.info.id);
+                        return;
+                    }
+                }
+            }
+        };
+        add(rosterPane);
 
-        float buttonsY = h - btnHeight - MpUi.px(8f);
+        buttonsY = h - btnHeight - MpUi.px(8f);
         float inner = contentW;
 
         if (Mp.get().isHost()) {
@@ -160,10 +196,12 @@ public class MpRoomScene extends PixelScene {
             add(btnHero);
             btnHero.setRect(contentX + (bw + gap) * 2, buttonsY, bw, btnHeight);
 
-            btnPassword = new RedButton(Messages.get(MpRoomScene.class, "set_password"), MpUi.font(10)) {
+            btnPassword = new RedButton(Messages.get(MpRoomScene.class, "room_settings"),
+                    MpUi.font(10)) {
                 @Override
                 protected void onClick() {
-                    openPasswordDialog();
+                    if (!Mp.get().isHost()) return;
+                    ShatteredPixelDungeon.scene().addToFront(new WndRoomSettings());
                 }
             };
             add(btnPassword);
@@ -173,9 +211,24 @@ public class MpRoomScene extends PixelScene {
             btnWait = new RedButton(Messages.get(MpRoomScene.class, "waiting_start"), MpUi.font(11)) {
                 @Override
                 protected void onClick() {
-                    if (Mp.get().canGuestEnterFromRoom()) {
-                        Mp.get().guestEnterFromRoom();
+                    Mp.RoomSaveInfo rs = Mp.get().getRoomSave();
+                    if (rs != null && !rs.started && !rs.inGame) {
+                        Mp.get().toggleReady();
+                        return;
                     }
+                    if (!Mp.get().canGuestEnterFromRoom()) return;
+                    if (Mp.get().guestJoinNeedsHero()) {
+                        // 房主已开局、本机又没有该世界的存档：先选职业，
+                        // 选完再向房主请求当前 STATE。
+                        WndHeroClassSelect w = new WndHeroClassSelect(cls -> {
+                            if (cls == null) return;
+                            Mp.get().guestChooseRoomHero(cls);
+                            Mp.get().guestEnterFromRoom();
+                        });
+                        ShatteredPixelDungeon.scene().addToFront(w);
+                        return;
+                    }
+                    Mp.get().guestEnterFromRoom();
                 }
             };
             btnWait.enable(false);
@@ -260,6 +313,7 @@ public class MpRoomScene extends PixelScene {
         lastCode = Mp.get().getRoomCode();
         refreshCode();
         refreshSave();
+        refreshSettings();
         rebuildRoster();
         refreshButtons();
     }
@@ -272,9 +326,20 @@ public class MpRoomScene extends PixelScene {
         } else {
             codeText.text(Messages.get(MpRoomScene.class, "room_code", code));
         }
-        // RenderedTextBlock 的 width 在首次 layout 后才有效；先 setPos 触发 layout 再居中
-        codeText.setPos(0, topTextY);
-        codeText.setPos(contentX + (contentW - codeText.width()) / 2f, topTextY);
+        if (roomNameText != null) {
+            roomNameText.text(Messages.get(MpRoomScene.class, "room_name",
+                    Mp.get().getRoomName()));
+            roomNameText.setPos(0, topTextY);
+            roomNameText.setPos(contentX + (contentW - roomNameText.width()) / 2f,
+                    topTextY);
+            align(roomNameText);
+            // RenderedTextBlock 的 width 在首次 layout 后才有效；先 setPos 触发 layout 再居中
+            codeText.setPos(0, roomNameText.bottom() + MpUi.px(2f));
+        } else {
+            codeText.setPos(0, topTextY);
+        }
+        codeText.setPos(contentX + (contentW - codeText.width()) / 2f,
+                codeText.top());
         align(codeText);
     }
 
@@ -291,34 +356,104 @@ public class MpRoomScene extends PixelScene {
                     save.slot, save.depth, classTitle(save.hostClass));
         }
         lastSave = text;
+        float detailsW = btnWorldDetails != null && btnWorldDetails.visible
+                ? MpUi.i(18f) : 0f;
+        float available = contentW - (detailsW > 0 ? detailsW + gap : 0f);
+        saveText.maxWidth((int) Math.max(MpUi.px(40f), available));
         saveText.text(text);
         saveText.setPos(0, codeText.bottom() + MpUi.px(7f));
-        saveText.setPos(contentX + (contentW - saveText.width()) / 2f,
+        saveText.setPos(contentX + (available - saveText.width()) / 2f,
                 codeText.bottom() + MpUi.px(7f));
         align(saveText);
+        if (btnWorldDetails != null && btnWorldDetails.visible) {
+            btnWorldDetails.setRect(contentX + contentW - detailsW,
+                    saveText.top() + (saveText.height() - detailsW) / 2f,
+                    detailsW, detailsW);
+        }
+    }
+
+    /** 房间设置（模式/人数）显示：本轮只显示，不改变玩法。 */
+    private void refreshSettings() {
+        if (settingsText == null) return;
+        Mp.RoomSaveInfo save = Mp.get().getRoomSave();
+        if (!save.selected) {
+            settingsText.visible = false;
+            return;
+        }
+        settingsText.visible = true;
+        int players = Mp.get().getRoomRoster() == null ? 1 : Mp.get().getRoomRoster().size();
+        settingsText.text(Messages.get(MpRoomScene.class, "settings_line",
+                Mp.get().getRoomMode().title(), players, Mp.get().getRoomMaxPlayers()));
+        settingsText.setPos(0, saveText.bottom() + MpUi.px(4f));
+        settingsText.setPos(contentX + (contentW - settingsText.width()) / 2f,
+                saveText.bottom() + MpUi.px(4f));
+        align(settingsText);
     }
 
     private void rebuildRoster() {
-        if (roster != null) {
-            remove(roster);
-            roster.destroy();   // 同时销毁行内的 PointerArea，避免关闭/刷新后残留点击区
-        }
-        roster = new Component();
-        add(roster);
+        if (rosterPane == null) return;
         List<Mp.RoomPlayerInfo> list = Mp.get().getRoomRoster();
+        // 存档/模式/人数文字变化会移动列表起点，也要重新布局。
+        String signature = (settingsText.visible ? "1" : "0") + "|"
+                + settingsText.text() + "|" + saveText.text() + "|"
+                + rosterSignature(list);
+        if (signature.equals(lastRosterSignature)) {
+            return;
+        }
+        lastRosterSignature = signature;
+
         rosterTitle.setPos(0, 0);   // 触发 layout 计算 width/height
-        rosterTitle.setPos(contentX + (contentW - rosterTitle.width()) / 2f,
-                saveText.bottom() + MpUi.px(14f));
+        float rosterTop = settingsText.visible
+                ? settingsText.bottom() + MpUi.px(10f)
+                : saveText.bottom() + MpUi.px(14f);
+        rosterTitle.setPos(contentX + (contentW - rosterTitle.width()) / 2f, rosterTop);
         align(rosterTitle);
-        float top = rosterTitle.bottom() + MpUi.px(8f);
-        float y = top;
+
+        float paneTop = rosterTitle.bottom() + MpUi.px(8f);
+        float paneBottom = buttonsY - MpUi.px(36f);
+        float paneHeight = Math.max(MpUi.px(20f), paneBottom - paneTop);
+        rosterPane.setRect(contentX, paneTop, contentW, paneHeight);
+
+        Component content = rosterPane.content();
+        float scroll = content.camera.scroll.y;
+        for (RosterRow row : rosterRows) {
+            content.remove(row);
+            row.destroy();
+        }
+        rosterRows.clear();
+        content.clear();
+
+        float width = Math.max(MpUi.px(40f), rosterPane.width() - MpUi.px(2f));
+        float y = 0f;
         for (Mp.RoomPlayerInfo info : list) {
             RosterRow row = new RosterRow(info);
-            // noosa 的 Group 不会用自身 x/y 平移子元素，行必须用绝对坐标
-            row.setRect(contentX, y, contentW, rowHeight);
-            roster.add(row);
+            row.setRect(0, y, width, rowHeight);
+            content.add(row);
+            rosterRows.add(row);
             y += rowHeight + gap;
         }
+        content.setSize(width, Math.max(MpUi.px(1f), y));
+        if (scroll > 0f) {
+            rosterPane.scrollTo(0, Math.min(scroll,
+                    Math.max(0f, y - rosterPane.height())));
+        }
+        rosterPane.refreshPointerPriority();
+    }
+
+    /** 只有玩家列表内容真正变化时才重建行，避免每 2 秒状态心跳导致滚动跳动。 */
+    private static String rosterSignature(List<Mp.RoomPlayerInfo> list) {
+        StringBuilder sb = new StringBuilder();
+        for (Mp.RoomPlayerInfo p : list) {
+            sb.append(p.id).append('|').append(p.name).append('|')
+                    .append(p.heroClass == null ? -1 : p.heroClass.ordinal()).append('|')
+                    .append(p.skin).append('|').append(p.isHost).append('|')
+                    .append(p.isAdmin);
+            if (p.badges != null) {
+                for (Badges.Badge b : p.badges) sb.append(',').append(b.name());
+            }
+            sb.append('\n');
+        }
+        return sb.toString();
     }
 
     private void refreshButtons() {
@@ -337,17 +472,27 @@ public class MpRoomScene extends PixelScene {
             }
         }
         if (btnWait != null) {
-            boolean canEnter = Mp.get().canGuestEnterFromRoom();
-            btnWait.enable(canEnter);
             String text;
-            if (canEnter) {
-                text = Messages.get(MpRoomScene.class, "enter_game");
-            } else if (!save.selected) {
-                text = Messages.get(MpRoomScene.class, "waiting_save");
-            } else if (save.started || (!save.isNew && save.depth > 0)) {
-                text = Messages.get(MpRoomScene.class, "waiting_continue");
+            if (!save.started && !save.inGame) {
+                btnWait.enable(true);
+                text = Messages.get(MpRoomScene.class,
+                        Mp.get().isSelfReady() ? "cancel_ready" : "ready");
             } else {
-                text = Messages.get(MpRoomScene.class, "waiting_start");
+                boolean canEnter = Mp.get().canGuestEnterFromRoom();
+                btnWait.enable(canEnter);
+                if (canEnter) {
+                    // 房主在对局中：明确显示「加入对局」；否则是进入自己的世界副本。
+                    text = Messages.get(MpRoomScene.class,
+                            save.inGame ? "join_game" : "enter_game");
+                } else if (!save.selected) {
+                    text = Messages.get(MpRoomScene.class, "waiting_save");
+                } else if (save.inGame) {
+                    text = Messages.get(MpRoomScene.class, "join_game");
+                } else if (save.started || (!save.isNew && save.depth > 0)) {
+                    text = Messages.get(MpRoomScene.class, "waiting_continue");
+                } else {
+                    text = Messages.get(MpRoomScene.class, "waiting_start");
+                }
             }
             if (!text.equals(btnWait.text())) {
                 btnWait.text(text);
@@ -380,27 +525,6 @@ public class MpRoomScene extends PixelScene {
         }
     }
 
-    /** 房主设置/清除房间密码（留空=无密码）。 */
-    private void openPasswordDialog() {
-        if (!Mp.get().isHost()) return;
-        ShatteredPixelDungeon.scene().addToFront(new WndTextInput(
-                Messages.get(MpRoomScene.class, "password_title"),
-                Messages.get(MpRoomScene.class, "password_prompt"),
-                Mp.get().getRoomPassword(), 32, false,
-                Messages.get(Mp.class, "ok"),
-                Messages.get(Mp.class, "cancel")) {
-            @Override
-            public void onSelect(boolean positive, String text) {
-                if (!positive) return;
-                Mp.get().setRoomPassword(text);
-                ShatteredPixelDungeon.scene().addToFront(new WndMessage(
-                        Messages.get(MpRoomScene.class,
-                                Mp.get().getRoomPassword().isEmpty()
-                                        ? "password_cleared" : "password_set")));
-            }
-        });
-    }
-
     /** 点击玩家行：打开个人主页（自己是可编辑，他人只读）。 */
     private void openProfile(int playerId) {
         if (Mp.get().getRoomPlayerProfile(playerId) == null) return;
@@ -431,7 +555,6 @@ public class MpRoomScene extends PixelScene {
         private RenderedTextBlock tag;
         private RenderedTextBlock adminTag;
         private RenderedTextBlock cls;
-        private PointerArea clickArea;
 
         RosterRow(Mp.RoomPlayerInfo info) {
             this.info = info;
@@ -475,13 +598,10 @@ public class MpRoomScene extends PixelScene {
                 adminTag.hardlight(0xFFD700);
                 add(adminTag);
             }
-            clickArea = new PointerArea(0, 0, 0, 0) {
-                @Override
-                protected void onClick(PointerEvent event) {
-                    openProfile(info.id);
-                }
-            };
-            add(clickArea);
+        }
+
+        boolean hitTest(float px, float py) {
+            return px >= x && px < x + width && py >= y && py < y + height;
         }
 
         @Override
@@ -501,10 +621,6 @@ public class MpRoomScene extends PixelScene {
             bg.x = x;
             bg.y = y;
             bg.size(width, height);
-            clickArea.x = x;
-            clickArea.y = y;
-            clickArea.width = width;
-            clickArea.height = height;
 
             float textX = x + (hero == null ? MpUi.px(10f) : MpUi.px(38f));
             if (hero != null) {

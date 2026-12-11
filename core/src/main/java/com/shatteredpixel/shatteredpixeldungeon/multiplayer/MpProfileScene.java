@@ -89,6 +89,8 @@ public class MpProfileScene extends PixelScene {
 
     private WndProfileLoading loading;
     private long loadingAt;
+    /** 徽章为按需拉取；超时后只显示一次失败提示，避免反复重试。 */
+    private boolean badgeLoadFailed = false;
 
     @Override
     public void create() {
@@ -199,6 +201,12 @@ public class MpProfileScene extends PixelScene {
                 openMessage(Messages.get(MpProfileScene.class, "load_failed"));
             }
         }
+        if (!editable && tab == TAB_BADGES && !badgeLoadFailed
+                && !Mp.get().isPlayerProfileLoaded(playerId)
+                && Mp.get().isPlayerProfileTimedOut(playerId)) {
+            badgeLoadFailed = true;
+            buildPage();
+        }
         if (Mp.get().getRoomUiVersion() != lastUiVersion) {
             lastUiVersion = Mp.get().getRoomUiVersion();
             info = Mp.get().getRoomPlayerProfile(playerId);
@@ -212,6 +220,7 @@ public class MpProfileScene extends PixelScene {
     }
 
     private void closeProfile() {
+        if (!editable) Mp.get().cancelPlayerProfileRequest(playerId);
         Class<? extends PixelScene> target = returnScene == null ? MpLobbyScene.class : returnScene;
         ShatteredPixelDungeon.switchNoFade(target);
     }
@@ -373,6 +382,28 @@ public class MpProfileScene extends PixelScene {
     }
 
     private void buildBadgesPage() {
+        if (!editable && (info == null || info.allBadges == null || info.allBadges.isEmpty())
+                && !Mp.get().isPlayerProfileLoaded(playerId)) {
+            if (!Mp.get().isPlayerProfileTimedOut(playerId)) {
+                Mp.get().requestPlayerProfile(playerId);
+                RenderedTextBlock loadingText = PixelScene.renderTextBlock(
+                        Messages.get(MpProfileScene.class, "loading_badges"), 7);
+                loadingText.hardlight(0xAAAAAA);
+                loadingText.maxWidth((int) innerW);
+                loadingText.setPos(innerX, innerY + 4);
+                page.add(loadingText);
+            } else {
+                badgeLoadFailed = true;
+                RenderedTextBlock failed = PixelScene.renderTextBlock(
+                        Messages.get(MpProfileScene.class, "load_badges_failed"), 7);
+                failed.hardlight(0xFF7777);
+                failed.maxWidth((int) innerW);
+                failed.setPos(innerX, innerY + 4);
+                page.add(failed);
+            }
+            return;
+        }
+        badgeLoadFailed = false;
         List<Badges.Badge> badges = info == null || info.allBadges == null
                 ? new ArrayList<>() : info.allBadges;
         if (badges.isEmpty()) {

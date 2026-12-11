@@ -50,6 +50,8 @@ import com.shatteredpixel.shatteredpixeldungeon.items.thanks.DistressSignalNesti
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Notes;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
+import com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp;
+import com.shatteredpixel.shatteredpixeldungeon.multiplayer.WndRemit;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
@@ -233,6 +235,11 @@ public class Shopkeeper extends NPC {
 	@Override
 	public void destroy() {
 		super.destroy();
+		// 联机联合对抗：商人跑路/离开时让权威端清空商店库存并同步，
+		// 否则另一端仍会显示买不了的商品。
+		if (!leaveShopStock) {
+			Mp.get().onShopkeeperFled();
+		}
 		for (Heap heap: Dungeon.level.heaps.valueList()) {
 			if (heap.type == Heap.Type.FOR_SALE) {
 				if (leaveShopStock) {
@@ -353,8 +360,12 @@ public class Shopkeeper extends NPC {
 				final boolean hasUpgrade = nesting != null && nesting.level() < 3;
 				final int upgradePrice = hasUpgrade ? nesting.getUpgradeCost() : 0;
 
-				// 选项总数：出售、交谈、[升级]、回购列表
-				int optionCount = 2 + (hasUpgrade ? 1 : 0) + buybackItems.size();
+				// 选项总数：出售、交谈、[升级]、回购列表、[汇款]
+				boolean canRemit = Mp.get().isMultiplayerActive()
+						&& Mp.get().getPlayerList().size() > 1;
+				int buybackStart = 2 + (hasUpgrade ? 1 : 0);
+				int remitIndex = buybackStart + buybackItems.size();
+				int optionCount = remitIndex + (canRemit ? 1 : 0);
 				String[] options = new String[optionCount];
 				int maxLen = PixelScene.landscape() ? 30 : 25;
 				int i = 0;
@@ -378,6 +389,9 @@ public class Shopkeeper extends NPC {
 					options[i] = Messages.get(Heap.class, "for_sale", item.value(), Messages.titleCase(item.title()));
 					if (options[i].length() > maxLen) options[i] = options[i].substring(0, maxLen-3) + "...";
 					i++;
+				}
+				if (canRemit) {
+					options[i] = Messages.get(Shopkeeper.this, "remit");
 				}
 
 				final DistressSignalNesting finalNesting = nesting;
@@ -423,9 +437,11 @@ public class Shopkeeper extends NPC {
 									}
 								}
 							});
-						} else {
+						} else if (canRemit && index == remitIndex) {
+							GameScene.show(new WndRemit());
+						} else if (index >= buybackStart && index < remitIndex) {
 							// 回购物品（索引需要偏移）
-							int buybackIndex = index - (hasUpgrade ? 3 : 2);
+							int buybackIndex = index - buybackStart;
 							GLog.i(Messages.get(Shopkeeper.this, "buyback"));
 							Item returned = buybackItems.remove(buybackIndex);
 							Dungeon.gold -= returned.value();
@@ -440,18 +456,18 @@ public class Shopkeeper extends NPC {
 					protected boolean enabled(int index) {
 						if (hasUpgrade && index == 2) {
 							return Statistics.bossRushMode ? Dungeon.rushgold >= upgradePrice : Dungeon.gold >= upgradePrice;
-						} else if (index >= (hasUpgrade ? 3 : 2)) {
-							int buybackIndex = index - (hasUpgrade ? 3 : 2);
+						} else if (index >= buybackStart && index < remitIndex) {
+							int buybackIndex = index - buybackStart;
 							return Dungeon.gold >= buybackItems.get(buybackIndex).value();
 						} else {
-							return true; // 出售和交谈总是可用
+							return true; // 出售、交谈和汇款总是可用
 						}
 					}
 
 					@Override
 					protected boolean hasIcon(int index) {
 						if (hasUpgrade && index == 2) return true;
-						return index >= (hasUpgrade ? 3 : 2);
+						return index >= buybackStart && index < remitIndex;
 					}
 
 					@Override
@@ -459,8 +475,8 @@ public class Shopkeeper extends NPC {
 						if (hasUpgrade && index == 2) {
 							return new ItemSprite(finalNesting);
 						}
-						if (index >= (hasUpgrade ? 3 : 2)) {
-							int buybackIndex = index - (hasUpgrade ? 3 : 2);
+						if (index >= buybackStart && index < remitIndex) {
+							int buybackIndex = index - buybackStart;
 							return new ItemSprite(buybackItems.get(buybackIndex));
 						}
 						return null;
