@@ -661,7 +661,7 @@ public class YogReal extends Boss {
             Dungeon.level.drop(new CrystalKey(Dungeon.depth), pos+ ofs).sprite.drop();
         }
 
-        if(!Dungeon.isDLC(Conducts.Conduct.DEV)){
+        if(!Dungeon.isDLC(Conducts.Conduct.DEV) && !GameScene.demoMode){
             Dungeon.level.drop(new Amulet(), pos).sprite.drop();
         } else {
             Dungeon.level.drop(new JAmulet(), pos).sprite.drop();

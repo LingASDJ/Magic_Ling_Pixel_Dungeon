@@ -79,7 +79,7 @@ public class WndUseItem extends WndInfoItem {
 		final Runnable afterUse) {
 
 		super(item);
-		float y = height;
+		float y = contentBottom() + 2f;
 
 		if (Dungeon.hero.isAlive() && Dungeon.hero.belongings.contains(item)) {
 			y += GAP;
@@ -195,6 +195,42 @@ public class WndUseItem extends WndInfoItem {
 		}
 
 		resize( width, (int)(y) );
+	}
+
+	@Override
+	protected float reservedBottom(float width) {
+		if (infoItem == null || Dungeon.hero == null || !Dungeon.hero.isAlive()
+				|| !Dungeon.hero.belongings.contains(infoItem)) {
+			return 0f;
+		}
+		ArrayList<String> acts;
+		try {
+			acts = infoItem.actions(Dungeon.hero);
+		} catch (Throwable t) {
+			return 0f;
+		}
+		int rows = 0;
+		float used = 0f;
+		int inRow = 0;
+		for (String action : acts) {
+			RedButton probe = new RedButton(infoItem.actionName(action, Dungeon.hero), 8);
+			float w = probe.reqWidth();
+			if (inRow >= 3 || (inRow > 0 && used + 1f + w > width)) {
+				rows++;
+				used = w;
+				inRow = 1;
+			} else {
+				if (inRow > 0) {
+					used += 1f;
+				}
+				used += w;
+				inRow++;
+			}
+		}
+		if (inRow > 0) {
+			rows++;
+		}
+		return rows * (BUTTON_HEIGHT + 1) + GAP;
 	}
 
 	private IconButton getThanks(Image Thanksbutton,Item item) {

@@ -1,7 +1,6 @@
 package com.shatteredpixel.shatteredpixeldungeon.scenes.demo;
 
 import com.badlogic.gdx.Gdx;
-import com.badlogic.gdx.graphics.Pixmap;
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Challenges;
@@ -11,6 +10,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Difficulty;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.GamesInProgress;
 import com.shatteredpixel.shatteredpixeldungeon.PaswordBadges;
+import com.shatteredpixel.shatteredpixeldungeon.QuickSlot;
 import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
 import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
@@ -22,11 +22,13 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MagicImmune;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MindVision;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Silenced;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Belongings;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.NPC;
+import com.shatteredpixel.shatteredpixeldungeon.custom.utils.Gregorian;
 import com.shatteredpixel.shatteredpixeldungeon.custom.utils.NetIcons;
 import com.shatteredpixel.shatteredpixeldungeon.effects.BadgeBanner;
 import com.shatteredpixel.shatteredpixeldungeon.effects.BannerSprites;
@@ -36,6 +38,19 @@ import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.KindOfWeapon;
+import com.shatteredpixel.shatteredpixeldungeon.items.Ankh;
+import com.shatteredpixel.shatteredpixeldungeon.items.Stylus;
+import com.shatteredpixel.shatteredpixeldungeon.items.TengusMask;
+import com.shatteredpixel.shatteredpixeldungeon.items.Waterskin;
+import com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb;
+import com.shatteredpixel.shatteredpixeldungeon.items.bags.HerbBag;
+import com.shatteredpixel.shatteredpixeldungeon.items.bags.MagicalHolster;
+import com.shatteredpixel.shatteredpixeldungeon.items.bags.VelvetPouch;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing;
+import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfUpgrade;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.legend.MoonDao;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.spdtomlpd.CursedBlade;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.spdtomlpd.DenorScythe;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Artifact;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.CloakOfShadows;
@@ -43,8 +58,11 @@ import com.shatteredpixel.shatteredpixeldungeon.items.rings.Ring;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfTransfusion;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.SpiritBow;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
+import com.shatteredpixel.shatteredpixeldungeon.levels.PrisonBossLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.LevelRules;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition;
@@ -88,6 +106,7 @@ import com.watabou.input.KeyEvent;
 import com.watabou.input.PointerEvent;
 import com.watabou.noosa.BitmapText;
 import com.watabou.noosa.Camera;
+import com.watabou.noosa.ColorBlock;
 import com.watabou.noosa.Game;
 import com.watabou.noosa.Group;
 import com.watabou.noosa.Image;
@@ -101,8 +120,8 @@ import com.watabou.utils.Random;
 import com.watabou.utils.Signal;
 
 import java.io.IOException;
+import java.net.HttpURLConnection;
 import java.net.URL;
-import java.net.URLConnection;
 import java.text.SimpleDateFormat;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -191,7 +210,7 @@ public class TitleDemoScene extends GameScene {
 	private float deadTimer;
 	private int hitsTaken;
 	private int demoDepth;
-	private boolean playerIntervened;
+	private static boolean playerIntervened;
 	private float worldTick;
 
 	// 未接管时相机的闭环漂移轨迹：以 exit/entrance 连线的中点为圆心，绕两点循环
@@ -213,6 +232,56 @@ public class TitleDemoScene extends GameScene {
 	private static HeroClass pendingClass = null;
 	private static boolean pendingKeepControl = false;
 
+	// 玩家接管后换层时保留的英雄（物品/等级/血量不重置）
+	private static Hero pendingHero = null;
+
+	// 玩家接管后换层时保留的快捷栏数据（Dungeon.init 会清空 quickslot）
+	private static Item[] pendingQuickSlotItems = null;
+	private static String[] pendingQuickSlotActions = null;
+
+	// 试玩换层过渡中，避免重复触发
+	private static boolean switchingLevel;
+
+	/**
+	 * 试玩换层/死亡重置：先淡出到黑，再重建演示场景，再让新场景自行淡入。
+	 * 这样上下楼不会瞬间整页切换（闪白/贴图错），观感更接近“背景切换”。
+	 */
+	private static void switchDemoLevel() {
+		if (switchingLevel) {
+			return;
+		}
+		switchingLevel = true;
+		if (Game.scene() instanceof TitleDemoScene) {
+			((TitleDemoScene) Game.scene()).fadeOutAndSwitch();
+		} else {
+			switchingLevel = false;
+			ShatteredPixelDungeon.switchScene(TitleDemoScene.class);
+		}
+	}
+
+	private void fadeOutAndSwitch() {
+		ColorBlock fade = new ColorBlock(PixelScene.uiCamera.width, PixelScene.uiCamera.height, 0xFF000000) {
+			private float time;
+
+			@Override
+			public void update() {
+				super.update();
+				time += Game.elapsed;
+				float t = Math.min(1f, time / 0.25f);
+				am = t;
+				if (t >= 1f) {
+					killAndErase();
+					switchingLevel = false;
+					// 普通 switchScene：新场景创建后会自己 fadeIn（黑场淡入）
+					ShatteredPixelDungeon.switchScene(TitleDemoScene.class);
+				}
+			}
+		};
+		fade.camera = PixelScene.uiCamera;
+		fade.am = 0f;
+		addToFront(fade);
+	}
+
 	/**
 	 * 玩家试玩中触发换层时调用：请求在演示场景内加载指定深度/分支的层。
 	 * 不会进入真实游戏流程，也不会写入真实存档。
@@ -223,7 +292,21 @@ public class TitleDemoScene extends GameScene {
 		pendingBranch = Math.max(0, branch);
 		pendingClass = Dungeon.hero != null ? Dungeon.hero.heroClass : null;
 		pendingKeepControl = keepControl;
-		ShatteredPixelDungeon.switchNoFade(TitleDemoScene.class);
+		// 玩家接管后换层：保留当前英雄（物品/等级/血量不重置）
+		pendingHero = keepControl && playerIntervened ? Dungeon.hero : null;
+		if (pendingHero != null) {
+			// Dungeon.init() 会清空快捷栏，换层前先保存槽位数据
+			pendingQuickSlotItems = new Item[QuickSlot.SIZE];
+			pendingQuickSlotActions = new String[QuickSlot.SIZE];
+			for (int i = 0; i < QuickSlot.SIZE; i++) {
+				pendingQuickSlotItems[i] = Dungeon.quickslot.getItem(i);
+				pendingQuickSlotActions[i] = Dungeon.quickslot.getSlotAction(i);
+			}
+		} else {
+			pendingQuickSlotItems = null;
+			pendingQuickSlotActions = null;
+		}
+		switchDemoLevel();
 	}
 
 
@@ -251,7 +334,7 @@ public class TitleDemoScene extends GameScene {
 			int currentHour = calendar.get(Calendar.HOUR_OF_DAY);
 			Dungeon.whiteDaymode = currentHour > 7 && currentHour < 22;
 			Challenges.repairLockedSettings();
-			TitleScene.checkNTP(currentHour > 7 && currentHour < 22);
+			checkNtp(currentHour > 7 && currentHour < 22);
 		} catch (Throwable ignored) {
 		}
 
@@ -406,11 +489,12 @@ public class TitleDemoScene extends GameScene {
 			KeyEvent.removeKeyListener(keyListener);
 			keyListener = null;
 		}
-		// 先停止 Actor 线程，再清空 Dungeon 状态：
-		// 否则 Actor 线程可能还在结算怪物攻击（如 DM100 电击动画会用到 Dungeon.level），导致空指针
+		// 先通知 Actor 线程停止。不要在渲染线程上阻塞等待：
+		// 手机上线程调度较慢，渲染线程被阻塞时 Actor 线程可能正等待渲染帧推进
+		// （例如怪物的移动动画），两边互相等待会卡到超时。
+		// 真正保证 Actor 线程已停止的等待在 super.destroy() 内部完成。
 		try {
 			GameScene.endActorThread();
-			waitForActorThread(2000, true);
 		} catch (Throwable ignored) {
 		}
 		// 离开演示：恢复世界音效
@@ -427,10 +511,10 @@ public class TitleDemoScene extends GameScene {
 			Badges.loadGlobal();
 		} catch (Throwable ignored) {
 		}
-		// 离开展示场景时清掉借用的 Dungeon 状态，避免污染真正的开局
+		super.destroy();
+		// super.destroy() 内部已确认 Actor 线程停止，此时清空借用的 Dungeon 状态才安全
 		Dungeon.level = null;
 		Dungeon.depth = 0;
-		super.destroy();
 	}
 
 	/** 玩家首次介入后，演示世界恢复正常的游戏规则，AI 也不再接管。 */
@@ -453,7 +537,89 @@ public class TitleDemoScene extends GameScene {
 		pendingBranch = 0;
 		pendingClass = null;
 		pendingKeepControl = false;
-		ShatteredPixelDungeon.switchNoFade(TitleDemoScene.class);
+		pendingHero = null;
+		pendingQuickSlotItems = null;
+		pendingQuickSlotActions = null;
+		switchDemoLevel();
+	}
+
+	public static volatile boolean NTP_ERROR = false;
+	public static volatile boolean NTP_NOINTER = false;
+	private static volatile boolean NTP_LINK = false;
+	public static volatile boolean NightDay = false;
+	public static volatile boolean Reusable = false;
+
+	/** 从多个公共站点读取 HTTP Date 头作为在线时间；失败返回 -1。 */
+	private static long fetchNtpDate() {
+		String[] servers = {"www.baidu.com", "www.qq.com", "www.bing.com"};
+		for (String server : servers) {
+			HttpURLConnection conn = null;
+			try {
+				URL url = new URL("https://" + server);
+				conn = (HttpURLConnection) url.openConnection();
+				conn.setConnectTimeout(1500);
+				conn.setReadTimeout(1500);
+				conn.setInstanceFollowRedirects(true);
+				conn.setRequestProperty("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)");
+				conn.setRequestProperty("Accept", "*/*");
+				int code = conn.getResponseCode();
+				long date = conn.getHeaderFieldDate("Date", -1L);
+				if (code >= 200 && code < 400 && date > 1577836800000L && date < 4102444800000L) {
+					return date;
+				}
+			} catch (Throwable ignored) {
+			} finally {
+				if (conn != null) {
+					conn.disconnect();
+				}
+			}
+		}
+		return -1L;
+	}
+
+	/** 新主界面的 NTP 校验：异步执行，不阻塞渲染线程；只有网络异常才标记“无法连接互联网”。 */
+	public static void checkNtp(boolean whiteDaymode) {
+		if (NTP_LINK) {
+			return;
+		}
+		NTP_LINK = true;
+		try {
+			ExecutorService executor = Executors.newSingleThreadExecutor();
+			executor.submit(() -> {
+				boolean networkFailed = false;
+				try {
+					long dateL = fetchNtpDate();
+					if (dateL <= 0) {
+						networkFailed = true;
+					} else {
+						Date onlineDate = new Date(dateL);
+						Date localDate = new Date();
+						String strDateFormat = "yyyy-MM-dd";
+						SimpleDateFormat dateFormat = new SimpleDateFormat(strDateFormat, Locale.getDefault());
+						String onlineTimeStr = dateFormat.format(onlineDate);
+						String localTimeStr = dateFormat.format(localDate);
+						if (onlineTimeStr.equals(localTimeStr)) {
+							if (Random.Int(10) <= 4 && !NightDay && !whiteDaymode) {
+								NightDay = true;
+							} else if (Badges.isUnlocked(Badges.Badge.VICTORY) && Random.Int(10) == 1 && !Reusable) {
+								Reusable = true;
+							}
+							Gregorian.LunarCheckDate();
+						} else if (!NTP_ERROR) {
+							NTP_ERROR = true;
+						}
+					}
+				} catch (Throwable t) {
+					networkFailed = t instanceof IOException;
+				}
+				if (networkFailed && !NTP_NOINTER) {
+					NTP_NOINTER = true;
+					NTP_LINK = false;
+				}
+			});
+			executor.shutdown();
+		} catch (Throwable ignored) {
+		}
 	}
 
 	/**
@@ -461,64 +627,52 @@ public class TitleDemoScene extends GameScene {
 	 * 消息沿用旧标题界面匿名类的资源 key（scenes.titlescene$5.*）。
 	 */
 	private void enterGame() {
-		if (TitleScene.NTP_ERROR) {
+		if (NTP_ERROR) {
 			ExecutorService executor = Executors.newSingleThreadExecutor();
 			executor.submit(() -> {
-				try {
-					// NTP 服务器有严重延迟，直接使用百度的地址进行监测
-					String ntpServer;
-					switch (SPDSettings.language()) {
-						default:
-						case CHINESE:
-							ntpServer = "www.baidu.com";
-							break;
-						case GREEK:
-						case ENGLISH:
-						case RUSSIAN:
-						case JAPANESE:
-						case HARDCHINESE:
-							ntpServer = "www.bing.com";
-							break;
-					}
-					URL url = new URL("https://" + ntpServer);
-					URLConnection conn = url.openConnection();
-					conn.connect();
-					long dateL = conn.getDate();
-					Date onlineDate = new Date(dateL);
-
-					Date localDate = new Date(); // 获取本地时间
-					String strDateFormat = "yyyy-MM-dd";
-					SimpleDateFormat dateFormat = new SimpleDateFormat(strDateFormat, Locale.getDefault());
-					String onlineTimeStr = dateFormat.format(onlineDate); // 在线时间的字符串表示
-					String localTimeStr = dateFormat.format(localDate); // 本地时间的字符串表示
-
+				long dateL = fetchNtpDate();
+				if (dateL <= 0) {
 					Gdx.app.postRunnable(() -> ShatteredPixelDungeon.scene().add(new WndHardNotification(
 							NetIcons.get(NetIcons.ALERT),
-							Messages.get("scenes.titlescene$5.ntp_error"),
-							Messages.get("scenes.titlescene$5.ntp_desc", (Object) onlineTimeStr, (Object) localTimeStr),
+							Messages.get("scenes.titlescene$5.lntp_error"),
+							Messages.get("scenes.titlescene$5.lntp_desc"),
 							Messages.get("scenes.titlescene$5.ok"),
-							0) {
-						@Override
-						public void hide() {
-							TitleScene.NTP_ERROR = false;
-							if (GamesInProgress.checkAll().size() == 0) {
-								GamesInProgress.selectedClass = null;
-								GamesInProgress.curSlot = 1;
-							}
-							ShatteredPixelDungeon.switchNoFade(StartScene.class);
-						}
-
-						@Override
-						public void onBackPressed() {
-							TitleScene.NTP_ERROR = false;
-							ShatteredPixelDungeon.switchNoFade(TitleDemoScene.class);
-						}
-					}));
-				} catch (IOException ignored) {
+							0)));
+					return;
 				}
+
+				Date onlineDate = new Date(dateL);
+				Date localDate = new Date();
+				String strDateFormat = "yyyy-MM-dd";
+				SimpleDateFormat dateFormat = new SimpleDateFormat(strDateFormat, Locale.getDefault());
+				String onlineTimeStr = dateFormat.format(onlineDate);
+				String localTimeStr = dateFormat.format(localDate);
+
+				Gdx.app.postRunnable(() -> ShatteredPixelDungeon.scene().add(new WndHardNotification(
+						NetIcons.get(NetIcons.ALERT),
+						Messages.get("scenes.titlescene$5.ntp_error"),
+						Messages.get("scenes.titlescene$5.ntp_desc", (Object) onlineTimeStr, (Object) localTimeStr),
+						Messages.get("scenes.titlescene$5.ok"),
+						0) {
+					@Override
+					public void hide() {
+						NTP_ERROR = false;
+						if (GamesInProgress.checkAll().size() == 0) {
+							GamesInProgress.selectedClass = null;
+							GamesInProgress.curSlot = 1;
+						}
+						ShatteredPixelDungeon.switchNoFade(StartScene.class);
+					}
+
+					@Override
+					public void onBackPressed() {
+						NTP_ERROR = false;
+						ShatteredPixelDungeon.switchNoFade(TitleDemoScene.class);
+					}
+				}));
 			});
 			executor.shutdown();
-		} else if (TitleScene.NTP_NOINTER) {
+		} else if (NTP_NOINTER) {
 			ShatteredPixelDungeon.scene().add(new WndHardNotification(
 					NetIcons.get(NetIcons.ALERT),
 					Messages.get("scenes.titlescene$5.lntp_error"),
@@ -527,7 +681,7 @@ public class TitleDemoScene extends GameScene {
 					0) {
 				@Override
 				public void hide() {
-					TitleScene.NTP_NOINTER = false;
+					NTP_NOINTER = false;
 					if (GamesInProgress.checkAll().size() == 0) {
 						GamesInProgress.selectedClass = null;
 						GamesInProgress.curSlot = 1;
@@ -537,7 +691,7 @@ public class TitleDemoScene extends GameScene {
 
 				@Override
 				public void onBackPressed() {
-					TitleScene.NTP_NOINTER = false;
+					NTP_NOINTER = false;
 					ShatteredPixelDungeon.switchNoFade(TitleDemoScene.class);
 				}
 			});
@@ -586,10 +740,34 @@ public class TitleDemoScene extends GameScene {
 	// ------------------------------------------------------------------
 
 	private static void prepareWorld(int depth, int branch, HeroClass cls) {
+		// 生成新关卡前先脱离旧场景：旧场景的 DungeonTilemap 仍绑定着上一层的地图数组，
+		// 而下面 discover() 会经 Trap.reveal -> GameScene.updateMap 直接更新它，
+		// 用新关卡的格子下标访问旧地图会越界。新场景会在 super.create() 中重建 tilemap 并重新赋值。
+		GameScene.scene = null;
 		GamesInProgress.selectedClass = cls;
 		Dungeon.overrideSeed = DemoSeed.SEED;
 		Dungeon.setNextInitRules(0, new Conducts.ConductStorage(), new Difficulty.HardStorage());
 		Dungeon.init();
+
+		// 玩家接管后换层：复用旧英雄，保留物品/等级/血量
+		Hero keepHero = pendingHero;
+		pendingHero = null;
+		boolean keepHeroState = keepHero != null;
+		if (keepHeroState) {
+			Dungeon.hero = keepHero;
+			Dungeon.hero.curAction = null;
+			Dungeon.hero.resting = false;
+			Dungeon.hero.ready = true;
+			if (pendingQuickSlotItems != null) {
+				for (int i = 0; i < QuickSlot.SIZE; i++) {
+					if (pendingQuickSlotItems[i] != null) {
+						Dungeon.quickslot.setSlotWithAction(i, pendingQuickSlotItems[i], pendingQuickSlotActions[i]);
+					}
+				}
+				pendingQuickSlotItems = null;
+				pendingQuickSlotActions = null;
+			}
+		}
 		// 26-30 层是古堡（Hollow），Dungeon.init 会重置 Statistics，这里补回来
 		if (depth >= 26) {
 			Statistics.Hollow_Holiday = true;
@@ -605,9 +783,15 @@ public class TitleDemoScene extends GameScene {
 		Dungeon.branch = branch;
 		Dungeon.level = null;
 
-		Level level = branch > 0
-				? LevelRules.createBranchLevel()
-				: LevelRules.createStandardLevel();
+		Level level;
+		if (branch > 0) {
+			level = LevelRules.createBranchLevel();
+		} else if (depth == 10) {
+			// 演示模式：第 10 层 Boss 固定为天狗
+			level = new PrisonBossLevel();
+		} else {
+			level = LevelRules.createStandardLevel();
+		}
 		level.create();
 		Dungeon.level = level;
 
@@ -625,12 +809,21 @@ public class TitleDemoScene extends GameScene {
 
 		// 非 Boss 层随机重生在本层；Boss 层用入口
 		Dungeon.hero.pos = randomStartCell(level);
+		// 英雄与怪物生成在同一格时会互相遮挡，看起来像英雄贴图丢失，这里挪到最近的空格
+		if (isMobAt(level, Dungeon.hero.pos)) {
+			int freeCell = findFreeCellNear(level, Dungeon.hero.pos);
+			if (freeCell >= 0) {
+				Dungeon.hero.pos = freeCell;
+			}
+		}
 
 		// 楼梯可以正常走上去，踩到时由 Level.activateTransition 弹提示并阻止换层
 		Dungeon.hero.live();
 
 		// 演示世界随机皮肤；skin >= 0 会固定使用这次抽中的皮肤，玩家接管后也不会被皮肤设置覆盖
-		Dungeon.hero.skin = randomSkin(Dungeon.hero.heroClass);
+		if (!keepHeroState) {
+			Dungeon.hero.skin = randomSkin(Dungeon.hero.heroClass);
+		}
 
 		// 常驻灵视 + 魔能透视（Awareness），替代直接关掉迷雾
 		Buff.affect(
@@ -638,25 +831,44 @@ public class TitleDemoScene extends GameScene {
 		Buff.affect(
 				Dungeon.hero, Awareness.class, 99999f);
 
-		// 演示角色：30 级、力量 21、血量 = 魔绫的诞生日 2021-02-12
-		Dungeon.hero.lvl = Math.min(Dungeon.depth / 5 * 5 + 5, 30);
-		Dungeon.hero.STR = 21;
-		Dungeon.hero.HT = 20210212;
-		Dungeon.hero.HP = 20210212;
+		// 按 1-6 区标准配置等级与力量（参考玩家打完天狗后的存档：第 10 层约 12-13 级、14 力量）
+		if (!keepHeroState) {
+			int area = depth <= 5 ? 0 : depth <= 10 ? 1 : depth <= 15 ? 2 : depth <= 20 ? 3 : depth <= 25 ? 4 : 5;
+			int[] areaLvl = {6, 12, 16, 21, 25, 30};
+			int[] areaStr = {13, 14, 15, 16, 17, 18};
+			Dungeon.hero.lvl = areaLvl[area];
+			Dungeon.hero.STR = areaStr[area];
+			Dungeon.hero.HT = 20210212;
+			Dungeon.hero.HP = 20210212;
+		}
 
-		equipForDepth(depth);
+		if (!keepHeroState) {
+			equipForDepth(depth);
+		}
 
 		// 演示世界每层都会重新配装：清空旧快捷栏，避免残留背包里已不存在的物品
 		// （否则点击这些快捷栏物品会没有反应，并且持续整个试玩场景）
+		if (!keepHeroState) {
+			try {
+				Dungeon.quickslot.reset();
+				fillDemoQuickslots();
+			} catch (Throwable ignored) {
+			}
+		}
+		// 快捷栏显示缓存总是重建（槽位数据保留时重新绑定到新场景）
 		try {
-			Dungeon.quickslot.reset();
 			QuickSlotButton.reset();
-			fillDemoQuickslots();
 		} catch (Throwable ignored) {
 		}
 
 		// 把英雄和怪物注册进回合系统，否则 hero 永远不会 ready（会“罚站”）
 		Actor.init();
+
+		if (keepHeroState && Dungeon.hero != null) {
+			// 复用旧英雄时，上一层遗留的行动时间会让怪物按数量连续抢先，刷新到新层当前时间
+			Dungeon.hero.timeToNow();
+			Dungeon.hero.ready = true;
+		}
 
 		Dungeon.overrideSeed = -1;
 	}
@@ -681,121 +893,121 @@ public class TitleDemoScene extends GameScene {
 		}
 	}
 
-	/** 随机一个演示皮肤索引（包含图集内皮肤和注册的特殊皮肤）。 */
+	/** 随机一个演示皮肤 ID（包含图集内皮肤和注册的特殊皮肤）。 */
 	private static int randomSkin(HeroClass cls) {
 		try {
-			int frameH = HeroSprite.FRAME_HEIGHT;
-			int rows = 0;
+			int skinCount = Math.max(1, new Image(cls.GetSkinAssest()).texture.height / HeroSprite.FRAME_HEIGHT);
 			List<Integer> candidates = new ArrayList<>();
-
-			Pixmap pixmap = null;
-			try {
-				// 皮肤图集是“每行一个皮肤”，行数 = 图集高度 / 单帧高度。
-				// 只挑有实际像素内容的行，避免随机到图集里的空白皮肤区域。
-				pixmap = new Pixmap(Gdx.files.internal(cls.GetSkinAssest()));
-				rows = Math.max(1, pixmap.getHeight() / frameH);
-				for (int row = 0; row < rows; row++) {
-					if (row == 4) {
-						continue; // 索引 4 是人格解体联动皮，贴图未完成
-					}
-					if (hasContent(pixmap, row, frameH)) {
-						candidates.add(row);
-					}
+			for (int skinId = 0; skinId < skinCount; skinId++) {
+				// 皮肤 ID 3、5 是空白皮肤，不能随机到
+				if (skinId == 3 || skinId == 5) {
+					continue;
 				}
-			} finally {
-				if (pixmap != null) {
-					pixmap.dispose();
+				candidates.add(skinId);
+			}
+			// 注册了独立精灵的额外皮肤（不依赖图集，可以正常显示）
+			for (int index : HeroSkins.registeredSkins(cls)) {
+				if (index < skinCount || candidates.contains(index)) {
+					continue;
+				}
+				HeroSkins.SkinDef def = HeroSkins.get(cls, index);
+				if (def != null && def.spriteFactory != null) {
+					candidates.add(index);
 				}
 			}
-
-			// 注册了独立精灵的额外皮肤（不依赖图集行，可以正常显示）
-			if (rows > 0) {
-				for (int index : HeroSkins.registeredSkins(cls)) {
-					if (index < rows || candidates.contains(index)) {
-						continue;
-					}
-					HeroSkins.SkinDef def = HeroSkins.get(cls, index);
-					if (def != null && def.spriteFactory != null) {
-						candidates.add(index);
-					}
-				}
-			}
-
 			if (candidates.isEmpty()) {
 				return 0;
 			}
 			return candidates.get(Random.Int(candidates.size()));
 		} catch (Throwable ignored) {
-			// 读取像素失败时退化为按行数随机（仍然排除未完成的索引 4）
-			try {
-				Image sheet = new Image(cls.GetSkinAssest());
-				int rows = Math.max(1, sheet.texture.height / HeroSprite.FRAME_HEIGHT);
-				List<Integer> fallback = new ArrayList<>();
-				for (int i = 0; i < rows; i++) {
-					if (i != 4) {
-						fallback.add(i);
-					}
-				}
-				if (!fallback.isEmpty()) {
-					return fallback.get(Random.Int(fallback.size()));
-				}
-			} catch (Throwable ignored2) {
-			}
 			return 0;
 		}
-	}
-
-	/** 检查皮肤图集某一行是否有实际像素（全透明行 = 未完成的空白皮肤）。 */
-	private static boolean hasContent(Pixmap pixmap, int row, int frameH) {
-		int top = row * frameH;
-		int bottom = Math.min(pixmap.getHeight(), top + frameH);
-		for (int y = top; y < bottom; y++) {
-			for (int x = 0; x < pixmap.getWidth(); x++) {
-				if ((pixmap.getPixel(x, y) & 0xFF) != 0) {
-					return true;
-				}
-			}
-		}
-		return false;
 	}
 
 	/** 按区域给演示角色配装：武器/护甲/神器/戒指/投掷/药水，以及专精职业。 */
 	private static void equipForDepth(int depth) {
 		try {
 			Belongings b = Dungeon.hero.belongings;
+			// 先清空英雄初始背包/装备，避免演示模板配装与初始物品重复
+			b.weapon = null;
+			b.armor = null;
+			b.artifact = null;
+			b.misc = null;
+			b.ring = null;
+			b.thrownWeapon = null;
+			b.abilityWeapon = null;
+			b.procWeapon = null;
+			b.backpack.items.clear();
+			int area = depth <= 5 ? 0 : depth <= 10 ? 1 : depth <= 15 ? 2 : depth <= 20 ? 3 : depth <= 25 ? 4 : 5;
 			int floorSet = Math.max(0, Math.min(4, (depth - 1) / 5));
 
-			int wLvl, aLvl, artLvl = 0;
-			boolean artifact = false, ring = false;
-			if (depth <= 5) {
-				wLvl = Random.IntRange(0, 3);
-				aLvl = Random.IntRange(0, 3);
-			} else if (depth <= 10) {
-				wLvl = Random.IntRange(0, 3);
-				aLvl = Random.IntRange(2, 4);
-			} else if (depth <= 15) {
-				wLvl = Random.IntRange(2, 4);
-				aLvl = Random.IntRange(3, 5);
-				artLvl = Random.IntRange(0, 4);
-				artifact = Random.Int(2) == 0;
-				ring = Random.Int(2) == 0;
-			} else if (depth <= 20) {
-				wLvl = Random.IntRange(2, 4);
-				aLvl = Random.IntRange(3, 5);
-				artLvl = Random.IntRange(5, 7);
-				artifact = true;
-				ring = true;
-			} else {
-				wLvl = Random.IntRange(6, 12);
-				aLvl = Random.IntRange(4, 6);
-				artLvl = Random.IntRange(7, 10);
-				artifact = true;
-				ring = true;
+			// 参考三个玩家存档（打完天狗约 12-13 级、14 力量、+1 武器、4-5 瓶治疗药水、6-7 张升级卷轴），
+			// 按 1-6 区外推演示配装
+			int wLvl, aLvl, artLvl, ringLvl;
+			int healingPotions, upgradeScrolls, ankhs, styluses, randomPotions;
+			int randomScrolls, foodCount, bombs, gold;
+			boolean artifact, ring;
+			switch (area) {
+				case 0: wLvl = 0; aLvl = 0; artLvl = 0; ringLvl = 0;
+						artifact = false; ring = false;
+						healingPotions = 2; upgradeScrolls = 4; ankhs = 0; styluses = 0; randomPotions = 1;
+						randomScrolls = 1; foodCount = 1; bombs = 0; gold = 100;
+						break;
+				case 1: wLvl = 1; aLvl = 1; artLvl = 3; ringLvl = 1;
+						artifact = true; ring = true;
+						healingPotions = 5; upgradeScrolls = 7; ankhs = 1; styluses = 2; randomPotions = 2;
+						randomScrolls = 2; foodCount = 1; bombs = 0; gold = 600;
+						break;
+				case 2: wLvl = 2; aLvl = 2; artLvl = 5; ringLvl = 2;
+						artifact = true; ring = true;
+						healingPotions = 7; upgradeScrolls = 10; ankhs = 1; styluses = 2; randomPotions = 3;
+						randomScrolls = 3; foodCount = 2; bombs = 1; gold = 1200;
+						break;
+				case 3: wLvl = 4; aLvl = 3; artLvl = 7; ringLvl = 3;
+						artifact = true; ring = true;
+						healingPotions = 9; upgradeScrolls = 13; ankhs = 1; styluses = 3; randomPotions = 4;
+						randomScrolls = 4; foodCount = 2; bombs = 2; gold = 2000;
+						break;
+				case 4: wLvl = 5; aLvl = 4; artLvl = 9; ringLvl = 4;
+						artifact = true; ring = true;
+						healingPotions = 11; upgradeScrolls = 16; ankhs = 1; styluses = 3; randomPotions = 5;
+						randomScrolls = 5; foodCount = 3; bombs = 3; gold = 3000;
+						break;
+				default: wLvl = 7; aLvl = 5; artLvl = 10; ringLvl = 5;
+						artifact = true; ring = true;
+						healingPotions = 13; upgradeScrolls = 19; ankhs = 2; styluses = 4; randomPotions = 6;
+						randomScrolls = 6; foodCount = 3; bombs = 4; gold = 4500;
+						break;
 			}
 
-			// 武器
-			KindOfWeapon w =
-					Generator.randomWeapon(floorSet);
+			// 容器先放进背包，后续药水/卷轴有足够容量
+			addDemoItem(new Waterskin());
+			addDemoItem(new VelvetPouch());
+			addDemoItem(new MagicalHolster());
+			addDemoItem(new HerbBag());
+
+			// 武器：区 2 起有概率使用玩家存档里常见的模组武器，其余用普通随机武器
+			KindOfWeapon w = null;
+			if (area >= 1 && Random.Int(2) == 0) {
+				try {
+					switch (Random.Int(3)) {
+						case 0:
+							w = new MoonDao();
+							break;
+						case 1:
+							w = new DenorScythe();
+							break;
+						default:
+							w = new CursedBlade();
+							break;
+					}
+				} catch (Throwable ignored) {
+					w = null;
+				}
+			}
+			if (w == null) {
+				w = Generator.randomWeapon(floorSet);
+			}
 			if (w != null) {
 				w.upgrade(wLvl);
 				w.identify();
@@ -836,8 +1048,7 @@ public class TitleDemoScene extends GameScene {
 			}
 
 			// 护甲
-			Armor a =
-					Generator.randomArmor(floorSet);
+			Armor a = Generator.randomArmor(floorSet);
 			if (a != null) {
 				a.upgrade(aLvl);
 				a.identify();
@@ -845,14 +1056,23 @@ public class TitleDemoScene extends GameScene {
 				b.armor = a;
 			}
 
-			// 神器 / 戒指
-			// 盗贼固定用专属斗篷，不再随机覆盖
+			// 防止演示武器/护甲超出力量需求（否则会显示红字、无法正常装备）
+			int strReq = Dungeon.hero.STR;
+			if (b.weapon instanceof Weapon) {
+				strReq = Math.max(strReq, ((Weapon) b.weapon).STRReq());
+			}
+			if (b.armor != null) {
+				strReq = Math.max(strReq, b.armor.STRReq());
+			}
+			if (strReq > Dungeon.hero.STR) {
+				Dungeon.hero.STR = strReq;
+			}
+
+			// 神器 / 戒指（玩家标准里通常 1 神器 + 2 戒指）
 			if (artifact && Dungeon.hero.heroClass != HeroClass.ROGUE) {
-				Artifact art =
-						Generator.randomArtifact();
+				Artifact art = Generator.randomArtifact();
 				if (art != null) {
-					// 神器的显示等级是 level*10/levelCap 的刻度：按 0-10 的显示等级换算，
-					// 不能直接 upgrade 内部等级，否则等级上限低的神器会显示成 +16、+20 这种异常值
+					// 神器的显示等级是 level*10/levelCap 的刻度
 					art.transferUpgrade(artLvl);
 					art.identify();
 					art.cursed = false;
@@ -861,45 +1081,80 @@ public class TitleDemoScene extends GameScene {
 				}
 			}
 			if (ring) {
-				Item r =
-						Generator.random(
-								Generator.Category.RING);
+				Item r = Generator.random(Generator.Category.RING);
 				if (r instanceof Ring) {
-					r.upgrade(artLvl);
+					r.upgrade(ringLvl);
 					r.identify();
 					r.cursed = false;
 					b.ring = (Ring) r;
-					// 戒指效果由激活时挂上的 buff 提供，直接赋值装备槽必须手动激活
 					((Ring) r).activate(Dungeon.hero);
+				}
+				Item r2 = Generator.random(Generator.Category.RING);
+				if (r2 instanceof Ring) {
+					r2.upgrade(ringLvl);
+					r2.identify();
+					r2.cursed = false;
+					b.misc = (com.shatteredpixel.shatteredpixeldungeon.items.KindofMisc) r2;
+					((Ring) r2).activate(Dungeon.hero);
 				}
 			}
 
 			// 投掷武器（参考主要装备的等级）
-			MissileWeapon m =
-					Generator.randomMissile(floorSet);
+			MissileWeapon m = Generator.randomMissile(floorSet);
 			if (m != null) {
 				m.upgrade(Math.max(0, wLvl / 2));
-				m.quantity(Random.IntRange(3, 6));
+				m.quantity(Random.IntRange(3 + area, 6 + area * 2));
 				m.collect();
 			}
 
-			// 药水按区域难度配
-			int potions = depth <= 5 ? Random.IntRange(1, 2)
-					: depth <= 15 ? Random.IntRange(2, 3) : Random.IntRange(3, 5);
-			for (int i = 0; i < potions; i++) {
-				Item p =
-						Generator.random(
-								Generator.Category.POTION);
-				if (p != null) p.collect();
+			// 药水 / 卷轴 / 关键道具：按玩家打完天狗后的标准配置
+			for (int i = 0; i < healingPotions; i++) {
+				addDemoItem(new PotionOfHealing());
+			}
+			for (int i = 0; i < upgradeScrolls; i++) {
+				addDemoItem(new ScrollOfUpgrade());
+			}
+			for (int i = 0; i < ankhs; i++) {
+				addDemoItem(new Ankh());
+			}
+			for (int i = 0; i < styluses; i++) {
+				addDemoItem(new Stylus());
+			}
+			for (int i = 0; i < randomPotions; i++) {
+				addDemoItem(Generator.random(Generator.Category.POTION));
+			}
+			for (int i = 0; i < randomScrolls; i++) {
+				addDemoItem(Generator.random(Generator.Category.SCROLL));
+			}
+			for (int i = 0; i < foodCount; i++) {
+				addDemoItem(Generator.random(Generator.Category.FOOD));
+			}
+			for (int i = 0; i < bombs; i++) {
+				addDemoItem(new Bomb());
+			}
+			Dungeon.gold += gold;
+			// 天狗面具：第 10 层打完天狗后获得
+			if (depth >= 10) {
+				addDemoItem(new TengusMask());
 			}
 
 			// 11 层起直接用本职业的专精
-			if (depth >= 11 && Dungeon.hero.subClass ==
-					HeroSubClass.NONE) {
+			if (depth >= 11 && Dungeon.hero.subClass == HeroSubClass.NONE) {
 				Dungeon.hero.subClass = pickSubClass(Dungeon.hero.heroClass);
 				// 参考 TengusMask.choose：转职后加载专精独有天赋
 				Talent.initSubclassTalents(Dungeon.hero);
 			}
+		} catch (Throwable ignored) {
+		}
+	}
+
+	/** 安全地给演示背包添加物品（自动鉴定、去诅咒，容量不足时忽略）。 */
+	private static void addDemoItem(Item item) {
+		if (item == null) return;
+		try {
+			item.identify();
+			item.cursed = false;
+			item.collect();
 		} catch (Throwable ignored) {
 		}
 	}
@@ -961,9 +1216,45 @@ public class TitleDemoScene extends GameScene {
 		for (int tries = 0; tries < 40; tries++) {
 			int c = level.randomRespawnCell(Dungeon.hero);
 			if (c == -1) break;
+			if (isMobAt(level, c)) continue;
 			return c;
 		}
 		return findStartCell(level);
+	}
+
+	/** 该格是否有活着的怪物（英雄还没 live，不包含自身）。 */
+	private static boolean isMobAt(Level level, int cell) {
+		if (level == null) return false;
+		for (Mob m : level.mobs) {
+			if (m != null && m.pos == cell) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** 从指定格向外找最近的、可通行且没有怪物的格子。 */
+	private static int findFreeCellNear(Level level, int from) {
+		if (level == null) return -1;
+		int w = level.width();
+		int h = level.height();
+		int cx = from % w;
+		int cy = from / w;
+		for (int r = 1; r <= 8; r++) {
+			for (int dy = -r; dy <= r; dy++) {
+				for (int dx = -r; dx <= r; dx++) {
+					if (Math.abs(dx) != r && Math.abs(dy) != r) continue;
+					int x = cx + dx;
+					int y = cy + dy;
+					if (x < 0 || y < 0 || x >= w || y >= h) continue;
+					int c = y * w + x;
+					if (level.passable[c] && !isMobAt(level, c)) {
+						return c;
+					}
+				}
+			}
+		}
+		return -1;
 	}
 
 	private int pickDepth() {
@@ -1209,9 +1500,17 @@ public class TitleDemoScene extends GameScene {
 		// 演示 AI 优先使用法杖攻击：有充能的法杖能打到敌人时先施法
 		if (tryZapWand()) return;
 
+		// 职业特色：女猎手优先远程（灵能弓/投掷），盗贼优先斗篷潜行伏击
+		if (Dungeon.hero.heroClass == HeroClass.HUNTRESS && tryHunterRanged()) return;
+		if (Dungeon.hero.heroClass == HeroClass.ROGUE && tryRogueCloak()) return;
+
 		Mob threat = nearestMob(10);
 		if (threat != null) {
 			aiState = 1;
+			// 决斗家优先使用武器武技（部分武技需要相邻、部分不需要，由武器自身判定）；不可用时回退近战
+			if (Dungeon.hero.heroClass == HeroClass.DUELIST && tryDuelistAbility(threat)) {
+				return;
+			}
 			if (Dungeon.level.adjacent(threat.pos, heroPos)) {
 				GameScene.handleCell(threat.pos);
 				actionCooldown = 0.55f;
@@ -1226,6 +1525,114 @@ public class TitleDemoScene extends GameScene {
 			aiState = 0;
 		}
 		walkRandom();
+	}
+
+	/** 女猎手优先远程：灵能弓 / 投掷武器，遵守弹道遮挡。 */
+	private boolean tryHunterRanged() {
+		if (Dungeon.hero == null || Dungeon.level == null) return false;
+		if (!Dungeon.hero.ready || Dungeon.hero.curAction != null) return false;
+
+		Item ranged = null;
+		for (SpiritBow bow : Dungeon.hero.belongings.getAllItems(SpiritBow.class)) {
+			ranged = bow;
+			break;
+		}
+		if (ranged == null) {
+			for (MissileWeapon mw : Dungeon.hero.belongings.getAllItems(MissileWeapon.class)) {
+				if (mw.quantity() > 0) {
+					ranged = mw;
+					break;
+				}
+			}
+		}
+		if (ranged == null) return false;
+
+		Mob target = findRangedTarget(8);
+		if (target == null) return false;
+
+		try {
+			String action = ranged instanceof SpiritBow ? SpiritBow.AC_SHOOT : ranged.defaultAction;
+			ranged.execute(Dungeon.hero, action);
+			GameScene.handleCell(target.pos);
+		} catch (Throwable t) {
+			if (DeviceCompat.isDebug()) t.printStackTrace();
+		}
+
+		if (!Dungeon.hero.ready) {
+			actionCooldown = 0.9f;
+			return true;
+		}
+		try {
+			GameScene.ready();
+		} catch (Throwable ignored) {
+		}
+		return false;
+	}
+
+	/** 找视野内、弹道能打中的最近敌人（投掷/射击会被墙或敌人挡住）。 */
+	private Mob findRangedTarget(int range) {
+		Mob best = null;
+		int bestDist = range + 1;
+		for (Mob mob : Dungeon.level.mobs) {
+			if (mob == null || mob instanceof NPC || mob.pos < 0 || mob.HP <= 0) continue;
+			if (mob.alignment != Char.Alignment.ENEMY) continue;
+			if (!Dungeon.level.heroFOV[mob.pos]) continue;
+			int dist = Dungeon.level.distance(Dungeon.hero.pos, mob.pos);
+			if (dist < 2 || dist > range || dist >= bestDist) continue;
+			Ballistica bolt = new Ballistica(Dungeon.hero.pos, mob.pos, Ballistica.PROJECTILE);
+			if (bolt.collisionPos != mob.pos) continue;
+			best = mob;
+			bestDist = dist;
+		}
+		return best;
+	}
+
+	/** 盗贼优先用斗篷潜行，再靠近伏击。 */
+	private boolean tryRogueCloak() {
+		if (Dungeon.hero == null || Dungeon.level == null) return false;
+		if (!Dungeon.hero.ready || Dungeon.hero.curAction != null) return false;
+		if (!(Dungeon.hero.belongings.artifact instanceof CloakOfShadows)) return false;
+		if (Dungeon.hero.invisible > 0) return false; // 已经在潜行
+		Mob threat = nearestMob(6);
+		if (threat == null) return false;
+		try {
+			((CloakOfShadows) Dungeon.hero.belongings.artifact).execute(Dungeon.hero, CloakOfShadows.AC_STEALTH);
+		} catch (Throwable ignored) {
+		}
+		if (!Dungeon.hero.ready) {
+			actionCooldown = 0.45f;
+			return true;
+		}
+		return false;
+	}
+
+	/** 决斗家优先用武器武技（相邻目标）。 */
+	private boolean tryDuelistAbility(Mob target) {
+		if (target == null || Dungeon.hero == null || Dungeon.level == null) return false;
+		if (!Dungeon.hero.ready || Dungeon.hero.curAction != null) return false;
+		if (!(Dungeon.hero.belongings.weapon instanceof MeleeWeapon)) return false;
+		MeleeWeapon weapon = (MeleeWeapon) Dungeon.hero.belongings.weapon;
+		if (weapon == null) return false;
+		try {
+			// 演示里保证有武技充能，让武技能够展示
+			MeleeWeapon.Charger charger = Buff.affect(Dungeon.hero, MeleeWeapon.Charger.class);
+			if (charger.charges < 5) {
+				charger.charges = 5;
+			}
+			weapon.execute(Dungeon.hero, MeleeWeapon.AC_ABILITY);
+			GameScene.handleCell(target.pos);
+		} catch (Throwable ignored) {
+		}
+		if (!Dungeon.hero.ready) {
+			actionCooldown = 0.9f;
+			return true;
+		}
+		// 武技不可用（需要相邻、充能不足、武器未实现武技等）：清理残留的选格状态，回退近战
+		try {
+			GameScene.ready();
+		} catch (Throwable ignored) {
+		}
+		return false;
 	}
 
 	/** 挑选一根还有充能的法杖（优先充能最多的，充能相同则随机）。 */
@@ -1999,22 +2406,22 @@ public class TitleDemoScene extends GameScene {
 			public void update() {
 				super.update();
 
-				if(TitleScene.NightDay){
+				if(NightDay){
 					textColor(ColorMath.interpolate( 0xFFFFFF, Window.CBLACK,
 							0.1f + (float)Math.sin(Game.timeTotal*5)/2f));
 					text(Messages.get(TitleScene.class, "dark"));
 					icon(BadgeBanner.image(Badges.Badge.STORM.image));
-				} else if (TitleScene.Reusable){
+				} else if (Reusable){
 					textColor(ColorMath.interpolate( 0xFFFFFF, Window.CYELLOW,
 							0.5f + (float)Math.sin(Game.timeTotal*5)/2f));
 					text(Messages.get(TitleScene.class, "go"));
 					icon(BadgeBanner.image(Badges.Badge.HAPPY_END.image));
-				} else if(TitleScene.NTP_ERROR){
+				} else if(NTP_ERROR){
 					textColor(ColorMath.interpolate( 0xFFFFFF, Window.GDX_COLOR,
 							0.5f + (float)Math.sin(Game.timeTotal*5)/2f));
 					text(Messages.get(TitleScene.class, "ntp"));
 					icon(NetIcons.get(NetIcons.ALERT));
-				} else if(TitleScene.NTP_NOINTER){
+				} else if(NTP_NOINTER){
 					textColor(ColorMath.interpolate( 0xFFFFFF, Window.WATA_COLOR,
 							0.5f + (float)Math.sin(Game.timeTotal*5)/2f));
 					text(Messages.get(TitleScene.class, "ntp_ns"));

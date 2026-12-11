@@ -127,4 +127,14 @@ public class MagneticHammer extends MeleeWeapon {
         Invisibility.dispel();
         afterAbilityUsed(hero);
     }
+
+    @Override
+    public String abilityInfo() {
+        if (isIdentified() && Dungeon.hero != null) {
+            float multi = 1f + 0.2f * buffedLvl();
+            return Messages.get(this, "ability_desc", Messages.decimalFormat("0.#", multi));
+        } else {
+            return Messages.get(this, "typical_ability_desc", 1);
+        }
+    }
 }

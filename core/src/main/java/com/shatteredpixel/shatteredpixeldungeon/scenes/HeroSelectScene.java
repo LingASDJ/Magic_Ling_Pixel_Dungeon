@@ -576,7 +576,7 @@ public class HeroSelectScene extends PixelScene {
 					return;
 				}
 
-				if( TitleScene.NTP_NOINTER || TitleScene.NTP_ERROR || TitleScene.NTP_NOINTER_VEFY || TitleScene.NTP_ERROR_VEFY ) {
+				if( TitleDemoScene.NTP_NOINTER || TitleDemoScene.NTP_ERROR ) {
 					ShatteredPixelDungeon.scene().addToFront( new WndError(Messages.get(HeroSelectScene.class,"daily_nointernet")) );
 					return;
 				}

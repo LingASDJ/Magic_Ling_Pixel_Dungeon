@@ -76,6 +76,15 @@ public class DenorScythe extends MeleeWeapon {
         afterAbilityUsed(hero);
     }
 
+    @Override
+    public String abilityInfo() {
+        if (isIdentified() && Dungeon.hero != null) {
+            return Messages.get(this, "ability_desc", 10 + buffedLvl() * 2);
+        } else {
+            return Messages.get(this, "typical_ability_desc", 10);
+        }
+    }
+
     // ==================== 被动：群体挥砍 ====================
     // 当自身周围 2 格内有三名或以上敌人时：
     //   1) 本次攻击会同时命中范围内所有敌人（副目标直接结算伤害）

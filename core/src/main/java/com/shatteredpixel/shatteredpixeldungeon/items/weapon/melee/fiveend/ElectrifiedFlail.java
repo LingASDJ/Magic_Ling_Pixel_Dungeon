@@ -191,6 +191,15 @@ public class ElectrifiedFlail extends MeleeWeapon implements WandCastListener {
         afterAbilityUsed(hero);
     }
 
+    @Override
+    public String abilityInfo() {
+        if (isIdentified() && Dungeon.hero != null) {
+            return Messages.get(this, "ability_desc", 5 + buffedLvl());
+        } else {
+            return Messages.get(this, "typical_ability_desc", 5);
+        }
+    }
+
     // 召雷状态下，每次法杖射击附带一次免费闪电伤害，与通电模式无关。
     @Override
     public void onWandCast(Hero hero, Char target) {

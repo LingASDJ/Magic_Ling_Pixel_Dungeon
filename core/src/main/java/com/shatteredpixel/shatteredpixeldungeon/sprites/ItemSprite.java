@@ -66,6 +66,7 @@ public class ItemSprite extends MovieClip {
 	//FIXME: a lot of this emitter functionality isn't very well implemented.
 	//right now I want to ship 0.3.0, but should refactor in the future.
 	protected Emitter emitter;
+	protected Item item;
 	private float phase;
 	private boolean glowUp;
 
@@ -380,6 +381,7 @@ public class ItemSprite extends MovieClip {
 			pendingAnimItem = null;
 		}
 
+		this.item = item;
 		return this;
 	}
 
@@ -451,6 +453,7 @@ public class ItemSprite extends MovieClip {
 	public ItemSprite view( int image, Glowing glowing ) {
 		if (this.emitter != null) this.emitter.killAndErase();
 		emitter = null;
+		this.item = null;
 
 		curAnim = null;
 		resetColor();
@@ -553,6 +556,17 @@ public class ItemSprite extends MovieClip {
 		}
 
 		visible = (heap == null || heap.seen);
+
+		// 快捷栏/背包/世界上的物品图标也要显示物品自带的粒子（如法杖、书籍）。
+		// 投掷物精灵在 reset() 中自行挂载，这里通过 emitter != null 跳过。
+		if (item != null && emitter == null && parent != null && alive) {
+			Emitter e = item.emitter();
+			if (e != null) {
+				e.pos(this);
+				parent.add(e);
+				emitter = e;
+			}
+		}
 
 		if (emitter != null){
 			emitter.visible = visible;

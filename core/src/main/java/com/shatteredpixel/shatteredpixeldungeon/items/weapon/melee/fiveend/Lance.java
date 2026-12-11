@@ -146,6 +146,15 @@ public class Lance extends MeleeWeapon implements MoveListener {
         afterAbilityUsed(hero);
     }
 
+    @Override
+    public String abilityInfo() {
+        if (isIdentified() && Dungeon.hero != null) {
+            return Messages.get(this, "ability_desc", (int) (1 + 0.2f * buffedLvl()));
+        } else {
+            return Messages.get(this, "typical_ability_desc", 1);
+        }
+    }
+
     // 蓄力层数：移动累积，原地停一回合减半
     public static class LanceCharge extends Buff {
 
