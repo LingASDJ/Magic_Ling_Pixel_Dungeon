@@ -1,0 +1,153 @@
+--- official-dev/core/src/main/java/com/shatteredpixel/shatteredpixeldungeon/multiplayer/Mp.java	2026-12-12 02:52:25.191931900 +0800
++++ android-dev/core/src/main/java/com/shatteredpixel/shatteredpixeldungeon/multiplayer/Mp.java	2026-12-12 02:52:42.051420700 +0800
+@@ -164,10 +164,6 @@
+ import java.io.InputStream;
+ import java.util.zip.GZIPInputStream;
+ import java.util.zip.GZIPOutputStream;
+-import java.lang.management.LockInfo;
+-import java.lang.management.ManagementFactory;
+-import java.lang.management.ThreadInfo;
+-import java.lang.management.ThreadMXBean;
+ import java.net.InetSocketAddress;
+ import java.net.ServerSocket;
+ import java.net.Socket;
+@@ -351,39 +347,13 @@
+                 .append(" heroReady=").append(Dungeon.hero != null && Dungeon.hero.ready)
+                 .append(" (watchdog does not read game state)\n");
+         try {
+-            ThreadMXBean mx = ManagementFactory.getThreadMXBean();
+-            long[] deadlocked = mx.findDeadlockedThreads();
+-            if (deadlocked != null && deadlocked.length > 0) {
+-                sb.append("DEADLOCKED-THREAD-IDS:");
+-                for (long id : deadlocked) sb.append(' ').append(id);
+-                sb.append('\n');
+-            }
+-            Map<Long, ThreadInfo> infos = new HashMap<>();
+-            ThreadInfo[] raw = mx.getThreadInfo(mx.getAllThreadIds(), true, true);
+-            if (raw != null) {
+-                for (ThreadInfo ti : raw) {
+-                    if (ti != null) infos.put(ti.getThreadId(), ti);
+-                }
+-            }
++            // Android 没有 java.lang.management；只输出线程状态与栈。
+             for (Map.Entry<Thread, StackTraceElement[]> e : Thread.getAllStackTraces().entrySet()) {
+                 Thread th = e.getKey();
+-                ThreadInfo ti = infos.get(th.getId());
+                 sb.append("\n--- \"").append(th.getName())
+                         .append("\" id=").append(th.getId())
+                         .append(" state=").append(th.getState())
+                         .append(" daemon=").append(th.isDaemon()).append(" ---\n");
+-                if (ti != null) {
+-                    if (ti.getLockName() != null) {
+-                        sb.append("  lock=").append(ti.getLockName()).append('\n');
+-                    }
+-                    if (ti.getLockOwnerName() != null) {
+-                        sb.append("  lockOwner=").append(ti.getLockOwnerName()).append('\n');
+-                    }
+-                    LockInfo[] holds = ti.getLockedSynchronizers();
+-                    if (holds != null) {
+-                        for (LockInfo li : holds) sb.append("  holds=").append(li).append('\n');
+-                    }
+-                }
+                 for (StackTraceElement ste : e.getValue()) {
+                     sb.append("    at ").append(ste).append('\n');
+                 }
+@@ -401,8 +371,12 @@
+         } catch (Throwable t) {
+             try {
+                 File f = new File(name);
+-                java.nio.file.Files.write(f.toPath(),
+-                        sb.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
++                java.io.FileOutputStream fos = new java.io.FileOutputStream(f);
++                try {
++                    fos.write(sb.toString().getBytes("UTF-8"));
++                } finally {
++                    fos.close();
++                }
+                 path = f.getAbsolutePath();
+             } catch (Throwable ignored) {}
+         }
+@@ -516,10 +490,6 @@
+      * 144：GOLD_GIVE（玩家间汇款）。
+      * 145：PLAYER_READY / READY_STATE（房间准备系统）。
+      * 146：COMBAT_MODE 增加参战玩家列表（战斗组按玩家/怪锁定）。
+-     * 147：SHARED_ACTION 增加 originPos（修正切共享时的一格位置回弹）；
+-     *      KEY_EVENT（钥匙全队共享）；SHOP_CLOSED（商人离开清库存）；
+-     *      BOSS_STAIRS_REQ/STATE/CANCEL（联合对抗 Boss 楼梯等待，取消同意即传送）；
+-     *      共享回合判定改用自然视野（排除灵视/魔能透视误触发）。
+      */
+     public static final int MP_PROTOCOL_VERSION = 152;
+ 
+@@ -6985,7 +6955,6 @@
+                         guestCombatShared = participates;
+                         guestCoVisibleMobIds = cm.coVisibleIds == null
+                                 ? new int[0] : cm.coVisibleIds;
+-                        // 进入共享时以当前英雄位置为权威基线；退出后本地移动不再上报。
+                         expectedGuestPos = (participates && Dungeon.hero != null)
+                                 ? Dungeon.hero.pos : -1;
+                         lastSharedPosReportAt = 0L;
+@@ -7008,7 +6977,6 @@
+                                     cm.shared ? "SHARED" : "FREE", participates,
+                                     Arrays.toString(guestCoVisibleMobIds));
+                             if (participates) {
+-                                // 访客：进入共享回合时在事件栏显示白字提示
+                                 Game.runOnRenderThread(() ->
+                                         GLog.i(Messages.get(Mp.class, "joined_shared_turn")));
+                             }
+@@ -10589,7 +10557,6 @@
+                 syncWarn("remit forward failed target=%d: %s", p.targetId, t.getMessage());
+             }
+         } else if (p.senderId > 0) {
+-            // 目标已离开：退款给发送者。
+             try {
+                 Peer sender = findPeerById(p.senderId);
+                 if (sender != null) {
+@@ -10720,7 +10687,6 @@
+             return;
+         }
+         if (isPerPlayerShopItem(matched)) {
+-            // 背包扩展/十字架：每名玩家限购一份，库存保留，只记录认领者。
+             String buyer = from == null ? localPartyUuid() : partyClaimKey(from);
+             addShopClaim(matched, buyer);
+             if (current) {
+@@ -15202,7 +15168,6 @@
+             return true;
+         }
+         if ((role == Role.HOST || isLocalFloorMaster()) && !isPlayerInBattle(p.id)) {
+-            // 非参战访客不进入共享回合队列，继续本地自由行动。
+             p.sharedProxyActive = false;
+             proxy.mpRetireFromQueue();
+             proxy.mpOwner = 0;
+@@ -16105,7 +16070,6 @@
+             if (current) {
+                 sb.append("<RGB>");
+             }
+-            // 队伍 HUD：血条 + 倒下状态 + 网络延迟。
+             int hp = -1;
+             int ht = -1;
+             Peer peer = null;
+@@ -17163,13 +17127,9 @@
+             }
+         }
+ 
+-        // 更新每只怪的所有者：战斗组内的怪 → 房主；组外仍按单人可见性决定；
+-        // 没人看到 → 房主（默认，保证离屏怪仍由房主模拟）。
+         HashMap<Integer, Integer> newOwners = new HashMap<>();
+         for (Integer id : existing) {
+             int owner = 0;
+-            // Boss 层始终由房主模拟（Boss/召唤物不做访客本地所有权切换，
+-            // 避免房主与访客同时推进 Boss 行动）。
+             if (!boss && (!shared || !bMobs.contains(id))) {
+                 HashSet<Integer> vs = viewers.get(id);
+                 if (vs != null && vs.size() == 1) {
+@@ -17192,10 +17152,8 @@
+         combatShared = shared;
+         coVisibleMobIds = arr;
+         if (participantsChanged && shared) {
+-            // 参战者变化时重新激活代理集合（下一 tick 的空闲窗口执行）。
+             sharedProxiesActive = false;
+         }
+-        // 房主本地：首次/再次进入共享回合时在事件栏显示白字提示
+         if (!wasShared && shared && hostInBattle) {
+             GLog.i(Messages.get(Mp.class, "joined_shared_turn"));
+         }

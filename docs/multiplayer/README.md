@@ -62,6 +62,14 @@
   testkey 签名。
 - 大厅服务器：`server/lobby/`，`bash build.sh` 生成 `lobby-server.jar`。
 
+## Android
+
+Android 构建树 `android-dev` 与桌面共用 core，差异主要在
+`multiplayer/Mp.java`：Android 没有 `java.lang.management`，看门狗只输出
+线程状态/栈，异常日志用 `FileOutputStream` 写入。差异补丁见
+`android-Mp-adaptations.patch`。Android APK 包名 `.indev`、testkey 签名、
+versionCode `2147483000`，与桌面共用协议 152。
+
 ## 验证状态
 
 - 桌面编译/15 秒冒烟、Android 编译/打包/签名、协议无头测试通过。
