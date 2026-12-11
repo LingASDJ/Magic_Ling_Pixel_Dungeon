@@ -3,9 +3,10 @@
 本目录对应 `official-dev` / `android-dev` 开发线，联机协议 **152**，游戏版本
 **1.0.0-INDEV**（Android `1.0.0`，versionCode `2147483000`）。
 
-> 该分支基于 `f3738a371`（V0.9.8.1 部分 UI 大修）。上游 `DesktopMaster`
-> 的 0.9.9.0 内容尚未合并；合并时需重新应用本线在 `GameScene`、`Hero`、
-> `Dungeon`、`Level`、`Mob`、`ItemSprite` 等文件上的联机钩子。
+> 开发线以 `f3738a371`（V0.9.8.1 部分 UI 大修）为基线；已通过 merge commit
+> 合并上游 `91ef1280b`（V0.9.9.0）的新武器、新主界面、LibGDX Shader 与修复，
+> 并在 `GameScene`、`Hero`、`Dungeon`、`Level`、`Mob`、`ItemSprite` 等
+> 文件上保留联机钩子。
 
 ## 模式
 
