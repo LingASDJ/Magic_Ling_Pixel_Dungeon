@@ -1,8 +1,11 @@
 package com.shatteredpixel.shatteredpixeldungeon.effects;
 
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.effects.shader.TarotTransformShader;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
+import com.shatteredpixel.shatteredpixeldungeon.sprites.CharSprite;
+import com.shatteredpixel.shatteredpixeldungeon.sprites.HeroSkins;
 import com.watabou.glwrap.Blending;
 import com.watabou.noosa.Camera;
 import com.watabou.noosa.Game;
@@ -55,6 +58,42 @@ public class TarotTransform extends Group {
 		if (center == null || GameScene.scene == null) return false;
 		new TarotTransform( center.x, center.y, fromForm, toForm, onFinish );
 		return true;
+	}
+
+	/**
+	 * 切换皮肤时在英雄本体位置播放一次塔罗牌翻面。
+	 *
+	 * <p>期间英雄隐藏、行动暂停，翻面结束后恢复显示并唤醒 actor。
+	 * 与形态切换共用同一套塔罗牌效果。</p>
+	 *
+	 * @param hero 目标英雄
+	 * @return 是否成功开始播放
+	 */
+	public static boolean playSkinSwitch( Hero hero ) {
+		if (hero == null || hero.sprite == null || hero.sprite.parent == null) return false;
+		if (GameScene.scene == null) return false;
+
+		final CharSprite sprite = hero.sprite;
+		int form = HeroSkins.formIndex( hero );
+
+		hero.transforming = true;
+		hero.busy();
+		sprite.visible = false;
+
+		boolean started = play( sprite.parent, sprite.center(), 1 - form, form, () -> {
+			hero.transforming = false;
+			if (sprite.parent != null) {
+				sprite.visible = true;
+			}
+			hero.next();
+		} );
+
+		if (!started) {
+			hero.transforming = false;
+			sprite.visible = true;
+		}
+
+		return started;
 	}
 
 	private TarotTransform( float x, float y, int fromForm, int toForm, Runnable onFinish ) {
