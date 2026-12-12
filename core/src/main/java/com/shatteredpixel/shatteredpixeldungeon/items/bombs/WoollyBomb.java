@@ -27,7 +27,6 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Sheep;
 import com.shatteredpixel.shatteredpixeldungeon.effects.CellEmitter;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
-import com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
 import com.watabou.noosa.audio.Sample;
@@ -59,24 +58,17 @@ public class WoollyBomb extends Bomb {
 			}
 		}
 
-		// 大同步线：炸弹在各客户端本地爆炸，羊群由各端本地生成；
-		// 不再逐只广播，避免两端爆炸结果相加出双倍羊群。
-		Mp.beginSheepBroadcastSuppress();
-		try {
-			for (int i : spawnPoints){
-				if (Dungeon.level.insideMap(i)
-						&& Actor.findChar(i) == null
-						&& !(Dungeon.level.pit[i])) {
-					Sheep sheep = new Sheep();
-					sheep.initialize(Dungeon.bossLevel() ? 20 : 200);
-					sheep.pos = i;
-					GameScene.add(sheep);
-					Dungeon.level.occupyCell(sheep);
-					CellEmitter.get(i).burst(Speck.factory(Speck.WOOL), 4);
-				}
+		for (int i : spawnPoints){
+			if (Dungeon.level.insideMap(i)
+					&& Actor.findChar(i) == null
+					&& !(Dungeon.level.pit[i])) {
+				Sheep sheep = new Sheep();
+				sheep.initialize(Dungeon.bossLevel() ? 20 : 200);
+				sheep.pos = i;
+				GameScene.add(sheep);
+				Dungeon.level.occupyCell(sheep);
+				CellEmitter.get(i).burst(Speck.factory(Speck.WOOL), 4);
 			}
-		} finally {
-			Mp.endSheepBroadcastSuppress();
 		}
 		
 		Sample.INSTANCE.play(Assets.Sounds.PUFF);

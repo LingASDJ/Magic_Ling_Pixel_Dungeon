@@ -272,12 +272,6 @@ public class PixelScene extends Scene {
 
 	@Override
 	public synchronized void draw() {
-		// 子类 update() 里动态重建的列表会在弹窗之后注册新的 PointerArea，
-		// 若只在 update 开头处理会被它们抢先。draw() 在整帧 update 之后、
-		// 下一帧输入分发之前执行，在这里提升弹窗优先级可以稳定防止点击穿透。
-		if (hasOpenWindows()) {
-			raiseWindowPointers();
-		}
 		super.draw();
 
 		//cursor is separate from the rest of the scene, always appears above
@@ -347,7 +341,6 @@ public class PixelScene extends Scene {
 	public synchronized Gizmo add( Gizmo g ) {
 		Gizmo result = (g instanceof Window) ? super.addToFront( g ) : super.add( g );
 		raiseWindows();
-		raiseWindowPointers();
 		return result;
 	}
 
@@ -355,7 +348,6 @@ public class PixelScene extends Scene {
 	public synchronized Gizmo addToFront( Gizmo g ) {
 		Gizmo result = super.addToFront( g );
 		raiseWindows();
-		raiseWindowPointers();
 		return result;
 	}
 
@@ -364,20 +356,8 @@ public class PixelScene extends Scene {
 		Gizmo result = super.bringToFront( g );
 		if (result != null) {
 			raiseWindows();
-			raiseWindowPointers();
 		}
 		return result;
-	}
-
-	/** 把场景内所有弹窗的 PointerArea 按弹窗顺序提升到指针事件队首，防止点击穿透。 */
-	private void raiseWindowPointers() {
-		for (int i = 0; i < length; i++) {
-			Gizmo g = members.get( i );
-			// 只提升仍可见的弹窗，避免隐藏但未销毁的窗口抢走点击。
-			if (g instanceof Window && g.alive && g.visible) {
-				((Window) g).raisePointerPriority();
-			}
-		}
 	}
 
 	/** 把场景内所有弹窗按原有相对顺序移到成员列表末尾（即绘制在最上层）。 */

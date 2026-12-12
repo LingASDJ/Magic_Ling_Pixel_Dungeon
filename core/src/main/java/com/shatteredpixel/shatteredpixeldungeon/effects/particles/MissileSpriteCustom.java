@@ -39,8 +39,6 @@ public class MissileSpriteCustom extends ItemSprite implements Tweener.Listener 
     }
 
     public void reset(PointF from, PointF to, Item item, float speedMod, float aSpeedMod, Callback listener) {
-        com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp.get()
-                .onLocalFxMissileItem(item, from, to, true, speedMod, aSpeedMod);
         revive();
 
         if (item == null)   view(0, null);

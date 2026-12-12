@@ -12,7 +12,6 @@ import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Challenges;
 import com.shatteredpixel.shatteredpixeldungeon.Conducts;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
-import com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp;
 import com.shatteredpixel.shatteredpixeldungeon.GamesInProgress;
 import com.shatteredpixel.shatteredpixeldungeon.PaswordBadges;
 import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
@@ -165,8 +164,6 @@ public class YogReal extends Boss {
 
         if(Statistics.NoTime)return;
 
-        Char aim = Mp.get().nearestPartyTarget(this);
-        if (aim == null) return;
         while (summonCD <= 0){
 
             boolean success = false;
@@ -178,7 +175,7 @@ public class YogReal extends Boss {
             int spawnPos = -1;
             for (int i : PathFinder.NEIGHBOURS8){
                 if (Actor.findChar(pos+i) == null){
-                    if (spawnPos == -1 || Dungeon.level.trueDistance(aim.pos, spawnPos) > Dungeon.level.trueDistance(aim.pos, pos+i)){
+                    if (spawnPos == -1 || Dungeon.level.trueDistance(hero.pos, spawnPos) > Dungeon.level.trueDistance(hero.pos, pos+i)){
                         spawnPos = pos + i;
                     }
                 }
@@ -188,7 +185,7 @@ public class YogReal extends Boss {
                 summon.pos = spawnPos;
                 GameScene.add( summon );
                 Actor.addDelayed( new Pushing( summon, pos, summon.pos ), -1 );
-                summon.beckon(aim.pos);
+                summon.beckon(hero.pos);
                 success = true;
             }
 
@@ -213,7 +210,7 @@ public class YogReal extends Boss {
             //find nearest
             for (int i : candidates){
                 if (Actor.findChar(i) == null){
-                    if (spawnPos == -1 || Dungeon.level.trueDistance(aim.pos, spawnPos) > Dungeon.level.trueDistance(aim.pos, i)){
+                    if (spawnPos == -1 || Dungeon.level.trueDistance(hero.pos, spawnPos) > Dungeon.level.trueDistance(hero.pos, i)){
                         spawnPos = i;
                     }
                 }
@@ -223,7 +220,7 @@ public class YogReal extends Boss {
                 summon.pos = spawnPos;
                 GameScene.add( summon );
                 CellEmitter.get(spawnPos).start(ElmoParticle.FACTORY, 0.05f, 20);
-                summon.beckon(aim.pos);
+                summon.beckon(hero.pos);
                 success = true;
             }
 
@@ -247,13 +244,8 @@ public class YogReal extends Boss {
                 Buff.detach(this, YogScanHalf.class);
                 Buff.detach(this, YogScanRound.class);
                 int skill  = Random.chances(skillBalance);
-                Char aim = Mp.get().nearestPartyTarget(this);
-                if (aim == null) {
-                    beamCD = 5;
-                    return;
-                }
                 if (skill == 0) {
-                    Char enemy = (this.enemy == null ? aim : this.enemy);
+                    Char enemy = (this.enemy == null ? hero : this.enemy);
                     int w = Dungeon.level.width();
                     int dx = enemy.pos % w - pos % w;
                     int dy = enemy.pos / w - pos / w;
@@ -274,7 +266,7 @@ public class YogReal extends Boss {
                     beamCD = 20 + count - (phase == 5?19:0);
                     skillBalance[skill] /= 2.25f;
                 }
-                Mp.get().interruptPartyTarget(aim);
+                hero.interrupt();
                 if(skillBalance[0] < 0.1f){
                     skillBalance[0] = skillBalance[1] = skillBalance[2] = 100f;
                 }
@@ -414,7 +406,7 @@ public class YogReal extends Boss {
         //mob logic
         enemy = chooseEnemy();
 
-        if(enemy == null) enemy = Mp.get().nearestPartyTarget(this);
+        if(enemy == null) enemy = hero;
 
         enemySeen = enemy != null && enemy.isAlive() && fieldOfView[enemy.pos] && enemy.invisible <= 0;
         //end of char/mob logic
@@ -1148,7 +1140,7 @@ public class YogReal extends Boss {
         private void findTarget(){
             lastAim = aim;
             //I can't get char.enemy from target, it's protected!
-            aim = Mp.get().nearestPartyTargetPos(target, Dungeon.hero.pos);
+            aim = hero.pos;
         }
 
         @Override

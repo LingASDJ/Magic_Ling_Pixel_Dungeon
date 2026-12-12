@@ -57,7 +57,6 @@ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.IceFishSword;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Document;
 import com.shatteredpixel.shatteredpixeldungeon.levels.NormalZeroFiveLevel;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
-import com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.YuanTaStoneScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
@@ -184,13 +183,8 @@ public class Heap implements Bundlable {
 			sprite.link();
 			sprite.drop();
 		}
-		// 大同步线：房主开箱/打开容器后同步最终堆内容（类型 + 物品）
-		// 队伍份额：容器内的关键道具在打开时才标记，避免提前泄露。
-		Mp.get().onGuestHeapOpened(this);
-		Mp.get().onHostHeapOpened(this);
-		Mp.get().onHostHeapChanged(pos);
 	}
-
+	
 	public Heap setHauntedIfCursed(){
 		for (Item item : items) {
 			if (item.cursed) {
@@ -214,48 +208,18 @@ public class Heap implements Bundlable {
 	}
 	
 	public Item pickUp() {
-		if (items.isEmpty()) {
+		
+		if (items.isEmpty()){
 			destroy();
 			return null;
 		}
-		return pickUp(items.peek());
-	}
-
-	/**
-	 * 拾取指定物品（大同步线：房主按访客请求精确取走匹配的物品）。
-	 * 当前层的地面物品发生变化后会通知联机层广播。
-	 *
-	 * @param item 要拾取的物品
-	 * @return 实际取走的物品；不在堆中返回 null
-	 */
-	public Item pickUp(Item item) {
-		if (item == null) {
-			return null;
-		}
-		// 联机：背包扩展/十字架每人限购一份；已买过的人不能再拿。
-		if (Mp.get().isShopItemClaimedBySelf(item)) {
-			return null;
-		}
-		Item perPlayerCopy = Mp.get().claimPerPlayerShopItem(this, item);
-		if (perPlayerCopy != null) {
-			return perPlayerCopy;
-		}
-		if (!items.remove(item)) {
-			return null;
-		}
-		boolean current = Dungeon.level != null && Dungeon.level.heaps.get(pos) == this;
-		// 联机：商店堆被买走后同步扣减权威库存（访客本地已经拿到物品）。
-		if (type == Type.FOR_SALE || type == Type.FOR_ICE || type == Type.FOR_RUSH) {
-			Mp.get().onShopItemPicked(this, item);
-		}
+		Item item = items.removeFirst();
 		if (items.isEmpty()) {
 			destroy();
 		} else if (sprite != null) {
-			sprite.view(this).place(pos);
+			sprite.view(this).place( pos );
 		}
-		if (current) {
-			Mp.get().onHostHeapChanged(pos);
-		}
+		
 		return item;
 	}
 	
@@ -366,9 +330,7 @@ public class Heap implements Bundlable {
 			} else if (sprite != null) {
 				sprite.view(this).place( pos );
 			}
-			// 大同步线：房主侧燃烧/蒸发造成的堆变化同步给访客
-			Mp.get().onHostHeapChanged(pos);
-
+			
 		}
 	}
 

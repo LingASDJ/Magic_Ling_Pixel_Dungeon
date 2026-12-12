@@ -40,7 +40,7 @@ public class WndMpCache extends Window {
     private static final int WIDTH = 300;
     private static final int MARGIN = 7;
     private static final int GAP = 6;
-    private static final int ROW_HEIGHT = 66;
+    private static final int ROW_HEIGHT = 58;
     private static final int ROW_GAP = 3;
     private static final int BTN_HEIGHT = 26;
     private static final int LIST_HEIGHT_MIN = 90;
@@ -256,13 +256,6 @@ public class WndMpCache extends Window {
         return info.hostName.trim();
     }
 
-    private static String modeTitle(Mp.GuestCacheInfo info) {
-        if (info.mode == null) {
-            return Messages.get(WndMpCache.class, "unknown_mode");
-        }
-        return info.mode.title();
-    }
-
     private static String timeTitle(long millis) {
         if (millis <= 0) return "-";
         try {
@@ -280,7 +273,6 @@ public class WndMpCache extends Window {
         private Image icon;
         private RenderedTextBlock heroLine;
         private RenderedTextBlock hostLine;
-        private RenderedTextBlock modeLine;
         private RenderedTextBlock createdLine;
         private RenderedTextBlock currentTag;
         private RedButton btnDelete;
@@ -289,7 +281,6 @@ public class WndMpCache extends Window {
             this.info = info;
             heroLine.text(Messages.get(WndMpCache.class, "hero_line", heroTitle(info)));
             hostLine.text(Messages.get(WndMpCache.class, "host_line", hostTitle(info)));
-            modeLine.text(Messages.get(WndMpCache.class, "mode_line", modeTitle(info)));
             createdLine.text(Messages.get(WndMpCache.class, "created_line",
                     timeTitle(info.createdAt)));
             if (info.current) {
@@ -330,9 +321,6 @@ public class WndMpCache extends Window {
             hostLine = PixelScene.renderTextBlock("", Math.max(7, F(8)));
             hostLine.hardlight(0xCCCCCC);
             add(hostLine);
-            modeLine = PixelScene.renderTextBlock("", Math.max(7, F(8)));
-            modeLine.hardlight(0xCCCCCC);
-            add(modeLine);
             createdLine = PixelScene.renderTextBlock("", Math.max(7, F(7)));
             createdLine.hardlight(0x999999);
             add(createdLine);
@@ -362,14 +350,12 @@ public class WndMpCache extends Window {
             float textW = Math.max(P(40f), right - slotW - textX);
             heroLine.maxWidth((int) textW);
             hostLine.maxWidth((int) textW);
-            modeLine.maxWidth((int) textW);
             createdLine.maxWidth((int) textW);
 
             float top = y + P(7);
             heroLine.setPos(textX, top);
             hostLine.setPos(textX, heroLine.bottom() + P(2));
-            modeLine.setPos(textX, hostLine.bottom() + P(2));
-            createdLine.setPos(textX, modeLine.bottom() + P(2));
+            createdLine.setPos(textX, hostLine.bottom() + P(2));
 
             if (btnDelete != null) {
                 float bw = P(52f);
@@ -385,8 +371,7 @@ public class WndMpCache extends Window {
 
         /** 文字换行后需要的行高。 */
         float requiredHeight(float base) {
-            float textH = heroLine.height() + hostLine.height() + modeLine.height()
-                    + createdLine.height() + P(6);
+            float textH = heroLine.height() + hostLine.height() + createdLine.height() + P(4);
             return Math.max(base, textH + P(14));
         }
 

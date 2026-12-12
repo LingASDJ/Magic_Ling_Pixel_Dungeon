@@ -317,8 +317,7 @@ public class DiamondKnight extends Boss implements Hero.Doom {
                         ShatteredPixelDungeon.resetScene();
                         GameScene.flash(0x888888);
 
-                        com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp.get()
-                                .partyTeleportTo(962);
+                        ScrollOfTeleportation.appear(hero, 962);
                         ScrollOfTeleportation.appear(DiamondKnight.this,647);
                     }
                     return true;

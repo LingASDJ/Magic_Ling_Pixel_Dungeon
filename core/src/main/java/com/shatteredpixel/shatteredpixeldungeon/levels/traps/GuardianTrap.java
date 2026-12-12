@@ -23,7 +23,6 @@ package com.shatteredpixel.shatteredpixeldungeon.levels.traps;
 
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
-import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Statue;
 import com.shatteredpixel.shatteredpixeldungeon.effects.CellEmitter;
@@ -64,19 +63,7 @@ public class GuardianTrap extends Trap {
 			guardian.pos = Dungeon.level.randomRespawnCell( guardian );
 			if (guardian.pos != -1) {
 				GameScene.add(guardian);
-				// 锁定离陷阱最近的玩家角色（房主或同层访客代理），而不是固定房主。
-				Char best = null;
-				float bestDist = Float.MAX_VALUE;
-				for (Char ch : com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp
-						.get().playerCharsForTrap()) {
-					if (ch == null || !ch.isAlive()) continue;
-					float d = Dungeon.level.trueDistance(pos, ch.pos);
-					if (d < bestDist) {
-						bestDist = d;
-						best = ch;
-					}
-				}
-				guardian.beckon(best != null ? best.pos : Dungeon.hero.pos);
+				guardian.beckon(Dungeon.hero.pos);
 			}
 		}
 

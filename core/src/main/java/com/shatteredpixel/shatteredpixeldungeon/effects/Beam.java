@@ -50,11 +50,8 @@ public class Beam extends Image {
 		scale.x = (float)Math.sqrt( dx * dx + dy * dy ) / width;
 		
 		Sample.INSTANCE.play( Assets.Sounds.RAY );
-
+		
 		timeLeft = this.duration = duration;
-
-		com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp.get()
-				.onLocalFxBeam(getClass().getName(), s, e);
 	}
 
 	public static class DeathRay extends Beam{

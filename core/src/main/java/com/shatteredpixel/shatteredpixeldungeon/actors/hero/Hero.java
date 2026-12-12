@@ -320,7 +320,6 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap;
 import com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica;
 import com.shatteredpixel.shatteredpixeldungeon.mechanics.ShadowCaster;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
-import com.shatteredpixel.shatteredpixeldungeon.multiplayer.GuestHeroProxy;
 import com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp;
 import com.shatteredpixel.shatteredpixeldungeon.plants.Swiftthistle;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.AlchemyScene;
@@ -635,15 +634,7 @@ public class Hero extends Char {
 		}
 		Collections.shuffle( passable );
 
-		// 联机死亡只掉落“寻常物品”：升级卷轴/力量药水/背包扩展/神器/职业专属等
-		// 不掉；单人/每日挑战保持原版全部掉落。
-		boolean mpDeath = Mp.get().isInRoom() && !Dungeon.daily;
-		ArrayList<Item> items = new ArrayList<>();
-		for (Item it : hero.belongings.backpack.items) {
-			if (it != null && (!mpDeath || Mp.isOrdinaryDeathDrop(it))) {
-				items.add(it);
-			}
-		}
+		ArrayList<Item> items = new ArrayList<>(hero.belongings.backpack.items);
 		for (Integer cell : passable) {
 			if (items.isEmpty()) {
 				break;
@@ -1056,67 +1047,6 @@ public class Hero extends Char {
 		}
 
         if( belongings.getItem(HeartOfCrystalFractal.class)!=null){
-			evasion *= 0.85f;
-		}
-
-		return Math.round(evasion);
-	}
-
-	/**
-	 * 联机：给权威端访客代理用的闪避快照。
-	 *
-	 * <p>与 {@link #defenseSkill(Char)} 的数值口径一致，但不触发招架/反击等
-	 * 副作用，避免每秒同步时反复改写本机状态。</p>
-	 *
-	 * @return 当前闪避值；处于必闪状态时返回 {@link #INFINITE_EVASION}。
-	 */
-	public int mpDefenseSkillSnapshot() {
-
-		if (buff(Combo.ParryTracker.class) != null
-				|| buff(RoundShield.GuardTracker.class) != null) {
-			return INFINITE_EVASION;
-		}
-
-		float evasion = defenseSkill;
-		if( Dungeon.isDLC(Conducts.Conduct.DEV) && CustomPlayer.overrideGame && !CustomPlayer.shouldOverride ){
-			evasion = CustomPlayer.baseEvasion;
-		}
-
-		evasion *= RingOfEvasion.evasionMultiplier( this );
-
-		if (buff(Talent.RestoredAgilityTracker.class) != null){
-			if (pointsInTalent(Talent.LIQUID_AGILITY) == 1){
-				evasion *= 4f;
-			} else if (pointsInTalent(Talent.LIQUID_AGILITY) == 2){
-				return INFINITE_EVASION;
-			}
-		}
-
-		if (buff(TreeList.DefensiveStance.class) != null){
-			evasion *= 3;
-		}
-
-		if (paralysed > 0) {
-			evasion /= 2;
-		}
-
-		if (belongings.armor() != null) {
-			evasion = belongings.armor().evasionFactor(this, evasion);
-		}
-
-		if (buff(BlessQinyue.class) != null){
-			evasion = evasion * 1.1f;
-		}
-
-		if( Dungeon.isDLC(Conducts.Conduct.DEV) && CustomPlayer.overrideGame && CustomPlayer.shouldOverride ){
-			return CustomPlayer.baseEvasion;
-		}
-
-		if(belongings.getItem(StarSachet.class)!=null) {
-			evasion += (float) getZone();
-		}
-
-		if( belongings.getItem(HeartOfCrystalFractal.class)!=null){
 			evasion *= 0.85f;
 		}
 
@@ -1555,15 +1485,6 @@ public class Hero extends Char {
 		if (transforming) {
 			curAction = null;
 			next();
-			return false;
-		}
-
-		// 大同步线共享回合：轮不到自己时丢弃输入并等待。
-		Mp.get().onHeroActStart(this);
-		if (Mp.get().shouldBlockLocalHeroAct(this)) {
-			curAction = null;
-			// 保持 ready=false：与房主端“不是自己回合”时的物品栏变灰/回合盘转动一致。
-			ready = false;
 			return false;
 		}
 
@@ -2074,9 +1995,6 @@ public class Hero extends Char {
 			Barkskin.conditionallyAppend(this, (lvl*pointsInTalent(Talent.BARKSKIN))/2, 1 );
 		}
 
-		// 大同步线：共享模式下若本地动作没有产生共享行动（例如攻击未命中），
-		// 也要让房主推进一回合，避免访客可以无限行动。
-		Mp.get().onLocalHeroActionFinished(this);
 		return actResult;
 	}
 
@@ -2095,17 +2013,6 @@ public class Hero extends Char {
 		AttackIndicator.updateState();
 
 		GameScene.ready();
-	}
-
-	/**
-	 * 切换/重载楼层前丢弃旧层的待执行动作与寻路缓存。
-	 * 联机楼层主控交接会在玩家可能仍在移动时强制重载当前层；
-	 * 若旧层的 Move 目标格进入尺寸不同的新层，getCloser 会数组越界。
-	 */
-	public void clearPendingActionsForLevelSwitch() {
-		curAction = null;
-		lastAction = null;
-		path = null;
 	}
 
 	public void interrupt() {
@@ -2181,13 +2088,6 @@ public class Hero extends Char {
 
 			ready();
 			sprite.turnTo( pos, ch.pos );
-			// 联机联合对抗：任务型 NPC 全局只允许触发一次；后到者只提示、不再开任务。
-			if (ch instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob
-					&& !Mp.get().tryNpcInteraction(
-							(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob) ch)) {
-				GLog.w(Messages.get(Mp.class, "npc_triggered"));
-				return false;
-			}
 			return ch.interact(this);
 
 		} else {
@@ -2341,24 +2241,6 @@ public class Hero extends Char {
 			Heap heap = level.heaps.get( pos );
 			if (heap != null) {
 				Item item = heap.peek();
-				// 联合对抗队伍份额：房主领取一份复制品，原物品留给其他玩家。
-				if (item != null && Mp.get().onHostPartyPickup(pos, item)) {
-					curAction = null;
-					return false;
-				}
-				if (item != null && Mp.get().requestItemPickup(pos, item)) {
-					// 联机访客：先向房主申请；真正拾取在收到授权后执行，
-					// 由 item.doPickUp 正常消耗回合（本地不直接拿，避免复制）。
-					//
-					// 这里必须结束本次 Actor 处理（ready + next）：
-					// act() 已把 ready 置为 false，若直接 return false，
-					// Actor.current 会一直停在英雄身上，Actor.processing() 永远为 true，
-					// Mp 无法 drain PICKUP_GRANT 队列，表现为回合盘一直转、无法操作。
-					curAction = null;
-					ready();
-					next();
-					return false;
-				}
 				if (item.doPickUp( this )) {
 					heap.pickUp();
 
@@ -2647,10 +2529,6 @@ public class Hero extends Char {
 	}
 
 	private boolean actTransition(HeroAction.LvlTransition action ) {
-		if (level == null || action.dst < 0 || action.dst >= level.length()) {
-			ready();
-			return false;
-		}
 		int stairs = action.dst;
 		LevelTransition transition = level.getTransition(stairs);
 
@@ -2702,7 +2580,6 @@ public class Hero extends Char {
 				Buff.affect(this, Talent.AggressiveBarrierCooldown.class, 50f);
 			}
 			sprite.attack( enemy.pos );
-			Mp.get().onLocalHeroAttackAnim(enemy.pos);
 
 			return false;
 
@@ -2725,9 +2602,6 @@ public class Hero extends Char {
 	}
 
 	public void rest( boolean fullRest ) {
-		if (Mp.get().onLocalHeroRest(this, fullRest)) {
-			return;
-		}
 		spendAndNextConstant( TIME_TO_REST );
 		if (hasTalent(Talent.HOLD_FAST)){
 			Buff.affect(this, HoldFast.class).pos = pos;
@@ -2881,11 +2755,6 @@ public class Hero extends Char {
 				&& (type == DamageType.PHYSICAL
 				|| (type == null && src instanceof Bleeding))) {
 			return;
-		}
-
-		// 联机：被怪物攻击时强制进入共享回合（不依赖双方同时看见怪物）。
-		if (dmg > 0 && this == Dungeon.hero && src instanceof Mob) {
-			Mp.get().onPartyHeroDamaged(src);
 		}
 
 		if(hero.belongings.weapon instanceof EndingBlade){
@@ -3207,11 +3076,6 @@ public class Hero extends Char {
 
 	private boolean getCloser( final int target ) {
 
-		if (level == null || target < 0 || target >= level.length()) {
-			path = null;
-			return false;
-		}
-
 		if (target == pos)
 			return false;
 
@@ -3238,10 +3102,7 @@ public class Hero extends Char {
 
 			path = null;
 
-			// 联机：队友英雄代理不挡路，允许房主与访客重叠（否则狭窄走廊
-			// 会被队友卡死）。代理仍留在 Actor 世界里，只影响占位判定。
-			Char occupant = Actor.findChar( target );
-			if (occupant == null || occupant instanceof GuestHeroProxy) {
+			if (Actor.findChar( target ) == null) {
 				if (level.passable[target] || level.avoid[target]) {
 					step = target;
 				}
@@ -3260,9 +3121,7 @@ public class Hero extends Char {
 			else if (path.getLast() != target)
 				newPath = true;
 			else {
-				Char pathOcc = Actor.findChar(path.get(0));
-				if (!level.passable[path.get(0)]
-						|| (pathOcc != null && !(pathOcc instanceof GuestHeroProxy))) {
+				if (!level.passable[path.get(0)] || Actor.findChar(path.get(0)) != null) {
 					newPath = true;
 				}
 			}
@@ -3352,11 +3211,6 @@ public class Hero extends Char {
 		}
 
 		Char ch = Actor.findChar( cell );
-		// 联机：未开启 PvP 时把队友代理当成空地面处理（走向/重叠）；
-		// 开启 PvP 后点击队友则按普通怪物目标生成攻击动作。
-		if (ch instanceof GuestHeroProxy && !Mp.get().isPvpAttackableProxy(ch)) {
-			ch = null;
-		}
 		Heap heap = level.heaps.get( cell );
 
 		if (level.map[cell] == Terrain.ALCHEMY && cell != pos) {
@@ -3365,10 +3219,7 @@ public class Hero extends Char {
 
 		} else if (fieldOfView[cell] && ch instanceof Mob) {
 
-			if (ch instanceof GuestHeroProxy && Mp.get().isPvpAttackableProxy(ch)) {
-				// PvP：队友代理直接作为攻击目标，不走交互。
-				curAction = new HeroAction.Attack( ch );
-			} else if (((Mob) ch).heroShouldInteract()) {
+			if (((Mob) ch).heroShouldInteract()) {
 				curAction = new HeroAction.Interact( ch );
 			} else {
 				curAction = new HeroAction.Attack( ch );
@@ -3843,16 +3694,6 @@ public class Hero extends Char {
 
 	@SuppressWarnings("unchecked")
 	private boolean actMove( HeroAction.Move action ) {
-		// 防御：层切换/楼层主控重载后可能残留旧层的目标格；尺寸不同时直接丢弃。
-		if (level == null || action.dst < 0 || action.dst >= level.length()) {
-			ready();
-			return false;
-		}
-		// 大同步线共享回合：访客移动交给房主执行，本地先不动。
-		if (Mp.get().onLocalHeroMoveRequest(this, action.dst)) {
-			ready = false;
-			return false;
-		}
 		collectSpecialItems();
 		CapeOfThorns.HeroThorns thornsTalent = buff( CapeOfThorns.HeroThorns.class );
 		if(thornsTalent != null){

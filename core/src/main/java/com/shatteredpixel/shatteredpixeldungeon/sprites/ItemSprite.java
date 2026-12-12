@@ -323,11 +323,6 @@ public class ItemSprite extends MovieClip {
 
 	public void drop( int from ) {
 
-		if (heap != null) {
-			com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp.get()
-					.onLocalItemDropFx(heap.pos, from);
-		}
-
 		if (heap.pos == from) {
 			drop();
 		} else {

@@ -172,52 +172,6 @@ public class GameRules {
         });
     }
 
-    /**
-     * 联机模式投票通过后：直接应用染血金币难度并进入下一层。
-     *
-     * @param difficulty 1=简单 2=普通 3=困难 4=地狱
-     */
-    public static void applyBossRushNow(int difficulty) {
-        if (Dungeon.daily || Dungeon.dailyReplay) return;
-        TimekeepersHourglass.timeFreeze timeFreeze = hero.buff(TimekeepersHourglass.timeFreeze.class);
-        if (timeFreeze != null) timeFreeze.disarmPresses();
-        Swiftthistle.TimeBubble timeBubble = hero.buff(Swiftthistle.TimeBubble.class);
-        if (timeBubble != null) timeBubble.disarmPresses();
-        InterlevelScene.mode = InterlevelScene.Mode.DESCEND;
-        InterlevelScene.curTransition = new LevelTransition();
-        InterlevelScene.curTransition.destDepth = depth + 1;
-        InterlevelScene.curTransition.destType = LevelTransition.Type.REGULAR_EXIT;
-        InterlevelScene.curTransition.destBranch = 0;
-        InterlevelScene.curTransition.type = LevelTransition.Type.REGULAR_EXIT;
-        InterlevelScene.curTransition.centerCell = -1;
-        Game.switchScene(InterlevelScene.class);
-        int d = Math.max(1, Math.min(4, difficulty));
-        if (d == 1) Buff.affect(hero, BlessBossRushLow.class, ChampionHero.DURATION * 123456f);
-        Statistics.difficultyDLCEXLevel = d;
-        Statistics.bossRushMode = true;
-        Dungeon.gold = 0;
-        Dungeon.rushgold = 16;
-    }
-
-    /** 联机模式投票通过后：直接应用金蝶挑战并进入下一层。 */
-    public static void applyRandModeNow() {
-        if (Dungeon.daily || Dungeon.dailyReplay) return;
-        TimekeepersHourglass.timeFreeze timeFreeze = hero.buff(TimekeepersHourglass.timeFreeze.class);
-        if (timeFreeze != null) timeFreeze.disarmPresses();
-        Swiftthistle.TimeBubble timeBubble = hero.buff(Swiftthistle.TimeBubble.class);
-        if (timeBubble != null) timeBubble.disarmPresses();
-        InterlevelScene.mode = InterlevelScene.Mode.DESCEND;
-        InterlevelScene.curTransition = new LevelTransition();
-        InterlevelScene.curTransition.destDepth = depth + 1;
-        InterlevelScene.curTransition.destType = LevelTransition.Type.REGULAR_ENTRANCE;
-        InterlevelScene.curTransition.destBranch = 0;
-        InterlevelScene.curTransition.type = LevelTransition.Type.REGULAR_ENTRANCE;
-        InterlevelScene.curTransition.centerCell = -1;
-        Game.switchScene(InterlevelScene.class);
-        Statistics.RandMode = true;
-        Buff.affect(hero, QuestGold.class).set((100), 1);
-    }
-
     public static String BannersRules() {
         Calendar calendar = Calendar.getInstance();
         Solar solar = Solar.fromDate(calendar.getTime());

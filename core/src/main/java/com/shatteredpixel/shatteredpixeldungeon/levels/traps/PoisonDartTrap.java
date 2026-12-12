@@ -82,11 +82,8 @@ public class PoisonDartTrap extends Trap {
 				int range = Math.max(6, Dungeon.level.viewDistance);
 				if (target == null){
 					float closestDist = Float.MAX_VALUE;
-					java.util.ArrayList<Char> candidates = new java.util.ArrayList<>(Actor.chars());
-					candidates.addAll(com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp
-							.get().playerCharsForTrap());
-					for (Char ch : candidates){
-						if (ch == null || !ch.isAlive()) continue;
+					for (Char ch : Actor.chars()){
+						if (!ch.isAlive()) continue;
 						float curDist = Dungeon.level.trueDistance(pos, ch.pos);
 						//invis targets are considered to be at max range
 						if (ch.invisible > 0) curDist = Math.max(curDist, range);

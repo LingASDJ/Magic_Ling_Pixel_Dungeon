@@ -246,18 +246,6 @@ public class WandOfLightning extends DamageWand {
 			CellEmitter.center( cell ).burst( SparkParticle.FACTORY, 3 );
 		}
 
-		// 联机：把可见闪电弧的起止格同步给其他玩家（只同步主弧，链式弧近似）。
-		for (Char hit : affected) {
-			if (hit != null && hit.pos >= 0) {
-				com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp.get()
-						.onLocalFxLightningBolt(curUser.pos, hit.pos);
-			}
-		}
-		if (affected.isEmpty()) {
-			com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp.get()
-					.onLocalFxLightningBolt(curUser.pos, cell);
-		}
-
 		//don't want to wait for the effect before processing damage.
 		curUser.sprite.parent.addToFront( new Lightning( arcs, null ) );
 		Sample.INSTANCE.play( Assets.Sounds.LIGHTNING );

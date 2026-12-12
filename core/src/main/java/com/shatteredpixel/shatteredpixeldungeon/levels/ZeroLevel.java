@@ -292,7 +292,6 @@ public class ZeroLevel extends Level {
 
     @Override
     public boolean activateTransition(Hero hero, LevelTransition transition) {
-        if (com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp.get().tryJoinModeVote(transition)) return false;
         if (transition.type == LevelTransition.Type.BRANCH_ENTRANCE) {
             TimekeepersHourglass.timeFreeze timeFreeze = Dungeon.hero.buff(TimekeepersHourglass.timeFreeze.class);
             if (timeFreeze != null) timeFreeze.disarmPresses();
@@ -344,17 +343,10 @@ public class ZeroLevel extends Level {
                 });
                 return false;
             } else if(hero.belongings.getItem( BossRushBloodGold.class ) != null && Statistics.deepestFloor == 0) {
-                if (!com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp.get()
-                        .requestBossRushModeVote()) {
-                    GameRules.BossRush();
-                }
+                GameRules.BossRush();
                 return false;
             } else if(hero.belongings.getItem( RushMobScrollOfRandom.class ) != null && Statistics.deepestFloor == 0) {
-                if (!com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp.get()
-                        .requestModeVote(
-                                com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp.MODE_VOTE_RAND, 0)) {
-                    GameRules.RandMode();
-                }
+                GameRules.RandMode();
                 return false;
             } else {
                 Game.runOnRenderThread(new Callback() {

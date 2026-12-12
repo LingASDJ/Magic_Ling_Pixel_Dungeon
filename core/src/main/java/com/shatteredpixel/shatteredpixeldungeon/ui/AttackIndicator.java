@@ -27,7 +27,6 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChampionEnemy;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
-import com.shatteredpixel.shatteredpixeldungeon.multiplayer.GuestHeroProxy;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.CharSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.NoneSprite;
@@ -155,18 +154,7 @@ public class AttackIndicator extends Tag {
 		}
 
 
-		if (lastTarget.spriteClass == null) {
-			lastTarget = null;
-			visible(false);
-			return;
-		}
-		sprite = lastTarget.buff(ChampionEnemy.NoCode.class) != null
-				? new NoneSprite() : Reflection.newInstance(lastTarget.spriteClass);
-		if (sprite == null) {
-			lastTarget = null;
-			visible(false);
-			return;
-		}
+		sprite = lastTarget.buff(ChampionEnemy.NoCode.class) != null ? new NoneSprite() : Reflection.newInstance(lastTarget.spriteClass);
 		active = true;
 		sprite.linkVisuals(lastTarget);
 		sprite.idle();
@@ -211,11 +199,6 @@ public class AttackIndicator extends Tag {
 
 	public static void target(Char target ) {
 		if (target == null) return;
-		// 联机队友代理没有 spriteClass，不能走攻击指示器的贴图镜像逻辑。
-		if (target instanceof GuestHeroProxy) {
-			QuickSlotButton.target(target);
-			return;
-		}
 		synchronized (instance) {
 			instance.lastTarget = (Mob) target;
 			instance.updateImage();

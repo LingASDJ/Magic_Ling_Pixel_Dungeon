@@ -25,7 +25,6 @@ import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
 
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
-import com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Blindness;
@@ -97,8 +96,8 @@ public class CrystalSpire extends Mob {
 		enemy.pos = pullPos;
 		enemy.sprite.place(pullPos);
 		Cripple.prolong(enemy, Cripple.class, 4f);
-		if (Mp.get().isPartyPlayerTarget(enemy)) {
-			Mp.get().interruptPartyTarget(enemy);
+		if (enemy == Dungeon.hero) {
+			Dungeon.hero.interrupt();
 			GameScene.updateFog();
 		}
 	}
@@ -117,15 +116,10 @@ public class CrystalSpire extends Mob {
 		sprite.hideLost();
 
 		//mob logic
-		enemy = Mp.get().nearestPartyTarget(this);
-		if (enemy == null) enemy = super.chooseEnemy();
+		enemy = hero;
 
 		//crystal can still track an invisible hero
-		enemySeen = enemy != null && enemy.isAlive() && fieldOfView[enemy.pos];
-		if (enemy == null) {
-			spend(TICK);
-			return true;
-		}
+		enemySeen = enemy.isAlive() && fieldOfView[enemy.pos];
 		//end of char/mob logic
 
 		if (!targetedCells.isEmpty()){
@@ -164,7 +158,7 @@ public class CrystalSpire extends Mob {
 					if (ch instanceof CrystalGuardian){
 						for (int j : PathFinder.NEIGHBOURS8){
 							if (!Dungeon.level.solid[i+j] && Actor.findChar(i+j) == null &&
-									Dungeon.level.trueDistance(i+j, enemy.pos) > Dungeon.level.trueDistance(movePos, enemy.pos)){
+									Dungeon.level.trueDistance(i+j, hero.pos) > Dungeon.level.trueDistance(movePos, hero.pos)){
 								movePos = i+j;
 							}
 						}
@@ -220,8 +214,8 @@ public class CrystalSpire extends Mob {
 
 				abilityCooldown += ABILITY_CD;
 
-				spend(GameMath.gate(TICK, (int)Math.ceil(enemy.cooldown()), 3*TICK));
-				Mp.get().interruptPartyTarget(enemy);
+				spend(GameMath.gate(TICK, (int)Math.ceil(hero.cooldown()), 3*TICK));
+				hero.interrupt();
 			} else {
 				abilityCooldown -= 1;
 				spend(TICK);
@@ -238,7 +232,7 @@ public class CrystalSpire extends Mob {
 		targetedCells.clear();
 
 		ArrayList<Integer> aoeCells = new ArrayList<>();
-		aoeCells.add(enemy.pos);
+		aoeCells.add(hero.pos);
 		aoeCells.addAll(spreadDiamondAOE(aoeCells));
 		targetedCells.add(new ArrayList<>(aoeCells));
 
@@ -269,7 +263,7 @@ public class CrystalSpire extends Mob {
 		targetedCells.clear();
 
 		ArrayList<Integer> lineCells = new ArrayList<>();
-		Ballistica aim = new Ballistica(pos, enemy.pos, Ballistica.WONT_STOP);
+		Ballistica aim = new Ballistica(pos, hero.pos, Ballistica.WONT_STOP);
 		for (int i : aim.subPath(1, 7)){
 			if (!Dungeon.level.solid[i] || Dungeon.level.map[i] == Terrain.MINE_CRYSTAL){
 				lineCells.add(i);
@@ -443,7 +437,7 @@ public class CrystalSpire extends Mob {
 								if (ch instanceof CrystalGuardian){
 									if (((CrystalGuardian) ch).state == ((CrystalGuardian) ch).SLEEPING) {
 
-										((CrystalGuardian) ch).aggro(enemy);
+										((CrystalGuardian) ch).aggro(hero);
 										((CrystalGuardian) ch).beckon(pos);
 
 										//delays sleeping guardians that happen to be near to the crystal
@@ -454,7 +448,7 @@ public class CrystalSpire extends Mob {
 									} else if (((CrystalGuardian) ch).state != ((CrystalGuardian) ch).HUNTING && ((CrystalGuardian) ch).target != pos){
 										((CrystalGuardian) ch).beckon(pos);
 										if (((CrystalGuardian) ch).state != HUNTING) {
-											((CrystalGuardian) ch).aggro(enemy);
+											((CrystalGuardian) ch).aggro(hero);
 										}
 
 										//speeds up already woken guardians that aren't very close

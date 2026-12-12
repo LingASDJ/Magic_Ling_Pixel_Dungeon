@@ -234,17 +234,6 @@ public class Blob extends Actor {
 		off = new int[Dungeon.level.length()];
 	}
 
-	/**
-	 * 大同步线：按指定层长度清空范围效果，供访客镜像原地恢复。
-	 * 与 {@link #fullyClear()} 的区别是不依赖 {@code Dungeon.level}。
-	 */
-	public void resetForSync(int levelLength) {
-		volume = 0;
-		area.setEmpty();
-		cur = new int[Math.max(levelLength, 0)];
-		off = new int[Math.max(levelLength, 0)];
-	}
-
 	public void onBuildFlagMaps( Level l ){
 		//do nothing by default, only some blobs affect flags
 	}

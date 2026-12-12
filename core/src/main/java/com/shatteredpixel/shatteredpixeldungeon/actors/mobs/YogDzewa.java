@@ -29,7 +29,6 @@ import static com.shatteredpixel.shatteredpixeldungeon.Challenges.SBSG;
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Challenges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
-import com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp;
 import com.shatteredpixel.shatteredpixeldungeon.PaswordBadges;
 import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
@@ -200,13 +199,8 @@ public class YogDzewa extends Boss {
 
 			boolean terrainAffected = false;
 			HashSet<Char> affected = new HashSet<>();
-			Char aim = Mp.get().nearestPartyTarget(this);
-			if (aim == null) {
-				spend(TICK);
-				return true;
-			}
 			//delay fire on a rooted hero
-			if (!aim.rooted) {
+			if (!Dungeon.hero.rooted) {
 				for (int i : targetedCells) {
 					Ballistica b = new Ballistica(pos, i, Ballistica.WONT_STOP);
 					//shoot beams
@@ -261,11 +255,11 @@ public class YogDzewa extends Boss {
 				HashSet<Integer> affectedCells = new HashSet<>();
 				for (int i = 0; i < beams; i++){
 
-					int targetPos = aim.pos;
+					int targetPos = Dungeon.hero.pos;
 					if (i != 0){
 						do {
-							targetPos = aim.pos + PathFinder.NEIGHBOURS8[Random.Int(8)];
-						} while (Dungeon.level.trueDistance(pos, aim.pos)
+							targetPos = Dungeon.hero.pos + PathFinder.NEIGHBOURS8[Random.Int(8)];
+						} while (Dungeon.level.trueDistance(pos, Dungeon.hero.pos)
 								> Dungeon.level.trueDistance(pos, targetPos));
 					}
 					targetedCells.add(targetPos);
@@ -276,7 +270,7 @@ public class YogDzewa extends Boss {
 				//remove one beam if multiple shots would cause every cell next to the hero to be targeted
 				boolean allAdjTargeted = true;
 				for (int i : PathFinder.NEIGHBOURS9){
-					if (!affectedCells.contains(aim.pos + i) && Dungeon.level.passable[aim.pos + i]){
+					if (!affectedCells.contains(Dungeon.hero.pos + i) && Dungeon.level.passable[Dungeon.hero.pos + i]){
 						allAdjTargeted = false;
 						break;
 					}
@@ -293,8 +287,8 @@ public class YogDzewa extends Boss {
 				}
 
 				//don't want to overly punish players with slow move or attack speed
-				spend(GameMath.gate(TICK, (int)Math.ceil(aim.cooldown()), 3*TICK));
-				Mp.get().interruptPartyTarget(aim);
+				spend(GameMath.gate(TICK, (int)Math.ceil(Dungeon.hero.cooldown()), 3*TICK));
+				Dungeon.hero.interrupt();
 
 				abilityCooldown += Random.NormalFloat(MIN_ABILITY_CD, MAX_ABILITY_CD);
 				abilityCooldown -= (phase - 1);
@@ -312,7 +306,7 @@ public class YogDzewa extends Boss {
 				int spawnPos = -1;
 				for (int i : PathFinder.NEIGHBOURS8){
 					if (Actor.findChar(pos+i) == null){
-						if (spawnPos == -1 || Dungeon.level.trueDistance(aim.pos, spawnPos) > Dungeon.level.trueDistance(aim.pos, pos+i)){
+						if (spawnPos == -1 || Dungeon.level.trueDistance(Dungeon.hero.pos, spawnPos) > Dungeon.level.trueDistance(Dungeon.hero.pos, pos+i)){
 							spawnPos = pos + i;
 						}
 					}
@@ -322,7 +316,7 @@ public class YogDzewa extends Boss {
 				if (spawnPos == -1){
 					for (int i : PathFinder.NEIGHBOURS8){
 						if (Actor.findChar(pos+i) instanceof Sheep){
-							if (spawnPos == -1 || Dungeon.level.trueDistance(aim.pos, spawnPos) > Dungeon.level.trueDistance(aim.pos, pos+i)){
+							if (spawnPos == -1 || Dungeon.level.trueDistance(Dungeon.hero.pos, spawnPos) > Dungeon.level.trueDistance(Dungeon.hero.pos, pos+i)){
 								spawnPos = pos + i;
 							}
 						}
@@ -336,7 +330,7 @@ public class YogDzewa extends Boss {
 					summon.pos = spawnPos;
 					GameScene.add( summon );
 					Actor.add( new Pushing( summon, pos, summon.pos ) );
-					summon.beckon(aim.pos);
+					summon.beckon(Dungeon.hero.pos);
 					Dungeon.level.occupyCell(summon);
 
 					summonCooldown += Random.NormalFloat(MIN_SUMMON_CD, MAX_SUMMON_CD);

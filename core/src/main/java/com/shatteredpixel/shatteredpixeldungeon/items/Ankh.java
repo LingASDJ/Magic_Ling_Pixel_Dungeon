@@ -27,7 +27,6 @@ import com.shatteredpixel.shatteredpixeldungeon.effects.CellEmitter;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
 import com.shatteredpixel.shatteredpixeldungeon.items.quest.MIME;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
-import com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite.Glowing;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
@@ -66,12 +65,6 @@ public class Ankh extends Item {
 	@Override
 	public ArrayList<String> actions( Hero hero ) {
 		ArrayList<String> actions = super.actions(hero);
-		// 联合对抗防刷物资：十字架/祝福的十字架/创世神之心不能放下或扔出。
-		// 异界同战/各自为战每个世界独立，还原原版动作，不再扣掉按钮。
-		if (Mp.get().isCoopMode()) {
-			actions.remove( AC_DROP );
-			actions.remove( AC_THROW );
-		}
 		Waterskin waterskin = hero.belongings.getItem(Waterskin.class);
 		if (waterskin != null && waterskin.isFull() && !blessed){
 			if(getClass() != MIME.GOLD_FIVE.class){
