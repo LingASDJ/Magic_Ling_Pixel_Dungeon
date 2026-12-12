@@ -26,7 +26,6 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.huntress.S
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.ShadowClone;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.SmokeBomb;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.*;
-import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.ancity.AnomaloCaris;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.ancity.ThreeLeafBug;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.ancity.Turtle;
@@ -76,7 +75,6 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.gold.GoblinShaman;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.gold.Gorgon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.gold.HermitCrab;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.gold.HermitCrabNoShell;
-import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.gold.Mayfly;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.gold.Prisoner;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.gold.RoyalGuard;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.gold.TribemanOld;
@@ -204,6 +202,7 @@ import com.shatteredpixel.shatteredpixeldungeon.plants.Starflower;
 import com.shatteredpixel.shatteredpixeldungeon.plants.Stormvine;
 import com.shatteredpixel.shatteredpixeldungeon.plants.Sungrass;
 import com.shatteredpixel.shatteredpixeldungeon.plants.Swiftthistle;
+import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.watabou.utils.Bundle;
 import com.watabou.utils.DeviceCompat;
 
@@ -373,7 +372,7 @@ public enum Bestiary {
 				YogReal.class);
 
 		GOLDMOB.addEntities(
-				GnollBlind.class, Mayfly.class, OGPDLLS.class, OGPDZSLS.class, Slime_Qs.class,
+				GnollBlind.class, OGPDLLS.class, OGPDZSLS.class, Slime_Qs.class,
 				Slime_Sn.class, GiantWorm.class, HermitCrab.class, HermitCrabNoShell.class,
 
 				Prisoner.class, GnollThrower.class, BoomSkull.class,

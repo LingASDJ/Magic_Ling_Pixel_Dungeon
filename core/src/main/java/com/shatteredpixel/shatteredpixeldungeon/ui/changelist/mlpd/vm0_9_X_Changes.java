@@ -4,6 +4,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.PaswordBadges;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.gold.MayFlySprite;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.gold.TribemanOldSprite;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.lb.RivalSprite;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.PinkLingSprite;
@@ -155,6 +156,9 @@ public class vm0_9_X_Changes {
         changes = new ChangeInfo(Messages.get(ChangesScene.class, "new"), false, null);
         changes.hardlight(Window.TITLE_COLOR);
         changeInfos.add(changes);
+
+        changes.addButton(new ChangeButton(Icons.get(Icons.LANGS), ("语言更新：英文"),
+                ("英文翻译更新，目前覆盖率为99.08%，感谢英文翻译组团队。")));
 
         changes.addButton(new ChangeButton(Icons.get(Icons.DISPLAY_PORT), ("主界面大迭代"),
                 ("_-_ 主界面变为可实时试玩的演示世界：AI 自动演示，长按屏幕即可接管\n\n" +
@@ -337,6 +341,9 @@ public class vm0_9_X_Changes {
 
         changes.addButton(new ChangeButton(new Image(Assets.Interfaces.HERO_ICONS,32,16,16,16), ("片影惊鸿"),
                 ("片影惊鸿的伤害加成buff改成最高叠加3层叠加，满层后再触发则刷新持续时间")));
+
+        changes.addButton(new ChangeButton(new MayFlySprite(), ("蜉蝣移除"),
+                ("由于该生物造成卡死，经验证后不太好修复，且在金蝶模式中没有太大威胁，现移除。")));
     }
 
     public static void add_V0980_Changes(ArrayList<ChangeInfo> changeInfos ) {

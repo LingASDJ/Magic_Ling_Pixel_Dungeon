@@ -45,7 +45,6 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.gold.GnollTwilight;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.gold.GoblinShaman;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.gold.Gorgon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.gold.HermitCrab;
-import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.gold.Mayfly;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.gold.Prisoner;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.gold.RoyalGuard;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.gold.TribemanOld;
@@ -391,18 +390,18 @@ public class MobSpawner extends Actor {
 			case 2:
 				res = new ArrayList<>(Arrays.asList(FlowerSlime.class,
 						Rat.class, OGPDZSLS.class, OGPDLLS.class,
-						GnollBlind.class, Mayfly.class));
+						GnollBlind.class));
 				break;
 			case 3:
 				res = new ArrayList<>(Arrays.asList(FlowerSlime.class,
 						FlowerSlime.class,
-						Slime_Qs.class, Katydid.class, GiantWorm.class, Mayfly.class,
+						Slime_Qs.class, Katydid.class, GiantWorm.class,
 						ClearElemental.class,Crab.class,Swarm.class, HermitCrab.class));
 				break;
 			case 4:
 				res = new ArrayList<>(Arrays.asList(Katydid.class,
 						Slime_Sn.class, Slime_Red.class, HermitCrab.class, HermitCrab.class,
-						Slime_Orange.class,  GiantWorm.class, Mayfly.class,Crab.class));
+						Slime_Orange.class,  GiantWorm.class,Crab.class));
 				break;
 			case 5:
 				res = new ArrayList<>(Arrays.asList(FlowerSlime.class, FlowerSlime.class,Slime.class,Slime.class,Swarm.class,Crab.class));
