@@ -103,6 +103,10 @@ public class Swiftthistle extends Plant {
 		public void setLeft(float duration){
 			left = duration;
 		}
+
+		public float left(){
+			return left;
+		}
 		
 		@Override
 		public String desc() {

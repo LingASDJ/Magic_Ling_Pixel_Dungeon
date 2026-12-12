@@ -12,76 +12,93 @@ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.MissileSprite;
+import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.watabou.noosa.tweeners.AlphaTweener;
 import com.watabou.utils.Bundle;
 import com.watabou.utils.Callback;
-import com.watabou.utils.Random;
 
 public class MagicFlyBlade extends MissileWeapon {
-    boolean circleBackhit = false;
 
     {
         tier = 1;
         baseUses = Float.MAX_VALUE;
         image = ItemSpriteSheet.MAGIC_FLY_BLADE;
+        unique = true;
+    }
+
+    // TODO 额外力量伤害文本
+
+    @Override
+    public int STRReq(int lvl) {
+        return 9;
+    }
+
+    /// 远程攻击获得额外命中，近战范围内使用也不降低精准度
+    @Override
+    protected float adjacentAccFactor(Char owner, Char target) {
+        return Dungeon.level.adjacent(owner.pos, target.pos) ? 1.0f : 1.5f;
+    }
+
+    @Override
+    public float accuracyFactor(Char owner, Char target) {
+        int distance = owner.distance(target);
+        //每远1格 +10% 精准
+        distanceAccBonus = Math.max(0, distance - 1);
+        return super.accuracyFactor(owner, target);
     }
 
     @Override
     protected void onThrow( int cell ) {
 
-        MagicPower magicPower = Dungeon.hero.buff(MagicPower.class);
-        if(magicPower != null){
-            if(magicPower.getMagic() >= 1){
-                Char enemy = Actor.findChar( cell );
-                if (enemy == null || enemy == curUser) {
-                    parent = null;
-                    Splash.at( cell, 0xCC99FFFF, 1 );
-                } else {
-                    if (!curUser.shoot( enemy, this )) {
-                        Splash.at(cell, 0xCC99FFFF, 1);
-                    }
-                }
-                Buff.append(Dungeon.hero, MagicPowerReBack.class).setup(this, cell, Dungeon.hero.pos, Dungeon.depth, Dungeon.branch);
-                switch (Dungeon.hero.pointsInTalent(Talent.GUARDIAN_BLADE)){
-                    case 1:
-                        if(Random.Float()<=0.35f){
-                            //EMPTY METHOD
-                        } else {
-                            magicPower.usedMagic(1);
-                        }
-                    break;
-                    case 2:
-                        if(Random.Float()<=0.70f){
-                            //EMPTY METHOD
-                        } else {
-                            magicPower.usedMagic(1);
-                        }
-                    break;
-                    default:
-                        magicPower.usedMagic(1);
-                        break;
-                }
-
-            } else {
-                super.onThrow(cell);
-            }
-        } else {
+        Hero hero = Dungeon.hero;
+        MagicPower magicPower = hero == null ? null : hero.buff(MagicPower.class);
+        if (magicPower == null) {
             super.onThrow(cell);
+            return;
+        }
+        // 每次投掷消耗1点魔力，魔力不足时不能投掷
+        if (magicPower.getMagic() < 1f) {
+            GLog.w(Messages.get(this, "no_magic"));
+            return;
         }
 
+        Char enemy = Actor.findChar( cell );
+        if (enemy == null || enemy == curUser) {
+            parent = null;
+            Splash.at( cell, 0xCC99FFFF, 1 );
+        } else {
+            if (!curUser.shoot( enemy, this )) {
+                Splash.at(cell, 0xCC99FFFF, 1);
+            }
+        }
+        // 记录被命中的单位，回收时对它结算没骨倒钩（用 id 而不是格子，避免目标移动后打空）
+        MagicPowerReBack reBack = Buff.affect(hero, MagicPowerReBack.class);
+        reBack.setup(this, cell, hero.pos, Dungeon.depth, Dungeon.branch, enemy == null ? -1 : enemy.id());
+        magicPower.usedMagic(1,false);
     }
 
     @Override
     public int level() {
-        int level = Dungeon.hero == null ? 0 : Dungeon.hero.lvl/5;
-        if (curseInfusionBonus) level += 1 + level/6;
-        return level;
+        //成长：每4个玩家等级提升一级；强化等级仍然有效
+        int heroLevel = Dungeon.hero == null ? 0 : Dungeon.hero.lvl / 4;
+        return super.level() + heroLevel;
     }
 
     @Override
     public int buffedLvl() {
         //level isn't affected by buffs/debuffs
         return level();
+    }
+
+    @Override
+    public float durabilityPerUse() {
+        return 0f;
+    }
+
+    @Override
+    protected void decrementDurability() {
+        //铭刻了再生与坚韧铭文，永不磨损
+        durability = MAX_DURABILITY;
     }
 
 
@@ -142,15 +159,18 @@ public class MagicFlyBlade extends MissileWeapon {
         private int returnPos;
         private int returnDepth;
         private int returnBranch;
+        // 被命中的单位 id（-1 表示没有命中任何单位）
+        private int targetId = -1;
 
         private int left;
 
-        public void setup( MagicFlyBlade boomerang, int thrownPos, int returnPos, int returnDepth, int returnBranch){
+        public void setup( MagicFlyBlade boomerang, int thrownPos, int returnPos, int returnDepth, int returnBranch, int targetId){
             this.boomerang = boomerang;
             this.thrownPos = thrownPos;
             this.returnPos = returnPos;
             this.returnDepth = returnDepth;
             this.returnBranch = returnBranch;
+            this.targetId = targetId;
             left = 3;
         }
 
@@ -165,50 +185,84 @@ public class MagicFlyBlade extends MissileWeapon {
 
         @Override
         public boolean act() {
-            if (returnDepth == Dungeon.depth && returnBranch == Dungeon.branch){
-                left--;
-                if (left <= 0){
-                    final Char returnTarget = Actor.findChar(returnPos);
-                    final Char target = this.target;
-                    MissileSprite visual = ((MissileSprite) Dungeon.hero.sprite.parent.recycle(MissileSprite.class));
-                    visual.reset( thrownPos,
-                            returnPos,
-                            boomerang,
-                            new Callback() {
-                                @Override
-                                public void call() {
-                                    if (returnTarget == target){
-                                        if (target instanceof Hero && boomerang.doPickUp((Hero) target)) {
-                                            //grabbing the boomerang takes no time
-                                            ((Hero) target).spend(-TIME_TO_PICK_UP);
-                                        } else {
-                                            Dungeon.level.drop(boomerang, returnPos).sprite.drop();
-                                        }
+            Hero hero = Dungeon.hero;
+            // 英雄已不存在（死亡后清场等），没有可交付的对象
+            if (hero == null || hero.sprite == null || hero.sprite.parent == null) {
+                detach();
+                return false;
+            }
+            // 不在投掷时的那一层：暂停回收计时，既避免空转，也避免把飞刃丢到别的层
+            if (returnDepth != Dungeon.depth || returnBranch != Dungeon.branch){
+                spend(1f);
+                return true;
+            }
+            left--;
+            if (left > 0){
+                spend(0f);
+                return true;
+            }
 
-                                    } else if (returnTarget != null){
-                                        boomerang.circleBackhit = true;
-                                        if (((Hero)target).shoot( returnTarget, boomerang )) {
-                                            boomerang.decrementDurability();
-                                        }
-                                        if (boomerang.durability > 0) {
-                                            Dungeon.level.drop(boomerang, returnPos).sprite.drop();
-                                        }
-
-                                    } else {
-                                        Dungeon.level.drop(boomerang, returnPos).sprite.drop();
-                                    }
-                                    MagicPowerReBack.this.next();
-                                }
-                            });
-                    visual.alpha(0f);
-                    float duration = Dungeon.level.trueDistance(thrownPos, returnPos) / 20f;
-                    target.sprite.parent.add(new AlphaTweener(visual, 1f, duration));
+            // 召回同样要消耗1点魔力；魔力不足时飞刃留在原地
+            MagicPower mp = hero.buff(MagicPower.class);
+            if (mp != null) {
+                if (mp.getMagic() < 1f) {
+                    Dungeon.level.drop(boomerang, thrownPos).sprite.drop();
                     detach();
                     return false;
                 }
+                mp.usedMagic(1, false);
             }
-            spend( 0f );
-            return true;
+
+            // 没骨倒钩：从被命中的单位身上回收时额外造成物理伤害
+            // 用 id 定位而不是投掷时的格子，目标移动后依然能结算
+            int barb = hero.pointsInTalent(Talent.BONELESS_BARB);
+            if (barb > 0 && targetId >= 0) {
+                Actor found = Actor.findById(targetId);
+                if (found instanceof Char) {
+                    Char stuck = (Char) found;
+                    if (stuck != hero && stuck.isAlive()
+                            && stuck.alignment == Char.Alignment.ENEMY) {
+                        stuck.damage(2 + 2 * barb, hero, Char.DamageType.PHYSICAL);
+                    }
+                }
+            }
+
+            final Char returnTarget = Actor.findChar(returnPos);
+            final Char target = this.target;
+            MissileSprite visual = ((MissileSprite) hero.sprite.parent.recycle(MissileSprite.class));
+            visual.reset( thrownPos,
+                    returnPos,
+                    boomerang,
+                    new Callback() {
+                        @Override
+                        public void call() {
+                            if (returnTarget == target){
+                                if (target instanceof Hero && boomerang.doPickUp((Hero) target)) {
+                                    //grabbing the boomerang takes no time
+                                    ((Hero) target).spend(-TIME_TO_PICK_UP);
+                                } else {
+                                    Dungeon.level.drop(boomerang, returnPos).sprite.drop();
+                                }
+
+                            } else if (returnTarget != null){
+                                if (((Hero)target).shoot( returnTarget, boomerang )) {
+                                    boomerang.decrementDurability();
+                                }
+                                if (boomerang.durability > 0) {
+                                    Dungeon.level.drop(boomerang, returnPos).sprite.drop();
+                                }
+
+                            } else {
+                                Dungeon.level.drop(boomerang, returnPos).sprite.drop();
+                            }
+                            MagicPowerReBack.this.next();
+                        }
+                    });
+            visual.alpha(0f);
+            float duration = Dungeon.level.trueDistance(thrownPos, returnPos) / 20f;
+            target.sprite.parent.add(new AlphaTweener(visual, 1f, duration));
+            detach();
+            return false;
         }
 
         private static final String BOOMERANG = "boomerang";
@@ -216,6 +270,7 @@ public class MagicFlyBlade extends MissileWeapon {
         private static final String RETURN_POS = "return_pos";
         private static final String RETURN_DEPTH = "return_depth";
         private static final String RETURN_BRANCH = "return_branch";
+        private static final String TARGET_ID = "target_id";
 
         @Override
         public void storeInBundle(Bundle bundle) {
@@ -225,6 +280,7 @@ public class MagicFlyBlade extends MissileWeapon {
             bundle.put(RETURN_POS, returnPos);
             bundle.put(RETURN_DEPTH, returnDepth);
             bundle.put(RETURN_BRANCH, returnBranch);
+            bundle.put(TARGET_ID, targetId);
         }
 
         @Override
@@ -235,6 +291,7 @@ public class MagicFlyBlade extends MissileWeapon {
             returnPos = bundle.getInt(RETURN_POS);
             returnDepth = bundle.getInt(RETURN_DEPTH);
             returnBranch = bundle.contains(RETURN_BRANCH) ? bundle.getInt(RETURN_BRANCH) : 0;
+            targetId = bundle.contains(TARGET_ID) ? bundle.getInt(TARGET_ID) : -1;
         }
     }
 

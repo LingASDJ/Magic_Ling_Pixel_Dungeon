@@ -68,7 +68,6 @@ import com.shatteredpixel.shatteredpixeldungeon.windows.WndTitledMessage;
 import com.watabou.noosa.Image;
 import com.watabou.noosa.audio.Sample;
 import com.watabou.utils.Bundle;
-import com.watabou.utils.DeviceCompat;
 import com.watabou.utils.GameMath;
 import com.watabou.utils.PathFinder;
 import com.watabou.utils.Random;
@@ -174,10 +173,23 @@ public enum Talent {
 	FEIGNED_RETREAT(151, 4), EXPOSE_WEAKNESS(152, 4), COUNTER_ABILITY(153, 4),
 
 	//SpellSword T1
-	MAGIC_COMPRESSION(160),GUARDIAN_BLADE(161),ICE_LIBERATION(162),COLD_HARDY_CONSTITUTION(163),MALICIOUS_SPECULATION(164),
+	MAGIC_COMPRESSION(161),MAGICDAMAGE_MELEE(166),ICE_LIBERATION(162),COLD_HARDY_CONSTITUTION(163),MALICIOUS_SPECULATION(164),
 
 	//SpellSword T2
-	MAGICPOWER_FOOD(165),MAGICDAMAGE_MELEE(166),HIGHMAGIC_ANKH(167),BLOOD_RIVER(168),SHIELD_POWER(169),
+	MAGICPOWER_FOOD(165),HIGHMAGIC_ANKH(167),BLOOD_RIVER(168),SHIELD_POWER(169),
+	BONELESS_BARB(236, 2),
+
+	//SpellSword T3（通用）
+	MANA_NUTRITION(237, 3), MANA_RECYCLE(247, 3),
+	//SpellSword 奥法剑圣 T3
+	SWORD_MOMENTUM(230, 3), SWORD_MIND(231, 3), SWORD_WILL_ASCENSION(232, 3),
+	//SpellSword 超限魔武 T3
+	ENCHANTED_BODY(233, 3), MAGIC_POWER_BURST(234, 3), SPIRIT_TOUCH(235, 3),
+
+	//SpellSword T4（三个护甲技能的天赋）
+	WIDE_STORM(238, 4), BONE_CHILL(239, 4), MILLENNIUM_FROST(240, 4),
+	SWIFT_RIFT(241, 4), CURVED_RIFT(242, 4), KINETIC_CHARGE(243, 4),
+	DEMONIC_ENDLESS(244, 4), DEMONIC_VITALITY(245, 4), DEMONIC_WRATH(246, 4),
 
 	//universal T4
 	HEROIC_ENERGY(26, 4), //See icon() and title() for special logic for this one
@@ -906,12 +918,65 @@ public enum Talent {
 			super.detach();
 			MagicPower magicPower = Dungeon.hero.buff(MagicPower.class);
 			if(magicPower != null){
-				// 血河：+1=2魔力，+2=23魔力
-				int mp = hero.pointsInTalent(BLOOD_RIVER) == 1 ? 2 : 23;
-				magicPower.getCountMagic(mp);
+				// 血液涌动：1级回 2 魔力，2级回 3 魔力
+				int mp = hero.pointsInTalent(BLOOD_RIVER) == 1 ? 2 : 3;
+				magicPower.getCountMagic(mp, true);
+			} else {
+				// 其他职业：延迟后回复 3/5 生命
+				int heal = hero.pointsInTalent(BLOOD_RIVER) >= 2 ? 5 : 3;
+				hero.HP = Math.min(hero.HT, hero.HP + heal);
 			}
 		}
 	};
+
+	// 魔力一餐（其他职业）：进食后获得 8/12 点不衰减护盾
+	public static class MagicMealShield extends ShieldBuff {
+		{
+			type = buffType.POSITIVE;
+		}
+
+		@Override
+		public boolean act() {
+			if (target != null && target.isAlive()) {
+				spend(TICK);
+				return true;
+			}
+			detach();
+			return true;
+		}
+
+		@Override
+		public int icon() {
+			return BuffIndicator.ARMOR;
+		}
+
+		@Override
+		public String desc() {
+			return Messages.get(this, "desc", shielding());
+		}
+	}
+
+	// 废能利用（其他职业）的冷却
+	public static class ArcaneWasteCooldown extends FlavourBuff {
+		{
+			type = buffType.NEUTRAL;
+		}
+
+		@Override
+		public int icon() {
+			return BuffIndicator.TIME;
+		}
+
+		@Override
+		public String toString() {
+			return Messages.get(this, "name");
+		}
+
+		@Override
+		public String desc() {
+			return Messages.get(this, "desc", dispTurns(visualcooldown()));
+		}
+	}
 
 	public static class PatientStrikeTracker extends Buff {
 		public int pos;
@@ -1304,7 +1369,11 @@ public enum Talent {
 		if(hero.hasTalent(MAGICPOWER_FOOD)){
 			MagicPower magicPower = Dungeon.hero.buff(MagicPower.class);
 			if(magicPower != null){
-				magicPower.getCountMagic(2 + 2 * hero.pointsInTalent(MAGICPOWER_FOOD));
+				magicPower.getCountMagic(2 + 2 * hero.pointsInTalent(MAGICPOWER_FOOD), true);
+			} else if (hero.buff(MagicMealShield.class) == null){
+				// 其他职业：8/12 点不衰减护盾
+				int shield = hero.pointsInTalent(MAGICPOWER_FOOD) >= 2 ? 12 : 8;
+				Buff.affect(hero, MagicMealShield.class).setShield(shield);
 			}
 		}
 	}
@@ -1342,12 +1411,14 @@ public enum Talent {
 		if (item instanceof MeleeWeapon){
 			factor *= 1f + 1.5f*hero.pointsInTalent(ADVENTURERS_INTUITION); //instant at +2 (see onItemEquipped)
 			factor *= 1f + 0.75f*hero.pointsInTalent(VETERANS_INTUITION);
-			factor *= 1f + 0.25f * hero.pointsInTalent(MALICIOUS_SPECULATION);
 		}
 		// Affected by both Warrior(2.5x/inst.) and Duelist(1.75x/2.5x) talents
 		if (item instanceof Armor){
 			factor *= 1f + 0.75f*hero.pointsInTalent(ADVENTURERS_INTUITION);
 			factor *= 1f + hero.pointsInTalent(VETERANS_INTUITION); //instant at +2 (see onItemEquipped)
+		}
+		// 恶意揣测：武器（含投掷武器）与护甲的鉴定速度 125%/150%
+		if (item instanceof Weapon || item instanceof Armor){
 			factor *= 1f + 0.25f * hero.pointsInTalent(MALICIOUS_SPECULATION);
 		}
 		// 3x/instant for Mage (see Wand.wandUsed())
@@ -1458,6 +1529,70 @@ public enum Talent {
 		}
 	}
 
+	/**
+	 * 恶意揣测：装备前的拦截。
+	 * 发现未鉴定的诅咒时阻止本次穿戴、揭示诅咒并消耗一次触发机会。
+	 * @return true 表示本次穿戴应被撤销
+	 */
+	public static boolean maliciousSpeculationBlock( Hero hero, Item item ){
+		if (hero == null || item == null) return false;
+		int points = hero.pointsInTalent(MALICIOUS_SPECULATION);
+		if (points <= 0) return false;
+		if (!item.cursed || item.cursedKnown) return false;
+
+		boolean applicable = item instanceof Weapon || item instanceof Armor;
+		if (points >= 2 && (item instanceof Ring || item instanceof Artifact)){
+			applicable = true;
+		}
+		if (!applicable) return false;
+
+		MaliciousSpeculationTracker tracker = Buff.affect(hero, MaliciousSpeculationTracker.class);
+		int max = points >= 2 ? 6 : 3;
+		if (tracker.uses >= max){
+			return false;
+		}
+		tracker.uses++;
+
+		item.cursedKnown = true;
+
+		String curse = null;
+		if (item instanceof Weapon){
+			Weapon w = (Weapon) item;
+			if (w.enchantment != null) curse = w.enchantment.name();
+		} else if (item instanceof Armor){
+			Armor a = (Armor) item;
+			if (a.glyph != null) curse = a.glyph.name();
+		}
+		if (curse == null) curse = Messages.get(Talent.class, "er_curse");
+
+		GameScene.show(new WndTitledMessage(new ItemSprite(item.image),
+				Messages.get(Talent.class, "er_id"),
+				Messages.get(Talent.class, "er_ik", item.name(), curse)));
+		return true;
+	}
+
+	public static class MaliciousSpeculationTracker extends Buff {
+		{
+			type = buffType.NEUTRAL;
+		}
+
+		public int uses;
+
+		private static final String USES = "uses";
+
+		@Override
+		public void storeInBundle( Bundle bundle ) {
+			super.storeInBundle(bundle);
+			bundle.put(USES, uses);
+		}
+
+		@Override
+		public void restoreFromBundle( Bundle bundle ) {
+			super.restoreFromBundle(bundle);
+			uses = bundle.getInt(USES);
+		}
+	}
+
 	public static void onItemEquipped( Hero hero, Item item ){
 		boolean identify = false;
 		if (hero.pointsInTalent(VETERANS_INTUITION) == 2 && item instanceof Armor){
@@ -1475,31 +1610,6 @@ public enum Talent {
 
 		if (identify && !ShardOfOblivion.passiveIDDisabled()){
 			item.identify();
-		}
-
-		if (hero.hasTalent(MALICIOUS_SPECULATION)){
-			if(item.cursed && !item.isIdentified() && Dungeon.hero.pointsInTalent(MALICIOUS_SPECULATION) >= 2){
-				if((item instanceof Ring)){
-					Buff.affect(hero, MagicImmune.class, 1f);
-					((Ring) item).doUnequip(hero,true,true);
-					GameScene.scene.add(new WndTitledMessage(new ItemSprite(item.image),Messages.get(Talent.class,"er_id"),Messages.get(Talent.class,"er_ik", item.name(), null)));
-				} else if((item instanceof Artifact)) {
-					Buff.affect(hero, MagicImmune.class, 1f);
-					((Artifact) item).doUnequip(hero, true, true);
-					GameScene.scene.add(new WndTitledMessage(new ItemSprite(item.image), Messages.get(Talent.class, "er_id"), Messages.get(Talent.class, "er_ik", item.name() , null)));
-				}
-			}
-			if(item.cursed && !item.isIdentified() && Dungeon.hero.pointsInTalent(MALICIOUS_SPECULATION) >= 1){
-				if((item instanceof Weapon)){
-					Buff.affect(hero, MagicImmune.class, 1f);
-					((Weapon) item).doUnequip(hero,true,true);
-					GameScene.scene.add(new WndTitledMessage(new ItemSprite(item.image),Messages.get(Talent.class,"er_id"),Messages.get(Talent.class,"er_ik", item.name(), ((Weapon) item).enchantment.name())));
-				} else if((item instanceof Armor)) {
-					Buff.affect(hero, MagicImmune.class, 1f);
-					((Armor) item).doUnequip(hero, true, true);
-					GameScene.scene.add(new WndTitledMessage(new ItemSprite(item.image), Messages.get(Talent.class, "er_id"), Messages.get(Talent.class, "er_ik", item.name() ,((Armor) item).glyph.name())));
-				}
-			}
 		}
 
 	}
@@ -1572,8 +1682,25 @@ public enum Talent {
 	 */
 	public static void onEnemyKilledByHero(Hero hero) {
 
-		if (hero == null
-				|| hero.subClass != HeroSubClass.PHANTOM_HUNTER) {
+		if (hero == null) {
+			return;
+		}
+
+		// 魔力回收：击杀回复 2/4/6 魔力；其他职业改为神器充能
+		int recycle = hero.pointsInTalent(MANA_RECYCLE);
+		if (recycle > 0) {
+			MagicPower magicPower = hero.buff(MagicPower.class);
+			// 检查magicPower的存在性与检查职业是否为魔剑士及其衍生是等价的，并且事实上前者语义更精准
+			if (magicPower != null) {
+				magicPower.getCountMagic(2 * recycle, true);
+			} else {
+				for (Artifact artifact : hero.belongings.getAllItems(Artifact.class)) {
+					artifact.charge(hero, recycle);
+				}
+			}
+		}
+
+		if (hero.subClass != HeroSubClass.PHANTOM_HUNTER) {
 			return;
 		}
 
@@ -1804,9 +1931,7 @@ public enum Talent {
 				Collections.addAll(tierTalents, STRENGTHENING_MEAL, ADVENTURERS_INTUITION, PATIENT_STRIKE, AGGRESSIVE_BARRIER);
 				break;
 			case SPELLSWORD:
-				if(DeviceCompat.isDebug()){
-					Collections.addAll(tierTalents,	MAGIC_COMPRESSION,MAGICDAMAGE_MELEE,ICE_LIBERATION,COLD_HARDY_CONSTITUTION,MALICIOUS_SPECULATION);
-				}
+				Collections.addAll(tierTalents,	MAGIC_COMPRESSION,MAGICDAMAGE_MELEE,ICE_LIBERATION,COLD_HARDY_CONSTITUTION,MALICIOUS_SPECULATION);
 				break;
 		}
 		for (Talent talent : tierTalents){
@@ -1835,9 +1960,7 @@ public enum Talent {
 				Collections.addAll(tierTalents, FOCUSED_MEAL, LIQUID_AGILITY, WEAPON_RECHARGING, LETHAL_HASTE, SWIFT_EQUIP);
 				break;
 			case SPELLSWORD:
-				if(DeviceCompat.isDebug()){
-					Collections.addAll(tierTalents,	MAGICPOWER_FOOD,GUARDIAN_BLADE,HIGHMAGIC_ANKH,BLOOD_RIVER,SHIELD_POWER);
-				}
+				Collections.addAll(tierTalents,	MAGICPOWER_FOOD,BONELESS_BARB,HIGHMAGIC_ANKH,BLOOD_RIVER,SHIELD_POWER);
 				break;
 		}
 		for (Talent talent : tierTalents){
@@ -1864,6 +1987,9 @@ public enum Talent {
 				break;
 			case DUELIST:
 				Collections.addAll(tierTalents, PRECISE_ASSAULT, DEADLY_FOLLOWUP);
+				break;
+			case SPELLSWORD:
+				Collections.addAll(tierTalents, MANA_NUTRITION, MANA_RECYCLE);
 				break;
 		}
 		for (Talent talent : tierTalents){
@@ -1928,6 +2054,12 @@ public enum Talent {
 				break;
 			case MONK:
 				Collections.addAll(tierTalents, UNENCUMBERED_SPIRIT, MONASTIC_VIGOR, COMBINED_ENERGY);
+				break;
+			case ARCANE_SWORD_SAINT:
+				Collections.addAll(tierTalents, SWORD_MOMENTUM, SWORD_MIND, SWORD_WILL_ASCENSION);
+				break;
+			case OVERLIMIT_MAGIC_WARRIOR:
+				Collections.addAll(tierTalents, ENCHANTED_BODY, MAGIC_POWER_BURST, SPIRIT_TOUCH);
 				break;
 		}
 		for (Talent talent : tierTalents){

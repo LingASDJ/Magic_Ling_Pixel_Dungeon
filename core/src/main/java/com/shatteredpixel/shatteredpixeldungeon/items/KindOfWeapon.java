@@ -131,6 +131,11 @@ abstract public class KindOfWeapon extends EquipableItem {
 	
 	@Override
 	public boolean doEquip( Hero hero ) {
+		// 恶意揣测：穿上前拦截未知诅咒
+		if (Talent.maliciousSpeculationBlock(hero, this)) {
+			hero.spendAndNext( TIME_TO_EQUIP );
+			return false;
+		}
 		boolean wasInInv = hero.belongings.contains(this);
 		detachAll( hero.belongings.backpack );
 		
@@ -175,6 +180,11 @@ abstract public class KindOfWeapon extends EquipableItem {
 	}
 
 	public boolean equipSecondary( Hero hero ){
+		// 恶意揣测：穿上前拦截未知诅咒
+		if (Talent.maliciousSpeculationBlock(hero, this)) {
+			hero.spendAndNext( TIME_TO_EQUIP );
+			return false;
+		}
 		boolean wasInInv = hero.belongings.contains(this);
 		detachAll( hero.belongings.backpack );
 
