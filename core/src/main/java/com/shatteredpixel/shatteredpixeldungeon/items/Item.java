@@ -893,7 +893,12 @@ public class Item implements Bundlable {
 
 		final float delay = castDelay(user, dst);
 
-		if (enemy != null) {
+		// 联机：队友的 GuestHeroProxy 只有不可见的占位精灵（SheepSprite），
+		// 用它做投掷终点会让投掷动画飞向 (0,0) 等错误方向。此时改用格子坐标，
+		// 实际伤害/命中仍由 onThrow(cell) 结算。
+		boolean aimAtSprite = enemy != null && enemy.sprite != null
+				&& !(enemy instanceof com.shatteredpixel.shatteredpixeldungeon.multiplayer.GuestHeroProxy);
+		if (aimAtSprite) {
 			((MissileSprite) user.sprite.parent.recycle(MissileSprite.class)).
 					reset(user.sprite,
 							enemy.sprite,

@@ -112,7 +112,10 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition;
 import com.shatteredpixel.shatteredpixeldungeon.levels.minilevels.MiniBossLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.minilevels.MiniSkyShadowBossLevel;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Beam;
+import com.shatteredpixel.shatteredpixeldungeon.effects.CellEmitter;
 import com.shatteredpixel.shatteredpixeldungeon.effects.MagicMissile;
+import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
+import com.shatteredpixel.shatteredpixeldungeon.effects.particles.SmokeParticle;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap;
 import com.shatteredpixel.shatteredpixeldungeon.plants.Plant;
 import com.shatteredpixel.shatteredpixeldungeon.plants.Swiftthistle;
@@ -496,7 +499,7 @@ public class Mp {
      *      BOSS_STAIRS_REQ/STATE/CANCEL（联合对抗 Boss 楼梯等待，取消同意即传送）；
      *      共享回合判定改用自然视野（排除灵视/魔能透视误触发）。
      */
-    public static final int MP_PROTOCOL_VERSION = 152;
+    public static final int MP_PROTOCOL_VERSION = 154;
 
     /** 大同步线调试日志开关：-Dmlpd.sync.debug=true。默认关闭，避免正常联机刷屏。 */
     public static final boolean SYNC_DEBUG = Boolean.getBoolean("mlpd.sync.debug");
@@ -701,6 +704,14 @@ public class Mp {
         /** 团建线：房主侧每个访客的有界发送队列，慢客户端不会阻塞房主。 */
         volatile ArrayBlockingQueue<OutboundFrame> outQueue;
         volatile Thread writer;
+        /**
+         * 单个 peer 的 socket 写入锁。
+         *
+         * <p>发送队列线程、SYNC_SEND_EXECUTOR、收发线程都可能直接写同一个
+         * DataOutputStream；不串行化时两帧字节会交错，表现为随机的
+         * “握手超时/房主断开连接”。所有 writeFrame 都必须持有该锁。</p>
+         */
+        final Object writeLock = new Object();
         Hero remote;
         HeroSprite remoteSprite;
         RenderedTextBlock nameLabel;         // 幽灵正上方的名字
@@ -1224,7 +1235,8 @@ public class Mp {
 
     // ---------------------------------------------------------------- 任务型 NPC（全局只触发一次）
     /** depth|branch|类名 → 触发它的玩家 id（房主权威并广播；触发者本人仍可继续交付任务）。 */
-    private final HashMap<String, Integer> npcTriggeredKeys = new HashMap<>();
+    /** NPC 键 → 触发者稳定标识（房主 UUID / 访客 UUID；重连后仍能对应同一人）。 */
+    private final HashMap<String, String> npcTriggeredKeys = new HashMap<>();
     private final Object npcSyncLock = new Object();
 
     private static final class PendingPickup {
@@ -1251,6 +1263,11 @@ public class Mp {
     private int blobCacheBranch = Integer.MIN_VALUE;
     /** 上次范围效果同步的时间（毫秒）。 */
     private long lastBlobSyncAt = 0L;
+    /** 访客重复触发 Boss 层脚本时的请求节流。 */
+    private long lastBossProgressReqAt = 0L;
+    /** 房主待执行的 Boss 层脚本请求（等于 Integer.MIN_VALUE 表示无）。 */
+    private volatile int pendingBossProgressDepth = Integer.MIN_VALUE;
+    private volatile int pendingBossProgressBranch = 0;
     /** 上次强制全量发送范围效果的时间（毫秒）。 */
     private long lastBlobFullAt = 0L;
     /** 变化检测/发送间隔：400ms 足以覆盖一次药水/陷阱的完整效果。 */
@@ -1297,6 +1314,20 @@ public class Mp {
     private final ArrayList<GuestHeroProxy> guestProxies = new ArrayList<>();
     /** 访客端的怪物镜像：房主 mob.id() → 本地镜像。 */
     private final HashMap<Integer, Mob> guestMobMirrors = new HashMap<>();
+    /** 友方召唤物同步：网络 id → 远端镜像（非所有者客户端）。 */
+    private final HashMap<Integer, Mob> allyMirrors = new HashMap<>();
+    /** 本机拥有并负责上报的友方召唤物：Actor id → 网络 id。 */
+    private final HashMap<Integer, Integer> localAllyMobs = new HashMap<>();
+    /** 进入本层时已存在的友方单位（层档自带，不再重复广播）。 */
+    private final HashSet<Integer> allyBaselineIds = new HashSet<>();
+    private int allyBaselineCode = Integer.MIN_VALUE;
+    private int allyNetSeq = 0;
+    private static final int ALLY_EVENT_SPAWN = 0;
+    private static final int ALLY_EVENT_UPDATE = 1;
+    private static final int ALLY_EVENT_REMOVE = 2;
+    private static final long ALLY_SYNC_INTERVAL_MS = 500L;
+    private static final int MAX_ALLY_SYNC = 64;
+    private long lastAllySyncAt = 0L;
     /** 访客待应用的怪物状态。 */
     private final ConcurrentLinkedQueue<MobStatePayload> pendingGuestMobStates = new ConcurrentLinkedQueue<>();
     /** 房主待处理的访客伤害请求。 */
@@ -1580,6 +1611,8 @@ public class Mp {
     private volatile Socket lobbySocket;
     /** 房主控制连接的输出流（与心跳共用，避免并发写字节交错）。 */
     private volatile DataOutputStream lobbyOut;
+    /** 加入房间被服务器以 ERR PASSWORD 拒绝时，记住房间号供大厅重新弹出密码框。 */
+    private volatile String pendingPasswordPromptCode = null;
 
     // ---------------------------------------------------------------- 房间预开局状态（大厅/房间界面）
 
@@ -1626,6 +1659,11 @@ public class Mp {
     private volatile Difficulty.HardStorage roomRulesDifficulty = null;
     /** 新建档在 Dungeon.init() 后需要复位的 overrideSeed。 */
     private volatile boolean roomSeedPending = false;
+    /**
+     * 本机 overrideSeed 并不是“自定义种子”时，Dungeon.init() 之后要恢复的
+     * customSeedText（空串=普通随机/房间随机种子，不应显示绿色自定义种子标识）。
+     */
+    private volatile String seedOverrideCustomText = "";
     /** 新建档首次进入 GameScene 时需要落盘一次。 */
     private volatile boolean pendingRoomSaveWrite = false;
     /** 房间列表缓存与请求状态。 */
@@ -1856,6 +1894,10 @@ public class Mp {
         public int playerId;
         public String name;
         public long expireAt;
+        /** 0=固定坐标；1=怪物（targetNetId 为房主/主控端 mob id）；2=友方单位。 */
+        public int targetKind = 0;
+        /** 被标记实体的网络 id；-1 表示固定坐标。 */
+        public int targetNetId = -1;
     }
 
     /** PVP_STATE：交战双方/当前回合/剩余时间。 */
@@ -2434,6 +2476,20 @@ public class Mp {
         return roomMode == RoomMode.CROSS;
     }
 
+    /**
+     * 第 0 层（营地）完全隔离：任务 NPC/商店/奖励状态按玩家各自结算，
+     * 不参与全局 NPC 只触发一次、层档上传/楼层主控、陷阱/植物/地形/物品同步。
+     * 行为对齐“各自为战”，但玩家幽灵/聊天/房间仍正常。
+     */
+    public boolean isIsolatedFloor() {
+        return Dungeon.level != null && Dungeon.depth == 0 && Dungeon.branch == 0;
+    }
+
+    /** 指定层是否为隔离的第 0 层（不依赖当前 Dungeon 状态）。 */
+    public static boolean isIsolatedDepth(int depth, int branch) {
+        return depth == 0 && branch == 0;
+    }
+
     /** 本机是否正在创建异界同战随机世界（显示“正在创建存档”提示）。 */
     public boolean isCrossCreatingWorld() {
         return crossCreatingWorld;
@@ -2553,7 +2609,7 @@ public class Mp {
         if (raw.isEmpty()) return;
         long now = System.currentTimeMillis();
         synchronized (this) {
-            if (roomListLoading || now - lastRoomListRequest < 2000L) return;
+            if (roomListLoading || now - lastRoomListRequest < 1000L) return;
             roomListLoading = true;
             lastRoomListRequest = now;
         }
@@ -3949,7 +4005,10 @@ public class Mp {
         }
         for (Peer p : snapshot) {
             if (p.id <= 0) continue;
-            list.add(new RoomPlayerInfo(p.id, displayName(p.name), p.heroClass, p.skin, false,
+            // HELLO 尚未到达时不要用默认名“玩家”占位：等名字到了再出现在列表里，
+            // 避免房间/玩家列表短暂出现多个同名“玩家”。
+            if (p.name == null || p.name.trim().isEmpty()) continue;
+            list.add(new RoomPlayerInfo(p.id, p.name.trim(), p.heroClass, p.skin, false,
                     p.uuid, p.badges, p.allBadges, p.admin, p.highestScore));
         }
         return list;
@@ -4054,10 +4113,12 @@ public class Mp {
         roomSave = new RoomSaveInfo(true, save.slot, save.seed, save.isNew,
                 save.hostClass, save.depth, save.level, true, true);
         hostInGame = true;
-        // 新开一局：重置“任务型 NPC 全局只触发一次”的记录（本次会话内保持）。
+        // 新开一局：重置“任务型 NPC 全局只触发一次”的记录，再按目标世界种子
+        // 从磁盘恢复（重开房间/继续同一存档时保留之前的触发状态）。
         synchronized (npcSyncLock) {
             npcTriggeredKeys.clear();
         }
+        loadNpcTriggered(save.seed);
         resetSpecialBossVoteState();
         ensureVoteDoneWorld(save.seed);
         synchronized (peers) {
@@ -4073,6 +4134,9 @@ public class Mp {
         if (save.isNew) {
             Dungeon.daily = false;
             Dungeon.dailyReplay = false;
+            // 只有房主真的输入了自定义种子才保留绿色自定义种子标识；
+            // 房间随机新档使用 overrideSeed 仅为了固定本局种子，不能当成自定义种子。
+            seedOverrideCustomText = roomWorldCustomSeed == null ? "" : roomWorldCustomSeed;
             Dungeon.overrideSeed = save.seed;
             roomSeedPending = true;
             pendingRoomSaveWrite = true;
@@ -4107,6 +4171,11 @@ public class Mp {
     /** InterlevelScene 在 Dungeon.init() 之后调用：复位一次性新档种子覆盖。 */
     public void onHostSeedConsumed() {
         if (roomSeedPending) {
+            // Dungeon.init() 会把 overrideSeed 的“种子码”写进 customSeedText，
+            // 这会让房间随机新档被判定成自定义种子（绿色楼梯标识）。
+            // 这里恢复成本局真实的自定义种子文本（随机档为空）。
+            Dungeon.customSeedText = seedOverrideCustomText == null
+                    ? "" : seedOverrideCustomText;
             Dungeon.overrideSeed = -1;
             roomSeedPending = false;
         }
@@ -4138,6 +4207,8 @@ public class Mp {
         GamesInProgress.curSlot = slot;
         Dungeon.hero = null;
         ActionIndicator.action = null;
+        // 重生保留原世界的自定义种子标识（不能把 overrideSeed 当成自定义种子）。
+        seedOverrideCustomText = Dungeon.customSeedText == null ? "" : Dungeon.customSeedText;
         Dungeon.overrideSeed = seed;
         roomSeedPending = true;
         pendingState = null;
@@ -4653,7 +4724,15 @@ public class Mp {
         roomRoster = Collections.unmodifiableList(p.players);
         for (RoomPlayerInfo r : p.players) {
             if (r.id == myId) continue;
-            applyPeerIdentity(peerFor(r.id), r.heroClass, r.skin);
+            Peer pp = peerFor(r.id);
+            // 让访客/楼层主控也拿到其他玩家的稳定 UUID 和名字，
+            // 窃魂者归属、队伍 HUD、回合盘都依赖这些信息。
+            if (r.uuid != null && !r.uuid.isEmpty()) pp.uuid = r.uuid;
+            if ((pp.name == null || pp.name.trim().isEmpty())
+                    && r.name != null && !r.name.trim().isEmpty()) {
+                pp.name = r.name;
+            }
+            applyPeerIdentity(pp, r.heroClass, r.skin);
         }
         if (oldSeed != roomSave.seed) {
             guestLockCacheValid = false;
@@ -4846,9 +4925,17 @@ public class Mp {
             if (running) {
                 String detail = (t.getMessage() != null && !t.getMessage().isEmpty())
                         ? t.getMessage() : t.getClass().getSimpleName();
+                final boolean passwordRequired = detail.startsWith("ERR ")
+                        && "PASSWORD".equals(detail.substring(4).trim());
                 final String msg = detail.startsWith("ERR ")
                         ? serverErrorText(detail)
                         : Messages.get(Mp.class, "server_err_connect");
+                if (passwordRequired) {
+                    // 旧大厅服务器不会在 LIST 里给 locked 字段；只有 JOIN 后才会
+                    // 返回 ERR PASSWORD。这里回大厅并重新弹出密码输入框，
+                    // 而不是让玩家看到“房主断开连接”。
+                    pendingPasswordPromptCode = room;
+                }
                 status = msg;
                 connected = false;
                 running = false;   // 与直连 join 一致：避免版本握手超时覆盖失败原因
@@ -4863,6 +4950,13 @@ public class Mp {
                 try { s.close(); } catch (IOException ignored) {}
             }
         }
+    }
+
+    /** 取出“需要重新输入密码”的房间号（大厅场景消费一次）。 */
+    public String consumePasswordPromptCode() {
+        String code = pendingPasswordPromptCode;
+        pendingPasswordPromptCode = null;
+        return code;
     }
 
     /** 房主侧：收到 GUEST 后连接服务器数据端口，配对成功后登记为访客 peer。 */
@@ -4883,6 +4977,15 @@ public class Mp {
             data.setSoTimeout(0);
             synchronized (peers) {
                 if (!running || !serverMode || peers.size() >= roomMaxPlayers - 1) {
+                    // 服务器可能还没应用 MAXPLAYERS（旧大厅），或者多人同时点击加入；
+                    // 这里明确回 FULL，让被拒访客看到“房间已满”而不是一直等待/超时。
+                    try {
+                        DataOutputStream rejectOut =
+                                new DataOutputStream(data.getOutputStream());
+                        writeFrame(rejectOut, Proto.FULL, new byte[0]);
+                        rejectOut.flush();
+                    } catch (Throwable ignored) {
+                    }
                     try { data.close(); } catch (IOException ignored) {}
                     return;
                 }
@@ -5010,9 +5113,10 @@ public class Mp {
         }
     }
 
-    private Peer setupPeer(Socket s) throws IOException {
+    private Peer setupPeer(Socket s, int id) throws IOException {
         Peer p = new Peer();
         p.sock = s;
+        p.id = id;   // 必须在启动 recv 线程前赋值：HELLO 可能先于注册完成到达
         s.setTcpNoDelay(true);
         p.in = new DataInputStream(s.getInputStream());
         p.out = new DataOutputStream(s.getOutputStream());
@@ -5031,8 +5135,7 @@ public class Mp {
      * @throws IOException 初始化或发送握手帧失败。
      */
     private void addHostedPeer(Socket s, int id) throws IOException {
-        Peer p = setupPeer(s);
-        p.id = id;
+        Peer p = setupPeer(s, id);
         synchronized (peers) {
             peers.add(p);
         }
@@ -5095,7 +5198,9 @@ public class Mp {
                     OutboundFrame f = queue.take();
                     if (debugDropFrame(f.type)) continue;
                     debugSendDelay();
-                    writeFrame(p.out, f.type, f.payload);
+                    synchronized (p.writeLock) {
+                        writeFrame(p.out, f.type, f.payload);
+                    }
                     p.perfFrames++;
                     p.perfBytes += f.payload.length;
                 }
@@ -5135,8 +5240,7 @@ public class Mp {
      * @throws IOException 初始化或发送握手帧失败。
      */
     private void addClientPeer(Socket s) throws IOException {
-        Peer hp = setupPeer(s);
-        hp.id = HOST_ID;   // 访客侧唯一固定的房主 peer
+        Peer hp = setupPeer(s, HOST_ID);   // 访客侧唯一固定的房主 peer
         synchronized (peers) {
             peers.add(hp);
         }
@@ -5269,6 +5373,7 @@ public class Mp {
             Dungeon.overrideSeed = -1;
             roomSeedPending = false;
         }
+        seedOverrideCustomText = "";
         pendingRoomSaveWrite = false;
         selectingRoomSave = false;
         roomNewGameSlot = -1;
@@ -5306,6 +5411,12 @@ public class Mp {
         } catch (Throwable t) {
             if (running) {
                 boolean hostLost = (role == Role.CLIENT && p.id == HOST_ID);
+                // 保留底层异常，用于区分“房主主动关闭/网络中断/协议错误”，
+                // 避免所有断线都只显示同一句“房主断开了连接”。
+                String failureDetail = t.getMessage();
+                if (failureDetail == null || failureDetail.trim().isEmpty()) {
+                    failureDetail = t.getClass().getSimpleName();
+                }
                 stopPeerWriter(p);
                 synchronized (peers) { peers.remove(p); }
                 if (isHost() && p.id > 0) {
@@ -5328,7 +5439,9 @@ public class Mp {
                     // 版本不匹配/握手超时：保留具体原因，不覆盖成通用的“断线”提示
                     status = p.versionError;
                 } else if (hostLost) {
-                    status = Messages.get(Mp.class, "reason_host_lost");
+                    status = p.pingTimeout
+                            ? Messages.get(Mp.class, "reason_network")
+                            : Messages.get(Mp.class, "reason_host_lost_detail", failureDetail);
                 } else if (role == Role.CLIENT && kickedByHost) {
                     status = Messages.get(Mp.class, "reason_kicked");
                 } else if (p.kicked) {
@@ -5368,8 +5481,9 @@ public class Mp {
                 if (hostLost && !kickedByHost && p.versionError == null) {
                     // 房主卡退/关游戏/网络中断：访客保存自己并回标题，弹窗说明原因。
                     // pingTimeout=true 说明断线前已经有一轮 PING 无回应，更可能是网络问题。
-                    handleHostLost(Messages.get(Mp.class,
-                            p.pingTimeout ? "reason_network" : "reason_host_lost"));
+                    handleHostLost(p.pingTimeout
+                            ? Messages.get(Mp.class, "reason_network")
+                            : Messages.get(Mp.class, "reason_host_lost_detail", failureDetail));
                 } else if (role == Role.CLIENT && !connected && !kickedByHost) {
                     // 其他断连情况：访客回标题（被 /kick 的由 KICKED 帧统一处理）
                     Game.runOnRenderThread(() -> {
@@ -5610,6 +5724,8 @@ public class Mp {
                             sendToOthers(p, Proto.JOIN, encodeJoin(p.id, name));
                             roomStateDirty = true;
                             roomUiVersion.incrementAndGet();
+                            // 名字到达后立即刷新房间状态，不必等下一次 10 秒兜底心跳。
+                            if (serverMode) broadcastRoomState();
                         }
                     }
                     break;
@@ -5617,9 +5733,19 @@ public class Mp {
                 case Proto.VERSION: {
                     synchronized (p) {
                         if (p.versionChecked) return;   // 已超时关闭或重复帧
+                    }
+                    VersionPayload vp;
+                    try {
+                        vp = decodeVersion(data);
+                    } catch (Throwable t) {
+                        // 解码失败不要标记“已处理”，否则握手中断但超时线程不再兜底。
+                        syncWarn("bad VERSION frame: %s", t.getMessage());
+                        return;
+                    }
+                    synchronized (p) {
+                        if (p.versionChecked) return;
                         p.versionChecked = true;
                     }
-                    VersionPayload vp = decodeVersion(data);
                     if (vp.protocolVersion == MP_PROTOCOL_VERSION
                             && vp.gameVersionCode == Game.versionCode) {
                         p.versionOk = true;
@@ -6358,6 +6484,7 @@ public class Mp {
                         int[] db = decodeLevelReq(data);
                         final int reqDepth = db[0];
                         final int reqBranch = db[1];
+                        if (isIsolatedDepth(reqDepth, reqBranch)) break;   // 第 0 层隔离
                         // 房主可能在渲染线程操作 Dungeon/写档；统一回渲染线程处理
                         Game.runOnRenderThread(() -> {
                             try {
@@ -6484,6 +6611,33 @@ public class Mp {
                         if (pendingHostMobDamage.size() < 256) {
                             pendingHostMobDamage.offer(new PendingMobDamage(p, md));
                         }
+                    }
+                    break;
+                }
+                case Proto.MOB_BUFF_REQ: {
+                    MobBuffReqPayload mb;
+                    try {
+                        mb = decodeMobBuffReq(data);
+                    } catch (Throwable t) {
+                        break;
+                    }
+                    int owner = floorOwnerOf(mb.depth, mb.branch);
+                    if (isHost()) {
+                        if (owner > 0 && p != null && owner != p.id) {
+                            Peer target = findPeerById(owner);
+                            if (target != null) {
+                                try {
+                                    sendTo(target, Proto.FLOOR_RELAY,
+                                            encodeFloorRelay(mb.depth, mb.branch,
+                                                    owner, p.id, Proto.MOB_BUFF_REQ, data));
+                                } catch (Throwable ignored) {
+                                }
+                            }
+                        } else {
+                            Game.runOnRenderThread(() -> applyMobBuffRequest(mb));
+                        }
+                    } else if (isLocalFloorMaster()) {
+                        Game.runOnRenderThread(() -> applyMobBuffRequest(mb));
                     }
                     break;
                 }
@@ -6632,19 +6786,76 @@ public class Mp {
                     }
                     break;
                 }
+                case Proto.ITEM_IDENT: {
+                    handleItemIdent(p, data);
+                    break;
+                }
+                case Proto.BOSS_PROGRESS: {
+                    handleBossProgressRequest(data);
+                    break;
+                }
+                case Proto.SOUL_STOLEN: {
+                    try {
+                        applySoulStolen(decodeInt(data));
+                    } catch (Throwable ignored) {
+                    }
+                    break;
+                }
+                case Proto.SOUL_RETURN: {
+                    applySoulReturn(data);
+                    if (isHost() && p != null) {
+                        // 楼层主控的处理结果由房主转发给原主（若原主不是主控）。
+                        try {
+                            sendToOthers(p, Proto.SOUL_RETURN, data);
+                        } catch (Throwable ignored) {
+                        }
+                    }
+                    break;
+                }
+                case Proto.ALLY_EVENT: {
+                    try {
+                        final AllyEventPayload ae = decodeAllyEvent(data);
+                        final Peer from = p;
+                        Game.runOnRenderThread(() -> handleAllyEvent(from, ae));
+                    } catch (Throwable ignored) {
+                    }
+                    break;
+                }
+                case Proto.PLANT_EVENT: {
+                    try {
+                        final PlantEventPayload pe = decodePlantEvent(data);
+                        final Peer from = p;
+                        if (isHost()) {
+                            Game.runOnRenderThread(() -> handlePlantEvent(from, pe));
+                        } else {
+                            Game.runOnRenderThread(() -> applyPlantEventClient(pe));
+                        }
+                    } catch (Throwable ignored) {
+                    }
+                    break;
+                }
                 case Proto.NPC_EVENT: {
                     try {
                         NpcEventPayload ne = decodeNpcEvent(data);
                         if (isHost()) {
                             // 以发送方为准，防止访客伪造归属
-                            if (p != null) ne.owner = p.id;
+                            if (p != null) {
+                                ne.owner = p.id;
+                                // 有 PROFILE UUID 时以房主记录的为准（防伪造）；
+                                // PROFILE 还没到时用访客自己上报的稳定标识。
+                                if (p.uuid != null && !p.uuid.isEmpty()) {
+                                    ne.ownerUuid = p.uuid;
+                                } else if (ne.ownerUuid == null || ne.ownerUuid.isEmpty()) {
+                                    ne.ownerUuid = partyClaimKey(p);
+                                }
+                            }
                             addNpcTriggered(ne);
                             if (p != null) {
                                 // 房主把「全局只触发一次」状态转发给其他访客
                                 try {
                                     sendToOthers(p, Proto.NPC_EVENT,
                                             encodeNpcEvent(ne.depth, ne.branch,
-                                                    ne.npcClass, ne.owner));
+                                                    ne.npcClass, ne.owner, ne.ownerUuid));
                                 } catch (Throwable ignored) {}
                             }
                         } else {
@@ -7049,7 +7260,10 @@ public class Mp {
     private void sendTo(Peer p, int type, byte[] payload) throws IOException {
         DataOutputStream o = p.out;
         if (o == null) throw new IOException(Messages.get(Mp.class, "error_not_connected"));
-        writeFrame(o, type, payload);
+        // 与发送队列线程共用同一把锁，避免跨线程写同一 DataOutputStream 时帧字节交错。
+        synchronized (p.writeLock) {
+            writeFrame(o, type, payload);
+        }
     }
 
     /** 房主发给所有访客；访客发给房主（自己唯一的 peer） */
@@ -7133,8 +7347,9 @@ public class Mp {
                 requestedLevels.clear();        // 新世界：允许重新请求各层快照
             }
             synchronized (npcSyncLock) {
-                npcTriggeredKeys.clear();       // 新世界：重置任务型 NPC 触发记录
+                npcTriggeredKeys.clear();       // 新世界：先清空，再从磁盘恢复本世界记录
             }
+            loadNpcTriggered(worldSeed);
             resetSpecialBossVoteState();        // 新世界：清空副本 Boss 投票/复制状态
             ensureVoteDoneWorld(worldSeed);      // 投票完成记录按世界种子持久化
             pendingHostPickups.clear();
@@ -7282,7 +7497,7 @@ public class Mp {
 
             // 大同步线：STATE 已携带房主当前层档，先清洗探图并写入同步缓存，
             // 保证访客首次进入时就能直接加载房主世界（不依赖后续快照帧的到达顺序）。
-            if (isCoopMode()) {
+            if (isCoopMode() && !isIsolatedDepth(depth, branch)) {
                 try {
                     byte[] cleaned = BigSync.buildSnapshot(p.level);
                     storeSyncedSnapshot(depth, branch, cleaned);
@@ -7885,6 +8100,44 @@ public class Mp {
         titleUiText.visible = true;
     }
 
+    /**
+     * 返回被标记实体当前所在格；固定标点/实体已消失时返回 -1。
+     * 怪物用房主/楼层主控的 mob id，访客通过 guestMobMirrors 解析；
+     * 友方召唤物优先用 mpAllyNetId，其次 mpNetId/id。
+     */
+    private int resolveMarkTargetPos(MarkPoint p) {
+        if (p == null || p.targetKind == 0 || p.targetNetId < 0) return -1;
+        if (Dungeon.level == null) return -1;
+        if (p.targetKind == 1) {
+            Mob mob = guestMobMirrors.get(p.targetNetId);
+            if (mob == null) {
+                Actor actor = Actor.findById(p.targetNetId);
+                if (actor instanceof Mob) mob = (Mob) actor;
+            }
+            if (mob != null && mob.isAlive()) return mob.pos;
+        } else if (p.targetKind == 2) {
+            Mob mob = allyMirrors.get(p.targetNetId);
+            if (mob == null) {
+                for (Mob m : Dungeon.level.mobs) {
+                    if (m == null) continue;
+                    if (m.mpAllyNetId == p.targetNetId || m.id() == p.targetNetId) {
+                        mob = m;
+                        break;
+                    }
+                }
+            }
+            if (mob != null && mob.isAlive()) return mob.pos;
+        } else if (p.targetKind == 3) {
+            Peer peer = findPeerById(p.targetNetId);
+            if (peer != null && peer.remotePos >= 0
+                    && peer.remoteDepth == Dungeon.depth
+                    && (peer.remoteBranch < 0 || peer.remoteBranch == Dungeon.branch)) {
+                return peer.remotePos;
+            }
+        }
+        return -1;
+    }
+
     /** 每帧维护地图标点：世界图标 + 屏幕边缘方位。 */
     private void updateMarkViews(GameScene gs) {
         if (gs == null) return;
@@ -7949,6 +8202,9 @@ public class Mp {
         float margin = MpUi.px(14f);
         for (MarkView v : markViews) {
             MarkPoint p = v.point;
+            // 标记的是实体：每帧把标点位置更新到实体当前格（怪物移动/传送时跟随）。
+            int followedPos = resolveMarkTargetPos(p);
+            if (followedPos >= 0) p.pos = followedPos;
             boolean onFloor = p.depth == Dungeon.depth && p.branch == Dungeon.branch
                     && Dungeon.level != null && p.pos >= 0 && p.pos < Dungeon.level.length();
             if (!onFloor) {
@@ -10166,6 +10422,38 @@ public class Mp {
         mp.playerId = role == Role.HOST ? HOST_ID : myId;
         mp.name = getMyName();
         mp.expireAt = System.currentTimeMillis() + 12000L;
+        // 点在地图实体上：自动变成“跟随该实体”。怪物/召唤物/NPC 都支持；
+        // 玩家代理不跟随（幽灵位置由 POS 同步，标点固定在点击格即可）。
+        Char markTarget = Actor.findChar(pos);
+        if (markTarget instanceof GuestHeroProxy) {
+            // 标记队友：跟随该玩家的幽灵位置。
+            mp.targetKind = 3;
+            mp.targetNetId = proxyPeerId((GuestHeroProxy) markTarget);
+        } else if (markTarget instanceof Mob && markTarget != Dungeon.hero) {
+            Mob mob = (Mob) markTarget;
+            if (mob.alignment == Char.Alignment.ALLY) {
+                mp.targetKind = 2;
+                mp.targetNetId = mob.mpAllyNetId >= 0 ? mob.mpAllyNetId
+                        : (mob.mpNetId >= 0 ? mob.mpNetId : mob.id());
+            } else {
+                mp.targetKind = 1;
+                mp.targetNetId = mob.mpNetId >= 0 ? mob.mpNetId : mob.id();
+            }
+        } else if (markTarget == null) {
+            // 访客端的其他玩家只是幽灵精灵，不是 Actor：按幽灵坐标找队友。
+            synchronized (peers) {
+                for (Peer peer : peers) {
+                    if (peer.id < 0) continue;
+                    if (peer.remotePos == pos
+                            && peer.remoteDepth == depth
+                            && (peer.remoteBranch < 0 || peer.remoteBranch == branch)) {
+                        mp.targetKind = 3;
+                        mp.targetNetId = peer.id;
+                        break;
+                    }
+                }
+            }
+        }
         try {
             byte[] payload = encodeMark(mp);
             if (role == Role.HOST) {
@@ -10333,6 +10621,8 @@ public class Mp {
                 boolean master = ownerEntry != null
                         ? ownerEntry == myId
                         : !hostHere;
+                // 第 0 层隔离：营地永远不由访客主控（不模拟、不上传）。
+                if (isIsolatedDepth(Dungeon.depth, Dungeon.branch)) master = false;
                 localFloorMaster = master;
                 localFloorMasterCode = master ? floorCode : 0;
                 try {
@@ -10880,8 +11170,186 @@ public class Mp {
     /** 房主打开宝箱/容器后：把里面的关键道具标记为队伍份额。 */
     public void onHostHeapOpened(Heap heap) {
         if (!isCoopMode() || role != Role.HOST || heap == null || heap.items == null) return;
+        if (isIsolatedFloor()) return;
         for (Item item : heap.items) {
             if (isCoopKeyItem(item)) markPartyItem(item);
+        }
+    }
+
+    /**
+     * 访客触发了 Boss 层脚本（如天狗入场）：请房主在自己的权威世界执行同一脚本。
+     * 房主收到后只在同层且仍处于 START 状态时执行，避免重复推进阶段。
+     */
+    public void requestBossProgress(int depth, int branch) {
+        if (role != Role.CLIENT || !isCoopMode() || !connected) return;
+        long now = System.currentTimeMillis();
+        if (now - lastBossProgressReqAt < 2000L) return;
+        lastBossProgressReqAt = now;
+        try {
+            final byte[] payload = encodeIntPair(depth, branch);
+            SYNC_SEND_EXECUTOR.execute(() -> sendToAll(Proto.BOSS_PROGRESS, payload));
+            syncLog("boss progress req d=%d b=%d", depth, branch);
+        } catch (Throwable t) {
+            syncWarn("boss progress req failed: %s", t.getMessage());
+        }
+    }
+
+    /** 访客端：是否已经收到某个 Boss 类在房主世界的只读镜像。 */
+    public boolean hasMirroredBoss(Class<? extends Mob> cls) {
+        if (cls == null) return false;
+        for (Mob mirror : new ArrayList<>(guestMobMirrors.values())) {
+            if (mirror != null && mirror.mpMirror && cls.isInstance(mirror)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // ---------------------------------------------------------------- 窃魂者灵魂归属
+
+    /** 本机玩家的稳定身份（用于灵魂归属/跨端恢复；无 UUID 时退回 peer id）。 */
+    public String localOwnerKey() {
+        try {
+            String uuid = getMyProfile().getUuid();
+            if (uuid != null && !uuid.isEmpty()) return uuid;
+        } catch (Throwable ignored) {
+        }
+        return isHost() ? "host" : "peer-" + myId;
+    }
+
+    /**
+     * 窃魂者攻击到访客代理：把“灵魂被偷”同步给该访客，由访客本机扣减最大生命。
+     *
+     * @return true 表示已发送（调用方应进入逃跑状态并标记 hasStolenSoul）
+     */
+    public boolean onThiefSoulStoleProxy(
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tumulus.ThiefSoul thief,
+            GuestHeroProxy proxy) {
+        if (!isCoopMode() || thief == null || proxy == null || proxy.peer == null) return false;
+        if (role != Role.HOST && !isLocalFloorMaster()) return false;
+        Peer p = proxy.peer;
+        try {
+            if (thief.mobUID <= 0) {
+                thief.mobUID = thief.id() > 0 ? thief.id()
+                        : (int) (System.nanoTime() & 0x7fffffff);
+            }
+            thief.soulOwnerId = p.id;
+            thief.soulOwnerUuid = partyClaimKey(p);
+            final byte[] payload = encodeInt(thief.mobUID);
+            SYNC_SEND_EXECUTOR.execute(() -> {
+                try {
+                    sendTo(p, Proto.SOUL_STOLEN, payload);
+                } catch (Throwable ignored) {
+                }
+            });
+            syncLog("thief soul stolen by proxy owner=%d thief=%d", p.id, thief.mobUID);
+            return true;
+        } catch (Throwable t) {
+            syncWarn("thief soul stolen send failed: %s", t.getMessage());
+            return false;
+        }
+    }
+
+    /**
+     * 窃魂者死亡：若灵魂原主不是本机，通知原主移除 LostSoul，恢复生命上限。
+     */
+    public void onThiefSoulKilled(
+            com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tumulus.ThiefSoul thief,
+            int thiefId, int ownerId, String ownerUuid) {
+        if (!isCoopMode() || !connected) return;
+        if (role != Role.HOST && !isLocalFloorMaster()) return;
+        try {
+            final byte[] payload = encodeSoulReturn(thiefId, ownerId, ownerUuid);
+            SYNC_SEND_EXECUTOR.execute(() -> sendToAll(Proto.SOUL_RETURN, payload));
+            syncLog("thief soul return sent thief=%d owner=%s", thiefId, ownerUuid);
+        } catch (Throwable t) {
+            syncWarn("thief soul return send failed: %s", t.getMessage());
+        }
+    }
+
+    /** 访客：应用“灵魂被偷”事件。 */
+    private void applySoulStolen(int thiefId) {
+        Game.runOnRenderThread(() -> {
+            if (Dungeon.hero == null || !Dungeon.hero.isAlive()) return;
+            com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LostSoul buff =
+                    Buff.append(Dungeon.hero,
+                            com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LostSoul.class);
+            Buff.affect(Dungeon.hero,
+                    com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LostSoul.LostCount.class);
+            buff.thiefSoulID = thiefId;
+            GLog.w(Messages.get(com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tumulus.ThiefSoul.class,
+                    "soul_stolen"));
+        });
+    }
+
+    /** 各端：灵魂原主收到击杀通知，移除对应 LostSoul。 */
+    private void applySoulReturn(byte[] data) {
+        SoulReturnPayload p;
+        try {
+            p = decodeSoulReturn(data);
+        } catch (Throwable t) {
+            return;
+        }
+        Game.runOnRenderThread(() -> {
+            if (Dungeon.hero == null) return;
+            String localKey = localOwnerKey();
+            int selfId = role == Role.HOST ? HOST_ID : myId;
+            // UUID 优先；若对端还没拿到稳定的 UUID（PROFILE 未到/楼层主控镜像），
+            // 退回会话内的玩家 id 匹配。
+            boolean mine = (p.ownerUuid != null && !p.ownerUuid.isEmpty()
+                    && p.ownerUuid.equals(localKey))
+                    || p.ownerId == selfId;
+            if (!mine) return;
+            boolean removed = false;
+            for (com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LostSoul buff
+                    : Dungeon.hero.buffs(
+                    com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LostSoul.class)) {
+                if (p.thiefId <= 0 || buff.thiefSoulID == p.thiefId) {
+                    buff.detach();
+                    removed = true;
+                    break;
+                }
+            }
+            if (removed) {
+                GLog.p(Messages.get(
+                        com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tumulus.ThiefSoul.class,
+                        "soul_recovered"));
+            }
+        });
+    }
+
+    /** 房主：执行访客触发的 Boss 层脚本（等 Actor 空闲后再执行）。 */
+    private void handleBossProgressRequest(byte[] data) {
+        if (!isHost()) return;
+        int[] db;
+        try {
+            db = decodeIntPair(data);
+        } catch (Throwable t) {
+            return;
+        }
+        pendingBossProgressDepth = db[0];
+        pendingBossProgressBranch = db[1];
+        Game.runOnRenderThread(this::maybeRunBossProgress);
+    }
+
+    /** 房主：Actor 空闲时执行挂起的 Boss 层脚本。 */
+    private void maybeRunBossProgress() {
+        int depth = pendingBossProgressDepth;
+        if (depth == Integer.MIN_VALUE) return;
+        if (!isHost() || !Actor.idle()) return;   // 稍后由 tick 再试
+        int branch = pendingBossProgressBranch;
+        pendingBossProgressDepth = Integer.MIN_VALUE;
+        if (Dungeon.level == null || Dungeon.depth != depth
+                || Dungeon.branch != branch) {
+            return;
+        }
+        if (Dungeon.level instanceof com.shatteredpixel.shatteredpixeldungeon.levels.PrisonBossLevel) {
+            com.shatteredpixel.shatteredpixeldungeon.levels.PrisonBossLevel lvl =
+                    (com.shatteredpixel.shatteredpixeldungeon.levels.PrisonBossLevel) Dungeon.level;
+            if (lvl.state() == com.shatteredpixel.shatteredpixeldungeon.levels.PrisonBossLevel.State.START) {
+                lvl.progress();
+                syncLog("boss progress executed by host d=%d b=%d", depth, branch);
+            }
         }
     }
 
@@ -11164,6 +11632,8 @@ public class Mp {
     /** 访客是否已经缓存了某层的房主快照（Dungeon.levelHasBeenGenerated 会用到）。 */
     public boolean hasSyncedLevel(int depth, int branch) {
         if (!isCoopMode() || role != Role.CLIENT) return false;
+        // 第 0 层隔离：访客营地始终使用自己的层档，不接受房主快照。
+        if (isIsolatedDepth(depth, branch)) return false;
         String path = syncLevelFile(depth, branch);
         if (path == null) return false;
         try {
@@ -11259,6 +11729,8 @@ public class Mp {
     /** 把快照字节写入访客的同步缓存目录。 */
     private void storeSyncedSnapshot(int depth, int branch, byte[] data) {
         if (!isCoopMode()) return;
+        // 第 0 层完全隔离：不让房主的营地层档覆盖访客自己的营地。
+        if (isIsolatedDepth(depth, branch)) return;
         String dir = syncDir();
         String path = syncLevelFile(depth, branch);
         if (dir == null || path == null || data == null) return;
@@ -11375,7 +11847,9 @@ public class Mp {
                     DataOutputStream out = send.peer.out;
                     if (out == null) continue;
                     debugSendDelay();
-                    writeFrame(out, Proto.LEVEL_SNAPSHOT, send.payload);
+                    synchronized (send.peer.writeLock) {
+                        writeFrame(out, Proto.LEVEL_SNAPSHOT, send.payload);
+                    }
                     send.peer.perfFrames++;
                     send.peer.perfBytes += send.payload.length;
                     syncLog("snapshot sent %s", send.desc);
@@ -11399,6 +11873,8 @@ public class Mp {
     /** 房主发送某层快照给指定访客（只构造并入队；由后台线程调用，也可在渲染线程外调用）。 */
     private void sendLevelSnapshotFromSlot(Peer peer, int slot, int depth, int branch) {
         if (!isHost() || peer == null) return;
+        // 第 0 层隔离：房主营地层档不发给任何访客。
+        if (isIsolatedDepth(depth, branch)) return;
         if (slot <= 0 || slot == GUEST_TEMP_SLOT) return;
         try {
             String file = GamesInProgress.depthFile(slot, depth, branch);
@@ -11428,6 +11904,8 @@ public class Mp {
         final int slot = GamesInProgress.curSlot;
         final int depth = Dungeon.depth;
         final int branch = Dungeon.branch;
+        // 第 0 层隔离：营地不做层档广播。
+        if (isIsolatedDepth(depth, branch)) return;
         final ArrayList<Peer> targets = new ArrayList<>();
         synchronized (peers) {
             for (Peer peer : peers) {
@@ -11683,6 +12161,7 @@ public class Mp {
     /** 广播任意楼层的某一格地面堆（房主离层结算时也使用）。 */
     private void broadcastHeapForFloor(int depth, int branch, Level level, int pos) {
         if (!isCoopMode() || role != Role.HOST || !connected || level == null) return;
+        if (isIsolatedDepth(depth, branch)) return;
         if (pos < 0 || pos >= level.length()) return;
         try {
             Heap heap = level.heaps.get(pos);
@@ -11766,6 +12245,7 @@ public class Mp {
     public boolean isLocalFloorMaster() {
         return role == Role.CLIENT && isCoopMode() && connected
                 && Dungeon.level != null
+                && !isIsolatedDepth(Dungeon.depth, Dungeon.branch)
                 && localFloorMaster
                 && localFloorMasterCode == Dungeon.depth + 1000 * Dungeon.branch;
     }
@@ -11782,7 +12262,8 @@ public class Mp {
         lastFloorOwnerUpdateAt = now;
 
         HashMap<Integer, Integer> next = new HashMap<>();
-        if (Dungeon.level != null) {
+        if (Dungeon.level != null
+                && !isIsolatedDepth(Dungeon.depth, Dungeon.branch)) {
             next.put(Dungeon.depth + 1000 * Dungeon.branch, HOST_ID);
         }
         HashMap<Integer, ArrayList<Integer>> groups = new HashMap<>();
@@ -11790,6 +12271,7 @@ public class Mp {
             for (Peer p : peers) {
                 if (!p.versionOk || !p.gotState || !p.joinedGame || p.id <= 0) continue;
                 if (p.remoteDepth < 0) continue;
+                if (isIsolatedDepth(p.remoteDepth, Math.max(0, p.remoteBranch))) continue;
                 int code = p.remoteDepth + 1000 * Math.max(0, p.remoteBranch);
                 groups.computeIfAbsent(code, k -> new ArrayList<>()).add(p.id);
             }
@@ -12050,6 +12532,16 @@ public class Mp {
             }
             return;
         }
+        if (r.innerType == Proto.MOB_BUFF_REQ) {
+            MobBuffReqPayload mb;
+            try {
+                mb = decodeMobBuffReq(r.data);
+            } catch (Throwable t) {
+                return;
+            }
+            Game.runOnRenderThread(() -> applyMobBuffRequest(mb));
+            return;
+        }
         if (r.innerType != Proto.MOB_DAMAGE_REQ) return;
         MobDamageReqPayload md;
         try {
@@ -12073,6 +12565,7 @@ public class Mp {
     /** 房主读层档前：如果该层由访客主控，先请求它上传最新层档。 */
     public void beforeHostLoadFloor(int depth, int branch) {
         if (!isHost() || !isCoopMode() || !connected) return;
+        if (isIsolatedDepth(depth, branch)) return;
         int owner = floorOwnerOf(depth, branch);
         if (owner <= 0) return;
         Peer p = findPeerById(owner);
@@ -12109,6 +12602,7 @@ public class Mp {
     /** 访客主控：上传当前层完整层档。 */
     private void uploadFloorMasterSnapshot() {
         if (!isLocalFloorMaster() || !connected || Dungeon.level == null) return;
+        if (isIsolatedFloor()) return;
         long now = System.currentTimeMillis();
         if (now - lastFloorSyncAt < FLOOR_SYNC_INTERVAL_MS) return;
         lastFloorSyncAt = now;
@@ -12324,6 +12818,8 @@ public class Mp {
     private void uploadGuestLevel(Level level) {
         if (!isCoopMode() || role != Role.CLIENT || !connected || level == null) return;
         if (Dungeon.level != level) return;
+        // 第 0 层隔离：访客的营地 NPC/奖励状态绝不上传房主。
+        if (isIsolatedDepth(Dungeon.depth, Dungeon.branch)) return;
         // 房主已经发过快照的层，房主已有权威层档，无需上传。
         if (hasSyncedLevel(Dungeon.depth, Dungeon.branch)) return;
         try {
@@ -12411,6 +12907,7 @@ public class Mp {
 
     private void handleHeapEvent(HeapEventPayload ev) {
         if (role != Role.CLIENT || ev == null) return;
+        if (isIsolatedDepth(ev.depth, ev.branch)) return;
         // 当前层且已经在游戏场景：立即排队应用。
         if (Dungeon.level != null
                 && ev.depth == Dungeon.depth && ev.branch == Dungeon.branch
@@ -12473,6 +12970,7 @@ public class Mp {
 
     private void applyHeapEvent(HeapEventPayload ev) {
         if (Dungeon.level == null) return;
+        if (isIsolatedDepth(ev.depth, ev.branch)) return;
         if (ev.depth != Dungeon.depth || ev.branch != Dungeon.branch) {
             syncLog("heap event for other floor dropped d=%d b=%d pos=%d",
                     ev.depth, ev.branch, ev.pos);
@@ -12874,6 +13372,7 @@ public class Mp {
     private void syncBlobStates() {
         if (hostSpectatorPreview()) return;
         if (!isCoopMode()) return;
+        if (isIsolatedFloor()) return;   // 第 0 层隔离
         if (Dungeon.level == null || Dungeon.hero == null || !connected) return;
         if (!isHost() && !isClient()) return;
         if (Dungeon.level.blobs == null) return;
@@ -13666,10 +14165,176 @@ public class Mp {
         }
     }
 
+    // ---------------------------------------------------------------- 友方召唤物同步
+
+    /** 是否是“由某名玩家创造、需要同步给队友”的友方单位（哨位棱晶/法师之手/鼠群等）。 */
+    private static boolean isSyncedAlly(Mob mob) {
+        if (mob == null || mob.mpMirror || mob.mpFrozen || mob.mpAllyMirror) return false;
+        if (mob instanceof GuestHeroProxy || mob instanceof Sheep) return false;
+        return mob.alignment == Char.Alignment.ALLY;
+    }
+
+    private int nextAllyNetId() {
+        int base = 1_000_000_000 + (Math.max(0, myIdValue()) & 0xFF) * 100_000;
+        int id = base + (allyNetSeq++ % 99_999);
+        return id;
+    }
+
+    /**
+     * 每 500ms：把本机新召唤的友方单位出生/位置/血量广播出去，并清理已消失的。
+     *
+     * <p>进入楼层时已经存在的友方单位视为层档内容（baseline），不再重复广播，
+     * 避免把队友层档里的宠物再生成一遍。</p>
+     */
+    private void syncAllySummons() {
+        if (!isCoopMode() || !connected || Dungeon.level == null || Dungeon.hero == null) return;
+        if (isIsolatedFloor()) return;
+        if (!Actor.idle()) return;
+        long now = System.currentTimeMillis();
+        if (now - lastAllySyncAt < ALLY_SYNC_INTERVAL_MS) return;
+        lastAllySyncAt = now;
+
+        int code = Dungeon.depth + 1000 * Dungeon.branch;
+        if (allyBaselineCode != code) {
+            allyBaselineCode = code;
+            allyBaselineIds.clear();
+            localAllyMobs.clear();
+            allyMirrors.clear();   // 旧层镜像已随 Actor.clear 移除
+            for (Mob mob : new ArrayList<>(Dungeon.level.mobs)) {
+                if (isSyncedAlly(mob)) allyBaselineIds.add(mob.id());
+            }
+            return;
+        }
+
+        // 新召唤物：分配网络 id 并广播出生。
+        for (Mob mob : new ArrayList<>(Dungeon.level.mobs)) {
+            if (!isSyncedAlly(mob)) continue;
+            if (allyBaselineIds.contains(mob.id())) continue;
+            if (mob.mpAllyNetId >= 0) continue;
+            if (localAllyMobs.size() >= MAX_ALLY_SYNC) break;
+            int netId = nextAllyNetId();
+            mob.mpAllyNetId = netId;
+            mob.mpAllyOwner = myIdValue();
+            localAllyMobs.put(mob.id(), netId);
+            broadcastAllyEvent(ALLY_EVENT_SPAWN, mob, netId);
+            syncLog("ally spawn sent id=%d net=%d %s pos=%d", mob.id(), netId,
+                    shortClassName(mob.getClass().getName()), mob.pos);
+        }
+
+        // 已登记的召唤物：更新位置/血量，消失则广播移除。
+        java.util.Iterator<java.util.Map.Entry<Integer, Integer>> it =
+                localAllyMobs.entrySet().iterator();
+        while (it.hasNext()) {
+            java.util.Map.Entry<Integer, Integer> e = it.next();
+            Mob mob = null;
+            for (Mob m : Dungeon.level.mobs) {
+                if (m != null && m.id() == e.getKey()) {
+                    mob = m;
+                    break;
+                }
+            }
+            int netId = e.getValue();
+            if (mob == null || !mob.isAlive() || mob.HP <= 0) {
+                broadcastAllyRemoval(netId, "");
+                it.remove();
+                continue;
+            }
+            broadcastAllyEvent(ALLY_EVENT_UPDATE, mob, netId);
+        }
+    }
+
+    private void broadcastAllyRemoval(int netId, String cls) {
+        try {
+            final byte[] payload = encodeAllyEvent(ALLY_EVENT_REMOVE,
+                    Dungeon.depth, Dungeon.branch, netId, myIdValue(), cls, -1, 0, 0);
+            SYNC_SEND_EXECUTOR.execute(() -> sendToAll(Proto.ALLY_EVENT, payload));
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void broadcastAllyEvent(int kind, Mob mob, int netId) {
+        try {
+            final byte[] payload = encodeAllyEvent(kind, Dungeon.depth, Dungeon.branch,
+                    netId, myIdValue(), mob.getClass().getName(), mob.pos,
+                    mob.HP, mob.HT);
+            SYNC_SEND_EXECUTOR.execute(() -> sendToAll(Proto.ALLY_EVENT, payload));
+        } catch (Throwable t) {
+            syncWarn("ally event send failed net=%d: %s", netId, t.getMessage());
+        }
+    }
+
+    /** 收到友方召唤物事件：所有者自己忽略，其余端生成/更新/移除只读镜像。 */
+    private void handleAllyEvent(Peer from, AllyEventPayload ev) {
+        if (ev == null || Dungeon.level == null) return;
+        if (isIsolatedFloor()) return;
+        if (ev.depth != Dungeon.depth || ev.branch != Dungeon.branch) return;
+        if (isHost() && from != null) {
+            try {
+                final byte[] payload = encodeAllyEvent(ev.kind, ev.depth, ev.branch,
+                        ev.netId, ev.owner, ev.mobClass, ev.pos, ev.hp, ev.ht);
+                sendToOthers(from, Proto.ALLY_EVENT, payload);
+            } catch (Throwable ignored) {
+            }
+        }
+        if (ev.owner == myIdValue()) return;   // 自家召唤物的回环
+        if (ev.kind == ALLY_EVENT_REMOVE) {
+            Mob mirror = allyMirrors.remove(ev.netId);
+            if (mirror != null) mirror.mpRemoveMirror();
+            return;
+        }
+        Mob mirror = allyMirrors.get(ev.netId);
+        if (mirror == null || (ev.mobClass != null && !ev.mobClass.isEmpty()
+                && !mirror.getClass().getName().equals(ev.mobClass))) {
+            if (mirror != null) {
+                allyMirrors.remove(ev.netId);
+                mirror.mpRemoveMirror();
+            }
+            if (ev.mobClass == null || ev.mobClass.isEmpty()) return;
+            try {
+                Class<?> raw = Class.forName(ev.mobClass);
+                if (!Mob.class.isAssignableFrom(raw)) return;
+                @SuppressWarnings("unchecked")
+                Mob created = Reflection.newInstance((Class<? extends Mob>) raw);
+                if (created == null) return;
+                created.mpMirror = true;
+                created.mpAllyMirror = true;
+                created.mpAllyNetId = ev.netId;
+                created.mpAllyOwner = ev.owner;
+                created.alignment = Char.Alignment.ALLY;
+                created.pos = ev.pos >= 0 ? ev.pos : created.pos;
+                created.HP = ev.hp > 0 ? ev.hp : 1;
+                created.HT = ev.ht > 0 ? ev.ht : created.HP;
+                allyMirrors.put(ev.netId, created);
+                GameScene.add(created);
+                syncLog("ally mirror created net=%d %s pos=%d", ev.netId,
+                        shortClassName(ev.mobClass), created.pos);
+            } catch (Throwable t) {
+                syncWarn("ally mirror create failed %s: %s", ev.mobClass, t.getMessage());
+                return;
+            }
+            mirror = allyMirrors.get(ev.netId);
+        }
+        if (mirror != null) {
+            int oldPos = mirror.pos;
+            if (ev.pos >= 0) mirror.pos = ev.pos;
+            if (ev.hp > 0) mirror.HP = ev.hp;
+            if (ev.ht > 0) mirror.HT = ev.ht;
+            if (mirror.sprite != null && oldPos != mirror.pos) {
+                if (Dungeon.level.adjacent(oldPos, mirror.pos) && !mirror.sprite.isMoving) {
+                    mirror.sprite.move(oldPos, mirror.pos);
+                } else {
+                    mirror.sprite.place(mirror.pos);
+                }
+            }
+        }
+    }
+
     /** 房主每 250ms 广播当前层怪物状态（排除 Sheep/NPC，它们仍各自本地处理）。 */
     private void syncMobStates() {
         if (hostSpectatorPreview()) return;
         if (!isCoopMode()) return;
+        // 第 0 层隔离：不共享营地怪物/NPC 相关状态。
+        if (isIsolatedFloor()) return;
         if ((role != Role.HOST && !isLocalFloorMaster())
                 || !connected || Dungeon.level == null || Dungeon.hero == null) {
             return;
@@ -13695,8 +14360,12 @@ public class Mp {
 
         ArrayList<Mob> mobs = new ArrayList<>();
         for (Mob mob : Dungeon.level.mobs) {
-            if (mob == null || mob.mpMirror || !mob.isAlive() || mob.HP <= 0) continue;
+            if (mob == null || mob.mpMirror || mob.mpAllyMirror || mob.mpAllyNetId >= 0
+                    || !mob.isAlive() || mob.HP <= 0) continue;
             if (mob instanceof Sheep || mob instanceof NPC) continue;
+            // 友方单位统一走 ALLY_EVENT（含尚未登记的新召唤物），避免
+            // MOB_STATE 与 ALLY_EVENT 各生成一份镜像。
+            if (mob.alignment == Char.Alignment.ALLY) continue;
             mobs.add(mob);
             if (mobs.size() >= MAX_MOB_STATES) break;
         }
@@ -13744,6 +14413,8 @@ public class Mp {
     private void syncLevelPatches() {
         if (hostSpectatorPreview()) return;
         if (!isCoopMode()) return;
+        // 第 0 层完全隔离（NPC/商店/奖励按玩家各自结算）。
+        if (isIsolatedFloor()) return;
         // 地形（踩草、暗门、陷阱/植物）必须始终同步，不能只在共享回合生效；
         // 否则探索阶段房主踩掉的草/发现的暗门不会出现在访客端。
         if (role != Role.HOST || !connected || Dungeon.level == null) return;
@@ -13964,6 +14635,8 @@ public class Mp {
 
     private void applyLevelPatch(LevelPatchPayload p) {
         if (Dungeon.level == null) return;
+        if (p != null && isIsolatedDepth(p.depth, p.branch)) return;
+        if (isIsolatedFloor()) return;
         int len = Dungeon.level.length();
         if (p.fullTerrain && p.terrainPos != null && p.terrainVal != null
                 && p.terrainPos.length == len) {
@@ -14059,6 +14732,20 @@ public class Mp {
             }
         }
 
+        // 全量地形刚覆盖后，本地英雄可能正好站在新地形判定为墙/虚空的格子上
+        // （例如房主已打开暗门/铺桥，而本地补丁刚把它覆盖回来）。立即挪到
+        // 最近的可站立格，避免玩家“站在虚空里”继续寻路崩溃。
+        if (Dungeon.hero != null && Dungeon.hero.isAlive()
+                && Dungeon.hero.pos >= 0 && Dungeon.hero.pos < len
+                && !Dungeon.level.passable[Dungeon.hero.pos]
+                && !Dungeon.level.avoid[Dungeon.hero.pos]) {
+            int fixed = sanitizeAuthoritativeHeroPos(Dungeon.hero.pos);
+            if (fixed >= 0 && fixed != Dungeon.hero.pos) {
+                Dungeon.hero.pos = fixed;
+                if (Dungeon.hero.sprite != null) Dungeon.hero.sprite.place(fixed);
+                syncLog("hero relocated after level patch -> %d", fixed);
+            }
+        }
         GameScene.updateMap();
         Dungeon.observe();
         syncLog("level patch applied d=%d b=%d terrain=%d traps=%d plants=%d",
@@ -14075,6 +14762,7 @@ public class Mp {
     public void onGuestTerrainChanged(int pos, int terrain) {
         if (!isCoopMode() || role != Role.CLIENT || !connected) return;
         if (Dungeon.level == null || Dungeon.level.map == null) return;
+        if (isIsolatedFloor()) return;   // 第 0 层隔离
         // 新世界 STATE 应用期间会重建楼层，此时的地形变化不是玩家行为
         if (enteringNewWorld || worldSeed == Long.MIN_VALUE) return;
         if (pos < 0 || pos >= Dungeon.level.length()) return;
@@ -14108,6 +14796,7 @@ public class Mp {
         // 协议 148：各自为战也共享同一套关卡布局，陷阱触发状态同样需要同步；
         // 异界同战各自世界，不跨世界同步陷阱。
         if (isCrossMode() || !connected || trap == null || Dungeon.level == null) return;
+        if (isIsolatedFloor()) return;
         if (Dungeon.level.map == null) return;
         int pos = trap.pos;
         if (pos < 0 || pos >= Dungeon.level.length()) return;
@@ -14156,6 +14845,7 @@ public class Mp {
 
     private void handleTrapEvent(Peer from, TrapEventPayload ev) {
         if (!isHost() || ev == null) return;
+        if (isIsolatedDepth(ev.depth, ev.branch)) return;
         // 不再用发送者 POS 的层数做门禁：POS 可能滞后/换层瞬间为旧值，
         // 会让访客踩过的陷阱事件被直接丢弃。事件按载荷层写到权威层档。
         boolean current = Dungeon.level != null
@@ -14182,6 +14872,7 @@ public class Mp {
 
     private void applyTrapEventClient(TrapEventPayload ev) {
         if (ev == null || Dungeon.level == null) return;
+        if (isIsolatedDepth(ev.depth, ev.branch)) return;
         if (ev.depth != Dungeon.depth || ev.branch != Dungeon.branch) return;
         applyTrapEventToLevel(Dungeon.level, ev);
         GameScene.updateMap();
@@ -14227,6 +14918,7 @@ public class Mp {
     /** 房主：应用访客登记的地形变化（陷阱/植物/范围效果的完整状态仍由 LEVEL_PATCH 同步）。 */
     private void applyGuestTerrainRequest(Peer from, TerrainReqPayload req) {
         if (!isHost() || !isCoopMode() || req == null) return;
+        if (isIsolatedDepth(req.depth, req.branch)) return;   // 第 0 层隔离
         boolean current = Dungeon.level != null
                 && req.depth == Dungeon.depth && req.branch == Dungeon.branch;
         Level target = current ? Dungeon.level : authorityLevel(req.depth, req.branch);
@@ -14345,6 +15037,254 @@ public class Mp {
                 depth, branch, list.size());
     }
 
+    // ---------------------------------------------------------------- 鉴定知识同步（药水/卷轴）
+
+    /**
+     * 本机刚鉴定出某个物品类别（药水/卷轴）时，把“这一类已知”同步给队友。
+     *
+     * <p>药品/卷轴的鉴定是客户端本地的类级知识；联机中各端独立生成同种物品，
+     * 若不共享，会出现“甲喝完力量药水已鉴定，乙背包里同款仍是未知”的现象。</p>
+     */
+    public void onItemClassIdentified(Class<?> itemClass) {
+        if (itemClass == null || !connected || !isInRoom()) return;
+        String name = itemClass.getName();
+        try {
+            ByteArrayOutputStream bos = new ByteArrayOutputStream(64);
+            DataOutputStream dos = new DataOutputStream(bos);
+            dos.writeUTF(name);
+            dos.flush();
+            final byte[] payload = bos.toByteArray();
+            if (isHost()) {
+                SYNC_SEND_EXECUTOR.execute(() -> sendToAll(Proto.ITEM_IDENT, payload));
+            } else {
+                Peer host = findPeerById(HOST_ID);
+                if (host != null) {
+                    SYNC_SEND_EXECUTOR.execute(() -> {
+                        try {
+                            sendTo(host, Proto.ITEM_IDENT, payload);
+                        } catch (Throwable ignored) {
+                        }
+                    });
+                }
+            }
+            syncLog("item ident sent %s", shortClassName(name));
+        } catch (Throwable t) {
+            syncWarn("item ident send failed %s: %s", name, t.getMessage());
+        }
+    }
+
+    /** 房主转发/访客应用鉴定知识。 */
+    private void handleItemIdent(Peer from, byte[] data) {
+        try {
+            DataInputStream di = new DataInputStream(new ByteArrayInputStream(data));
+            String name = di.readUTF();
+            Game.runOnRenderThread(() -> applyItemIdent(name));
+            if (isHost() && from != null) {
+                try {
+                    sendToOthers(from, Proto.ITEM_IDENT, data);
+                } catch (Throwable ignored) {
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    /** 把某个类标记为已知；直接影响药水/卷轴的类级 handler。 */
+    private void applyItemIdent(String className) {
+        if (className == null || className.isEmpty()) return;
+        try {
+            Class<?> raw = Class.forName(className);
+            if (Potion.class.isAssignableFrom(raw)) {
+                @SuppressWarnings("unchecked")
+                Class<? extends Potion> cls = (Class<? extends Potion>) raw;
+                Potion.markClassKnown(cls);
+            } else if (Scroll.class.isAssignableFrom(raw)) {
+                @SuppressWarnings("unchecked")
+                Class<? extends Scroll> cls = (Class<? extends Scroll>) raw;
+                Scroll.markClassKnown(cls);
+            }
+            syncLog("item ident applied %s", shortClassName(className));
+        } catch (Throwable t) {
+            syncWarn("item ident apply failed %s: %s", className, t.getMessage());
+        }
+    }
+
+    // ---------------------------------------------------------------- 镜像怪 Buff 请求
+
+    /** 访客对镜像怪使用“施加减益”类效果（目前：烈焰噩梦秘卷的霜火引燃）。 */
+    public void requestMobBuff(int mobId, int kind, float value) {
+        if (role != Role.CLIENT || !connected || mobId < 0) return;
+        try {
+            MobBuffReqPayload mb = new MobBuffReqPayload();
+            mb.depth = Dungeon.depth;
+            mb.branch = Dungeon.branch;
+            mb.mobId = mobId;
+            mb.kind = kind;
+            mb.value = value;
+            final byte[] payload = encodeMobBuffReq(mb);
+            SYNC_SEND_EXECUTOR.execute(() -> sendToAll(Proto.MOB_BUFF_REQ, payload));
+            syncLog("mob buff req id=%d kind=%d value=%.2f", mobId, kind, value);
+        } catch (Throwable t) {
+            syncWarn("mob buff req failed id=%d: %s", mobId, t.getMessage());
+        }
+    }
+
+    /** 权威端：应用访客的镜像怪 Buff 请求。 */
+    private void applyMobBuffRequest(MobBuffReqPayload mb) {
+        if (mb == null || Dungeon.level == null) return;
+        if (mb.depth != Dungeon.depth || mb.branch != Dungeon.branch) return;
+        Actor actor = Actor.findById(mb.mobId);
+        if (!(actor instanceof Mob)) return;
+        Mob mob = (Mob) actor;
+        if (mob.mpMirror || !mob.isAlive() || !Dungeon.level.mobs.contains(mob)) return;
+        if (mb.kind == 1) {
+            Buff.affect(mob, FrostBurning.class).reignite(mob, mb.value);
+            lastMobStateSentAt = 0L;
+            syncLog("mob buff applied id=%d FrostBurning %.1f", mb.mobId, mb.value);
+        }
+    }
+
+    // ---------------------------------------------------------------- 植物同步（踩踏/摘除）
+
+    /**
+     * 植物被踩踏/触发后同步到权威端。
+     *
+     * <p>返回 true 表示“本机不要执行植物效果”：房主端踩到植物的是访客代理时，
+     * 效果会以 PLANT_EVENT(trigger=1) 发给该访客，由访客的真实英雄结算。
+     * 否则返回 false，调用方照常 activate()。</p>
+     */
+    public boolean onPlantTriggered(Plant plant, Char ch) {
+        if (!isCoopMode() || !connected || plant == null || Dungeon.level == null) return false;
+        if (isCrossMode() || isIsolatedFloor()) return false;
+        int pos = plant.pos;
+        if (pos < 0 || pos >= Dungeon.level.length()) return false;
+        String cls = plant.getClass().getName();
+        try {
+            if (role == Role.CLIENT) {
+                // 本地已踩踏并结算效果；只需让房主移除权威植物，避免全量补丁
+                // 再次把它加回来导致“同一株植物采多次”。
+                final byte[] payload = encodePlantEvent(Dungeon.depth, Dungeon.branch,
+                        pos, cls, false, myId);
+                SYNC_SEND_EXECUTOR.execute(() -> {
+                    Peer host = findPeerById(HOST_ID);
+                    if (host == null) return;
+                    try {
+                        sendTo(host, Proto.PLANT_EVENT, payload);
+                    } catch (Throwable ignored) {
+                    }
+                });
+                syncLog("plant trigger sent d=%d b=%d pos=%d %s", Dungeon.depth,
+                        Dungeon.branch, pos, shortClassName(cls));
+                return false;
+            }
+            if (role == Role.HOST) {
+                if (ch instanceof GuestHeroProxy) {
+                    GuestHeroProxy proxy = (GuestHeroProxy) ch;
+                    Peer p = proxy.peer;
+                    final byte[] triggerPayload = encodePlantEvent(Dungeon.depth, Dungeon.branch,
+                            pos, cls, true, p == null ? 0 : p.id);
+                    final byte[] removePayload = encodePlantEvent(Dungeon.depth, Dungeon.branch,
+                            pos, cls, false, p == null ? 0 : p.id);
+                    if (p != null) {
+                        SYNC_SEND_EXECUTOR.execute(() -> {
+                            try {
+                                sendTo(p, Proto.PLANT_EVENT, triggerPayload);
+                            } catch (Throwable ignored) {
+                            }
+                        });
+                    }
+                    broadcastPlantEvent(removePayload, p == null ? -1 : p.id);
+                    syncLog("plant proxy trigger forwarded pos=%d %s to=%d", pos,
+                            shortClassName(cls), p == null ? -1 : p.id);
+                    return true;   // 不给代理施加 Buff/伤害
+                }
+                // 房主自己或怪物踩踏：本地结算，并通知所有访客移除。
+                final byte[] removePayload = encodePlantEvent(Dungeon.depth, Dungeon.branch,
+                        pos, cls, false, HOST_ID);
+                broadcastPlantEvent(removePayload, -1);
+                return false;
+            }
+        } catch (Throwable t) {
+            syncWarn("plant trigger sync failed pos=%d: %s", pos, t.getMessage());
+        }
+        return false;
+    }
+
+    private void broadcastPlantEvent(byte[] payload, int excludeId) {
+        if (payload == null) return;
+        synchronized (peers) {
+            for (Peer p : peers) {
+                if (p.id == excludeId || !p.gotState) continue;
+                try {
+                    sendTo(p, Proto.PLANT_EVENT, payload);
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+    }
+
+    /** 房主：处理访客的植物触发/移除，并转发给其他访客。 */
+    private void handlePlantEvent(Peer from, PlantEventPayload ev) {
+        if (!isHost() || ev == null) return;
+        if (ev.depth != Dungeon.depth || ev.branch != Dungeon.branch) {
+            // 房主不在该层：只做转发，让同层访客各自更新。
+            try {
+                final byte[] payload = encodePlantEvent(ev.depth, ev.branch, ev.pos,
+                        ev.plantClass, ev.trigger, ev.owner);
+                broadcastPlantEvent(payload, from == null ? -1 : from.id);
+            } catch (Throwable ignored) {
+            }
+            return;
+        }
+        if (ev.pos < 0 || ev.pos >= Dungeon.level.length()) return;
+        removePlantLocal(ev.pos);
+        if (from != null) ev.owner = from.id;
+        try {
+            final byte[] payload = encodePlantEvent(ev.depth, ev.branch, ev.pos,
+                    ev.plantClass, false, ev.owner);
+            broadcastPlantEvent(payload, from == null ? -1 : from.id);
+        } catch (Throwable ignored) {
+        }
+        syncLog("plant event applied by host pos=%d %s owner=%d", ev.pos,
+                shortClassName(ev.plantClass), ev.owner);
+    }
+
+    /** 访客：应用房主转发的植物事件。 */
+    private void applyPlantEventClient(PlantEventPayload ev) {
+        if (ev == null || Dungeon.level == null) return;
+        if (ev.depth != Dungeon.depth || ev.branch != Dungeon.branch) return;
+        if (ev.pos < 0 || ev.pos >= Dungeon.level.length()) return;
+        removePlantLocal(ev.pos);
+        if (ev.trigger && ev.owner == myId && Dungeon.hero != null && Dungeon.hero.isAlive()) {
+            try {
+                Class<?> raw = Class.forName(ev.plantClass);
+                if (Plant.class.isAssignableFrom(raw)) {
+                    @SuppressWarnings("unchecked")
+                    Plant plant = (Plant) Reflection.newInstance((Class<? extends Plant>) raw);
+                    if (plant != null) {
+                        plant.pos = ev.pos;
+                        plant.activate(Dungeon.hero);
+                        syncLog("plant effect applied locally pos=%d %s", ev.pos,
+                                shortClassName(ev.plantClass));
+                    }
+                }
+            } catch (Throwable t) {
+                syncWarn("plant effect apply failed %s: %s",
+                        ev.plantClass, t.getMessage());
+            }
+        }
+    }
+
+    /** 只移除本地植物与贴图，不触发效果、不再次广播。 */
+    private static void removePlantLocal(int pos) {
+        if (Dungeon.level == null || Dungeon.level.plants == null) return;
+        if (pos < 0 || pos >= Dungeon.level.length()) return;
+        if (Dungeon.level.plants.get(pos) != null) {
+            Dungeon.level.uproot(pos);
+        }
+        GameScene.updateMap(pos);
+    }
+
     // ---------------------------------------------------------------- 任务型 NPC：全局只触发一次
 
     /** 任务型 NPC 的全局唯一键（层 + 分支 + 类名；NPC 会在本地各自游走，不能按坐标）。 */
@@ -14362,13 +15302,106 @@ public class Mp {
         return isHost() ? HOST_ID : myId;
     }
 
+    /** 任务型 NPC 触发记录文件（按世界种子持久化，重开房间后仍保留）。 */
+    private static String npcStateFile(long seed) {
+        if (seed < 0 || seed == Long.MIN_VALUE) return null;
+        return "mp_npc_triggered_" + seed + ".dat";
+    }
+
+    /** 从磁盘恢复本世界的 NPC 触发记录。 */
+    private void loadNpcTriggered(long seed) {
+        String file = npcStateFile(seed);
+        if (file == null || !isInRoom()) return;
+        try {
+            FileHandle f = FileUtils.getFileHandle(file);
+            if (!f.exists() || f.length() < 2) return;
+            Bundle b = FileUtils.bundleFromFile(file);
+            String[] keys = b.getStringArray("keys");
+            String[] owners = b.getStringArray("owners");
+            if (keys == null || owners == null) return;
+            int n = Math.min(keys.length, owners.length);
+            synchronized (npcSyncLock) {
+                npcTriggeredKeys.clear();
+                for (int i = 0; i < n; i++) {
+                    if (keys[i] == null || keys[i].isEmpty()) continue;
+                    if (keys[i].startsWith("0|0|")) continue;   // 第 0 层隔离
+                    String owner = owners[i] == null ? "" : owners[i];
+                    // 旧版本按 peer id 记录（纯数字），无法跨会话对应，直接视为未知归属。
+                    npcTriggeredKeys.put(keys[i], owner.isEmpty() ? "unknown" : owner);
+                }
+            }
+            syncLog("npc triggered loaded seed=%d count=%d", seed, n);
+        } catch (Throwable t) {
+            syncWarn("npc triggered load failed seed=%d: %s", seed, t.getMessage());
+        }
+    }
+
+    /** 持久化当前世界的 NPC 触发记录；调用方必须已持有 npcSyncLock。 */
+    private void saveNpcTriggeredLocked() {
+        long seed = Dungeon.seed;
+        String file = npcStateFile(seed);
+        if (file == null) return;
+        try {
+            String[] keys;
+            String[] owners;
+            synchronized (npcSyncLock) {
+                keys = new String[npcTriggeredKeys.size()];
+                owners = new String[keys.length];
+                int i = 0;
+                for (Map.Entry<String, String> e : npcTriggeredKeys.entrySet()) {
+                    keys[i] = e.getKey();
+                    owners[i] = e.getValue() == null ? "" : e.getValue();
+                    i++;
+                }
+            }
+            Bundle b = new Bundle();
+            b.put("keys", keys);
+            b.put("owners", owners);
+            FileUtils.bundleToFile(file, b);
+        } catch (Throwable t) {
+            syncWarn("npc triggered save failed seed=%d: %s", seed, t.getMessage());
+        }
+    }
+
+    /** 房主：把已有的 NPC 触发记录补发给刚进入世界的访客。 */
+    private void sendNpcHistory(Peer p) {
+        if (!isHost() || p == null) return;
+        ArrayList<String> keys = new ArrayList<>();
+        ArrayList<String> owners = new ArrayList<>();
+        synchronized (npcSyncLock) {
+            for (Map.Entry<String, String> e : npcTriggeredKeys.entrySet()) {
+                keys.add(e.getKey());
+                owners.add(e.getValue() == null ? "" : e.getValue());
+            }
+        }
+        for (int i = 0; i < keys.size(); i++) {
+            String key = keys.get(i);
+            String[] parts = key == null ? null : key.split("\\|", 3);
+            if (parts == null || parts.length < 3) continue;
+            try {
+                int depth = Integer.parseInt(parts[0]);
+                int branch = Integer.parseInt(parts[1]);
+                if (isIsolatedDepth(depth, branch)) continue;
+                sendTo(p, Proto.NPC_EVENT,
+                        encodeNpcEvent(depth, branch, parts[2], 0, owners.get(i)));
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
     private void addNpcTriggered(NpcEventPayload ne) {
         if (ne == null) return;
+        if (isIsolatedDepth(ne.depth, ne.branch)) return;   // 第 0 层隔离
         String key = npcKey(ne.depth, ne.branch, ne.npcClass);
+        String owner = ne.ownerUuid == null ? "" : ne.ownerUuid.trim();
+        if (owner.isEmpty()) {
+            owner = ne.owner == HOST_ID ? localPartyUuid() : "peer-" + ne.owner;
+        }
         synchronized (npcSyncLock) {
             // 第一名触发者拥有该 NPC；后到的重复事件不覆盖归属
             if (!npcTriggeredKeys.containsKey(key)) {
-                npcTriggeredKeys.put(key, ne.owner);
+                npcTriggeredKeys.put(key, owner);
+                saveNpcTriggeredLocked();
             }
         }
     }
@@ -14386,28 +15419,35 @@ public class Mp {
         if (Dungeon.depth == 0 && Dungeon.branch == 0) return true;
         String cls = npc.getClass().getName();
         if (!(npc instanceof NPC)) return true;
-        // 只限制任务型 NPC（有图鉴地标）；商店/普通路人可重复交互。
-        try {
-            if (((NPC) npc).landmark() == null) return true;
-        } catch (Throwable ignored) {
+        // 商店/商人可以重复交互；其余 NPC（含没有图鉴地标的剧情 NPC，
+        // 如小幽灵/召唤任务 NPC）全局只允许第一次交互生效。
+        if (npc instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Shopkeeper) {
             return true;
         }
         String key = npcKey(npc);
         if (key == null) return true;
         int me = npcMyId();
+        String meKey;
+        String myUuid = getMyProfile().getUuid();
+        if (myUuid != null && !myUuid.isEmpty()) {
+            meKey = myUuid;
+        } else {
+            meKey = isHost() ? "host" : "peer-" + myId;
+        }
         synchronized (npcSyncLock) {
-            Integer owner = npcTriggeredKeys.get(key);
+            String owner = npcTriggeredKeys.get(key);
             if (owner != null) {
-                return owner == me;
+                return owner.equals(meKey);
             }
-            npcTriggeredKeys.put(key, me);
+            npcTriggeredKeys.put(key, meKey);
+            saveNpcTriggeredLocked();
         }
         try {
-            byte[] payload = encodeNpcEvent(Dungeon.depth, Dungeon.branch, cls, me);
+            byte[] payload = encodeNpcEvent(Dungeon.depth, Dungeon.branch, cls, me, meKey);
             // 房主直接发给所有访客；访客发给房主，由房主记录并转发其他访客
             sendToAll(Proto.NPC_EVENT, payload);
-            syncLog("npc triggered d=%d b=%d class=%s owner=%d",
-                    Dungeon.depth, Dungeon.branch, cls, me);
+            syncLog("npc triggered d=%d b=%d class=%s owner=%s",
+                    Dungeon.depth, Dungeon.branch, cls, meKey);
         } catch (Throwable t) {
             syncWarn("npc event failed class=%s: %s", cls, t.getMessage());
         }
@@ -14557,6 +15597,10 @@ public class Mp {
     /** 访客侧：应用房主怪物状态，创建/更新/移除本地镜像。 */
     private void drainGuestMobStateQueue() {
         if (role != Role.CLIENT || Dungeon.level == null || !Actor.idle()) return;
+        if (isIsolatedFloor()) {   // 第 0 层隔离：营地怪物/NPC 完全本地
+            pendingGuestMobStates.clear();
+            return;
+        }
         if (isLocalFloorMaster()) return;   // 本机主控：怪物由本地模拟，不接受房主镜像
         if (mobMirrorsNeedClear) {
             clearMobMirrors();
@@ -14585,6 +15629,39 @@ public class Mp {
                 }
             }
         }
+        removeLocalBossCopies();
+    }
+
+    /**
+     * 访客端清理“本地生成的 Boss + 房主镜像”重复体。
+     *
+     * <p>天狗等 Boss 层的脚本由各端各自执行 progress()，访客本地会先生成一只
+     * 天狗，随后房主的 MOB_STATE 又生成一只镜像，表现为两只 Boss。这里保留
+     * 房主的权威镜像，移除非镜像的同类本地 Boss。若本机是楼层主控，Boss 由
+     * 本机权威模拟，不做清理。</p>
+     */
+    private void removeLocalBossCopies() {
+        if (role != Role.CLIENT || !isCoopMode() || Dungeon.level == null
+                || isLocalFloorMaster() || guestMobMirrors.isEmpty()) {
+            return;
+        }
+        HashSet<String> mirrorBossClasses = new HashSet<>();
+        for (Mob mirror : guestMobMirrors.values()) {
+            if (mirror == null || !mirror.mpMirror) continue;
+            if (mirror instanceof Boss || Char.hasProp(mirror, Char.Property.BOSS)) {
+                mirrorBossClasses.add(mirror.getClass().getName());
+            }
+        }
+        if (mirrorBossClasses.isEmpty()) return;
+        for (Mob mob : new ArrayList<>(Dungeon.level.mobs)) {
+            if (mob == null || mob.mpMirror || mob.mpAllyMirror) continue;
+            if (!(mob instanceof Boss) && !Char.hasProp(mob, Char.Property.BOSS)) continue;
+            if (!mirrorBossClasses.contains(mob.getClass().getName())) continue;
+            if (mob.mpOwner == myId && myId > 0) continue;
+            syncLog("removing local boss duplicate %s pos=%d",
+                    shortClassName(mob.getClass().getName()), mob.pos);
+            mob.mpRemoveMirror();
+        }
     }
 
     private void clearMobMirrors() {
@@ -14592,6 +15669,14 @@ public class Mp {
             if (mob != null) mob.mpRemoveMirror();
         }
         guestMobMirrors.clear();
+        // 友方召唤物镜像/本机登记在换层时一并作废，下一层重新建立 baseline。
+        for (Mob mob : new ArrayList<>(allyMirrors.values())) {
+            if (mob != null) mob.mpRemoveMirror();
+        }
+        allyMirrors.clear();
+        localAllyMobs.clear();
+        allyBaselineIds.clear();
+        allyBaselineCode = Integer.MIN_VALUE;
     }
 
     /** 移除本地快照中的普通怪物，保留 Sheep 和 NPC（它们仍走各自本地逻辑）。 */
@@ -14609,6 +15694,7 @@ public class Mp {
                 || ms.classes == null) {
             return;
         }
+        if (isIsolatedDepth(ms.depth, ms.branch) || isIsolatedFloor()) return;
         int n = Math.min(Math.min(ms.pos.length, ms.hp.length),
                 Math.min(ms.ht.length, Math.min(ms.ids.length, ms.classes.length)));
         if (ms.owners != null) n = Math.min(n, ms.owners.length);
@@ -14753,7 +15839,11 @@ public class Mp {
                         && Dungeon.level.heroFOV[mirror.pos];
             }
             // 从冻结状态激活：给一个可行动的初始状态；之后完全由本地 AI 驱动。
-            mirror.state = mirror.WANDERING;
+            // 但 PASSIVE（宝箱怪未触发）和 SLEEPING 必须保留：
+            // 无条件改成 WANDERING 会让未打开的宝箱怪自动苏醒并追人。
+            if (mirror.state != mirror.PASSIVE && mirror.state != mirror.SLEEPING) {
+                mirror.state = mirror.WANDERING;
+            }
             mirror.timeToNow();
         } else {
             mirror.mpMirror = true;
@@ -15472,6 +16562,49 @@ public class Mp {
         }
     }
 
+    /**
+     * 应用权威位置前修正本机格子：
+     * 1) 若本地地图把该格当作墙/虚空（层补丁尚未到达），退到最近可站立邻格；
+     * 2) 若本地有一名非英雄角色（NPC/镜像）占着该格，把它挪到附近空格，
+     *    避免英雄与 NPC 重叠后继续移动触发寻路/换位崩溃。
+     */
+    private int sanitizeAuthoritativeHeroPos(int pos) {
+        if (Dungeon.level == null) return -1;
+        int len = Dungeon.level.length();
+        if (pos < 0 || pos >= len) return -1;
+        boolean walkable = Dungeon.level.passable[pos] || Dungeon.level.avoid[pos];
+        if (!walkable) {
+            for (int n : PathFinder.NEIGHBOURS8) {
+                int c = pos + n;
+                if (c < 0 || c >= len) continue;
+                if (!Dungeon.level.passable[c] && !Dungeon.level.avoid[c]) continue;
+                if (Actor.findChar(c) != null) continue;
+                syncLog("authoritative pos %d not walkable locally; using %d", pos, c);
+                pos = c;
+                walkable = true;
+                break;
+            }
+            if (!walkable) return pos;   // 找不到替代格时仍按权威位置走
+        }
+        Char occ = Actor.findChar(pos);
+        if (occ != null && occ != Dungeon.hero
+                && !(occ instanceof GuestHeroProxy) && occ instanceof Mob) {
+            for (int n : PathFinder.NEIGHBOURS8) {
+                int c = pos + n;
+                if (c < 0 || c >= len) continue;
+                if (!Dungeon.level.passable[c] && !Dungeon.level.avoid[c]) continue;
+                if (Actor.findChar(c) != null) continue;
+                Mob mover = (Mob) occ;
+                mover.pos = c;
+                if (mover.sprite != null) mover.sprite.place(c);
+                syncLog("dislodged %s %d->%d for authoritative hero pos",
+                        shortClassName(mover.getClass().getName()), pos, c);
+                break;
+            }
+        }
+        return pos;
+    }
+
     /** 访客：应用共享行动结果（位置纠正/本地时间推进）。 */
     private void applySharedResult(SharedResultPayload p) {
         if (role != Role.CLIENT || Dungeon.hero == null || !Dungeon.hero.isAlive()) return;
@@ -15487,18 +16620,21 @@ public class Mp {
         guestTurn = false;
         if (p.pos >= 0 && p.pos < (Dungeon.level == null ? 0 : Dungeon.level.length())
                 && Dungeon.hero.pos != p.pos) {
-            int oldPos = Dungeon.hero.pos;
-            Dungeon.hero.pos = p.pos;
-            if (Dungeon.hero.sprite != null) {
-                if (Dungeon.level != null && Dungeon.level.adjacent(oldPos, p.pos)
-                        && !Dungeon.hero.sprite.isMoving) {
-                    Dungeon.hero.sprite.move(oldPos, p.pos);
-                } else {
-                    Dungeon.hero.sprite.place(p.pos);
+            int targetPos = sanitizeAuthoritativeHeroPos(p.pos);
+            if (targetPos >= 0 && Dungeon.hero.pos != targetPos) {
+                int oldPos = Dungeon.hero.pos;
+                Dungeon.hero.pos = targetPos;
+                if (Dungeon.hero.sprite != null) {
+                    if (Dungeon.level != null && Dungeon.level.adjacent(oldPos, targetPos)
+                            && !Dungeon.hero.sprite.isMoving) {
+                        Dungeon.hero.sprite.move(oldPos, targetPos);
+                    } else {
+                        Dungeon.hero.sprite.place(targetPos);
+                    }
                 }
+                Dungeon.observe();
+                GameScene.updateFog();
             }
-            Dungeon.observe();
-            GameScene.updateFog();
         }
         if (p.accepted && type == SHARED_MOVE) {
             // 本地英雄没有真正执行 move；补一次本地时间推进，让 buff/回血等正常走。
@@ -15533,20 +16669,22 @@ public class Mp {
         if (p.depth != Dungeon.depth || p.branch != Dungeon.branch) return;
         int len = Dungeon.level == null ? 0 : Dungeon.level.length();
         if (p.pos < 0 || p.pos >= len) return;
-        if (Dungeon.hero.pos != p.pos) {
+        int targetPos = sanitizeAuthoritativeHeroPos(p.pos);
+        if (targetPos < 0) return;
+        if (Dungeon.hero.pos != targetPos) {
             int oldPos = Dungeon.hero.pos;
-            Dungeon.hero.pos = p.pos;
+            Dungeon.hero.pos = targetPos;
             if (Dungeon.hero.sprite != null) {
-                if (Dungeon.level.adjacent(oldPos, p.pos)
+                if (Dungeon.level.adjacent(oldPos, targetPos)
                         && !Dungeon.hero.sprite.isMoving) {
-                    Dungeon.hero.sprite.move(oldPos, p.pos);
+                    Dungeon.hero.sprite.move(oldPos, targetPos);
                 } else {
-                    Dungeon.hero.sprite.place(p.pos);
+                    Dungeon.hero.sprite.place(targetPos);
                 }
             }
             Dungeon.observe();
             GameScene.updateFog();
-            syncLog("shared pos applied pos=%d", p.pos);
+            syncLog("shared pos applied pos=%d", targetPos);
         }
         expectedGuestPos = Dungeon.hero.pos;
     }
@@ -15726,6 +16864,21 @@ public class Mp {
         if (mob.mpMirror || mob.mpFrozen) return false;
         if (myId <= 0) return false;
         return mob.mpOwner == myId;
+    }
+
+    /**
+     * 联机房间中的普通 NPC 停止自行游走。
+     *
+     * <p>NPC 不在怪物同步里，各端各自跑 AI 会让同一 NPC 在两端的位置不同；
+     * 共享回合里房主按自己的 NPC 位置放行移动、访客却可能撞上自己端的 NPC，
+     * 后续寻路/换位会崩溃。这里统一冻结非友方 NPC 的 Mob AI（它们自己的
+     * act 逻辑，如幽灵对话/任务刷新，仍会执行）。</p>
+     */
+    public boolean shouldFreezeNpcMob(Mob mob) {
+        if (!isInRoom() || !connected || mob == null) return false;
+        if (!(mob instanceof NPC)) return false;
+        if (mob.alignment == Char.Alignment.ALLY) return false;   // 召唤物/哨位等仍需行动
+        return !isCrossMode();   // 异界同战各自世界，保留原版 NPC 行为
     }
 
     /** 本地英雄当前是否允许行动（严格共享回合）。 */
@@ -17614,6 +18767,10 @@ public class Mp {
                 return false;
             }
             touchGuestCacheMeta(guest);
+            if (!freshWorld) {
+                // 重进持久世界：恢复该世界的 NPC 触发记录。
+                loadNpcTriggered(worldSeed);
+            }
 
             if (freshWorld) {
                 synchronized (guestExplored) { guestExplored.clear(); }
@@ -20668,7 +21825,9 @@ public class Mp {
         worldSeed = seed;
         ensureVoteDoneWorld(seed);
         Dungeon.setNextInitRules(rules.challenges, rules.dlcs, rules.difficulty);
+        seedOverrideCustomText = "";
         Dungeon.overrideSeed = seed;
+        roomSeedPending = true;
         Dungeon.daily = false;
         Dungeon.dailyReplay = false;
         Dungeon.hero = null;
@@ -21155,6 +22314,15 @@ public class Mp {
             return;   // 等待新世界 STATE/场景切换，暂停旧世界的外发同步
         }
 
+        // 对局中也要刷新房间名单：玩家退出/改名后 turn 面板、人数倍率、
+        // 队伍 HUD 都依赖 roomRoster；只在房间场景刷新会留下“玩家”幽灵行。
+        if (role == Role.HOST && serverMode && isInRoom()) {
+            flushRoomStateIfNeeded();
+        }
+        if (role == Role.HOST) {
+            maybeRunBossProgress();
+        }
+
         // 楼层主控交接：等本机当前动作结束再重载，避免旧层目标格进入新层。
         if (maybeRunPendingFloorHandoff()) {
             return;
@@ -21278,6 +22446,7 @@ public class Mp {
         drainHostOwnedStateQueue();
         reportOwnedMobStates();
         syncMobStates();
+        syncAllySummons();
         syncLevelPatches();
         syncBlobStates();
         }
@@ -21384,6 +22553,8 @@ public class Mp {
                                             sendTo(p, Proto.ADMIN, encodeAdmin(ap.id, true));
                                         }
                                     }
+                                    // 补发本世界已经触发过的任务型 NPC（重开房间后仍生效）
+                                    sendNpcHistory(p);
                                     p.gotState = true;
                                     sent++;
                                     // 大同步线：当前层已随 STATE 携带（访客会清洗缓存），
@@ -21643,6 +22814,19 @@ public class Mp {
         sendFxEvent(fx);
     }
 
+    /** 天狗等 Boss 技能：羊毛/烟雾类格子粒子（远端重放）。 */
+    public void onLocalFxMobBurst(int fromCell, int toCell, int kind) {
+        if (Boolean.TRUE.equals(REMOTE_FX_APPLYING.get())) return;
+        if (!isCoopMode() || !connected || Dungeon.level == null
+                || Dungeon.hero == null || Dungeon.hero.sprite == null) return;
+        if (fromCell < 0 || toCell < 0) return;
+        FxPayload fx = new FxPayload();
+        fx.kind = kind;
+        fx.from = fromCell;
+        fx.to = toCell;
+        sendFxEvent(fx);
+    }
+
     /** 本地投掷物/箭矢（MissileSprite）→ 广播飞行轨迹给其他玩家。 */
     public void onLocalFxMissileItem(Item item, PointF fromWorld, PointF toWorld,
                                      boolean custom, float speedMod, float angMod) {
@@ -21767,6 +22951,20 @@ public class Mp {
                                     fx.from, fx.to, null));
                 } finally {
                     REMOTE_FX_APPLYING.remove();
+                }
+            } else if (fx.kind == 7) {
+                // 天狗跳跃：起点/终点羊毛粒子。
+                if (fx.from >= 0 && fx.from < len && Dungeon.level.heroFOV[fx.from]) {
+                    CellEmitter.get(fx.from).burst(Speck.factory(Speck.WOOL), 6);
+                }
+                if (Dungeon.level.heroFOV[fx.to]) {
+                    CellEmitter.get(fx.to).burst(Speck.factory(Speck.WOOL), 6);
+                }
+            } else if (fx.kind == 9) {
+                // 天狗炸弹/火焰技能定位烟雾。
+                if (fx.to >= 0 && fx.to < len && Dungeon.level.heroFOV[fx.to]) {
+                    CellEmitter.get(fx.to).burst(SmokeParticle.FACTORY, 10);
+                    CellEmitter.get(fx.to).burst(Speck.factory(Speck.STEAM), 6);
                 }
             } else if (fx.kind == 4 || fx.kind == 5) {
                 if (fx.from < 0 || fx.from >= len) return;
@@ -22420,6 +23618,67 @@ public class Mp {
         public int terrain;
     }
 
+        /** SOUL_RETURN 帧载荷：窃魂者被击杀，通知灵魂原主恢复上限。 */
+    public static class SoulReturnPayload {
+        /** 窃魂者的持久 id（LostSoul.thiefSoulID）。 */
+        public int thiefId;
+        /** 灵魂原主的玩家 id（旧数据兜底）。 */
+        public int ownerId;
+        /** 灵魂原主的稳定 UUID。 */
+        public String ownerUuid;
+    }
+
+        /** ALLY_EVENT 帧载荷：友方召唤物出生/更新/移除。 */
+    public static class AllyEventPayload {
+        /** 0=出生，1=更新，2=移除。 */
+        public int kind;
+        /** 层数。 */
+        public int depth;
+        /** 分支。 */
+        public int branch;
+        /** 网络 id（跨客户端稳定）。 */
+        public int netId;
+        /** 召唤者玩家 id。 */
+        public int owner;
+        /** 怪物类名（更新/移除可为空）。 */
+        public String mobClass;
+        /** 位置（-1=未知）。 */
+        public int pos;
+        /** 当前/最大血量。 */
+        public int hp;
+        public int ht;
+    }
+
+        /** MOB_BUFF_REQ 帧载荷：访客请求对某个权威怪物施加特定 Buff。 */
+    public static class MobBuffReqPayload {
+        /** 层数。 */
+        public int depth;
+        /** 分支。 */
+        public int branch;
+        /** 权威端怪物 id。 */
+        public int mobId;
+        /** 1=FrostBurning 引燃。 */
+        public int kind;
+        /** 持续时间/强度。 */
+        public float value;
+    }
+
+        /** PLANT_EVENT 帧载荷：某株植物被踩踏/摘除。 */
+    public static class PlantEventPayload {
+        /** 层数。 */
+        public int depth;
+        /** 分支。 */
+        public int branch;
+        /** 格子下标。 */
+        public int pos;
+        /** 植物类名。 */
+        public String plantClass;
+        /** true=需要由 owner 在本地结算植物效果；false=只需移除。 */
+        public boolean trigger;
+        /** 触发者玩家 id（0=房主）。 */
+        public int owner;
+    }
+
         /** NPC_EVENT 帧载荷：任务型 NPC 已被触发。 */
     public static class NpcEventPayload {
         /** 层数。 */
@@ -22428,8 +23687,10 @@ public class Mp {
         public int branch;
         /** NPC 类名。 */
         public String npcClass;
-        /** 触发该 NPC 的玩家 id（房主 0）。 */
+        /** 触发该 NPC 的玩家 id（房主 0；仅本会话内有效）。 */
         public int owner;
+        /** 触发者稳定标识（UUID；重连/重开房间后仍能对应同一人）。 */
+        public String ownerUuid;
     }
 
         /** SPECIAL_BOSS_VOTE_REQ 帧载荷：发起者 → 房主。 */
@@ -23566,11 +24827,13 @@ public class Mp {
         dos.writeInt(mp.pos);
         dos.writeInt(mp.playerId);
         writeNetString(dos, mp.name == null ? "" : mp.name, 128);
+        dos.writeInt(mp.targetKind);
+        dos.writeInt(mp.targetNetId);
         dos.flush();
         return bos.toByteArray();
     }
 
-    /** 解码 MARK_EVENT。 */
+    /** 解码 MARK_EVENT（兼容旧 153 包：没有实体跟随字段）。 */
     public static MarkPoint decodeMark(byte[] frame) throws IOException {
         DataInputStream dis = new DataInputStream(new ByteArrayInputStream(frame));
         MarkPoint mp = new MarkPoint();
@@ -23579,6 +24842,10 @@ public class Mp {
         mp.pos = dis.readInt();
         mp.playerId = dis.readInt();
         mp.name = readNetString(dis, 128);
+        if (dis.available() >= 8) {
+            mp.targetKind = dis.readInt();
+            mp.targetNetId = dis.readInt();
+        }
         mp.expireAt = System.currentTimeMillis() + 12000L;
         return mp;
     }
@@ -24167,15 +25434,133 @@ public class Mp {
         return p;
     }
 
-    /** 编码 NPC_EVENT：层 + 分支 + NPC 类名 + 触发者 id。 */
+    /** 编码 SOUL_RETURN：窃魂者 id + 原主 id + 原主 UUID。 */
+    public static byte[] encodeSoulReturn(int thiefId, int ownerId, String ownerUuid)
+            throws IOException {
+        ByteArrayOutputStream bos = new ByteArrayOutputStream(64);
+        DataOutputStream dos = new DataOutputStream(bos);
+        dos.writeInt(thiefId);
+        dos.writeInt(ownerId);
+        dos.writeUTF(ownerUuid == null ? "" : ownerUuid);
+        dos.flush();
+        return bos.toByteArray();
+    }
+
+    /** 解码 SOUL_RETURN。 */
+    public static SoulReturnPayload decodeSoulReturn(byte[] frame) throws IOException {
+        DataInputStream di = new DataInputStream(new ByteArrayInputStream(frame));
+        SoulReturnPayload p = new SoulReturnPayload();
+        p.thiefId = di.readInt();
+        p.ownerId = di.readInt();
+        p.ownerUuid = di.readUTF();
+        return p;
+    }
+
+    /** 编码 ALLY_EVENT。 */
+    public static byte[] encodeAllyEvent(int kind, int depth, int branch, int netId,
+                                         int owner, String mobClass, int pos, int hp, int ht)
+            throws IOException {
+        ByteArrayOutputStream bos = new ByteArrayOutputStream(64);
+        DataOutputStream dos = new DataOutputStream(bos);
+        dos.writeInt(kind);
+        dos.writeInt(depth);
+        dos.writeInt(branch);
+        dos.writeInt(netId);
+        dos.writeInt(owner);
+        dos.writeUTF(mobClass == null ? "" : mobClass);
+        dos.writeInt(pos);
+        dos.writeInt(hp);
+        dos.writeInt(ht);
+        dos.flush();
+        return bos.toByteArray();
+    }
+
+    /** 解码 ALLY_EVENT。 */
+    public static AllyEventPayload decodeAllyEvent(byte[] frame) throws IOException {
+        DataInputStream di = new DataInputStream(new ByteArrayInputStream(frame));
+        AllyEventPayload p = new AllyEventPayload();
+        p.kind = di.readInt();
+        p.depth = di.readInt();
+        p.branch = di.readInt();
+        p.netId = di.readInt();
+        p.owner = di.readInt();
+        p.mobClass = di.readUTF();
+        p.pos = di.readInt();
+        p.hp = di.readInt();
+        p.ht = di.readInt();
+        return p;
+    }
+
+    /** 编码 MOB_BUFF_REQ。 */
+    public static byte[] encodeMobBuffReq(MobBuffReqPayload p) throws IOException {
+        ByteArrayOutputStream bos = new ByteArrayOutputStream(24);
+        DataOutputStream dos = new DataOutputStream(bos);
+        dos.writeInt(p.depth);
+        dos.writeInt(p.branch);
+        dos.writeInt(p.mobId);
+        dos.writeInt(p.kind);
+        dos.writeFloat(p.value);
+        dos.flush();
+        return bos.toByteArray();
+    }
+
+    /** 解码 MOB_BUFF_REQ。 */
+    public static MobBuffReqPayload decodeMobBuffReq(byte[] frame) throws IOException {
+        DataInputStream di = new DataInputStream(new ByteArrayInputStream(frame));
+        MobBuffReqPayload p = new MobBuffReqPayload();
+        p.depth = di.readInt();
+        p.branch = di.readInt();
+        p.mobId = di.readInt();
+        p.kind = di.readInt();
+        p.value = di.readFloat();
+        return p;
+    }
+
+    /** 编码 PLANT_EVENT：层 + 分支 + 格子 + 植物类名 + 是否触发 + 触发者。 */
+    public static byte[] encodePlantEvent(int depth, int branch, int pos,
+                                          String plantClass, boolean trigger, int owner)
+            throws IOException {
+        ByteArrayOutputStream bos = new ByteArrayOutputStream(48);
+        DataOutputStream dos = new DataOutputStream(bos);
+        dos.writeInt(depth);
+        dos.writeInt(branch);
+        dos.writeInt(pos);
+        dos.writeUTF(plantClass == null ? "" : plantClass);
+        dos.writeBoolean(trigger);
+        dos.writeInt(owner);
+        dos.flush();
+        return bos.toByteArray();
+    }
+
+    /** 解码 PLANT_EVENT。 */
+    public static PlantEventPayload decodePlantEvent(byte[] frame) throws IOException {
+        DataInputStream di = new DataInputStream(new ByteArrayInputStream(frame));
+        PlantEventPayload p = new PlantEventPayload();
+        p.depth = di.readInt();
+        p.branch = di.readInt();
+        p.pos = di.readInt();
+        p.plantClass = di.readUTF();
+        p.trigger = di.readBoolean();
+        p.owner = di.readInt();
+        return p;
+    }
+
+    /** 编码 NPC_EVENT：层 + 分支 + NPC 类名 + 触发者 id + 触发者 UUID。 */
     public static byte[] encodeNpcEvent(int depth, int branch, String npcClass, int owner)
             throws IOException {
-        ByteArrayOutputStream bos = new ByteArrayOutputStream(32);
+        return encodeNpcEvent(depth, branch, npcClass, owner, "");
+    }
+
+    /** 编码 NPC_EVENT（带稳定触发者标识）。 */
+    public static byte[] encodeNpcEvent(int depth, int branch, String npcClass,
+                                        int owner, String ownerUuid) throws IOException {
+        ByteArrayOutputStream bos = new ByteArrayOutputStream(64);
         DataOutputStream dos = new DataOutputStream(bos);
         dos.writeInt(depth);
         dos.writeInt(branch);
         dos.writeUTF(npcClass == null ? "" : npcClass);
         dos.writeInt(owner);
+        dos.writeUTF(ownerUuid == null ? "" : ownerUuid);
         dos.flush();
         return bos.toByteArray();
     }
@@ -24188,6 +25573,7 @@ public class Mp {
         p.branch = di.readInt();
         p.npcClass = di.readUTF();
         p.owner = di.readInt();
+        p.ownerUuid = di.available() >= 2 ? di.readUTF() : "";
         return p;
     }
 
@@ -25076,6 +26462,20 @@ public class Mp {
         public static final int SPECTATE_FOV_REQ = 10;
         /** SPECTATE_FOV：被观战者 → 房主 → 观战者：目标当前视野位图。 */
         public static final int SPECTATE_FOV = 59;
+        /** PLANT_EVENT：植物被踩踏/摘除；trigger=1 时由对应玩家本地触发效果。 */
+        public static final int PLANT_EVENT = 11;
+        /** ALLY_EVENT：友方召唤物（哨位棱晶/法师之手等）出生/状态/移除。 */
+        public static final int ALLY_EVENT = 12;
+        /** ITEM_IDENT：某个物品类在另一名玩家的客户端被鉴定，广播共享鉴定知识。 */
+        public static final int ITEM_IDENT = 13;
+        /** MOB_BUFF_REQ：访客 → 权威端：对镜像怪施加特定增益/减益（如烈焰噩梦秘卷）。 */
+        public static final int MOB_BUFF_REQ = 14;
+        /** BOSS_PROGRESS：访客 → 房主：访客触发了 Boss 层脚本（如天狗入场），请房主同步执行。 */
+        public static final int BOSS_PROGRESS = 15;
+        /** SOUL_STOLEN：权威端 → 访客：窃魂者偷走了该访客的灵魂（施加减血上限 Buff）。 */
+        public static final int SOUL_STOLEN = 17;
+        /** SOUL_RETURN：击杀窃魂者 → 灵魂原主：恢复被偷走的最大生命值。 */
+        public static final int SOUL_RETURN = 18;
     }
 
         /** HERO 帧载荷：id + 职业 + 皮肤。 */

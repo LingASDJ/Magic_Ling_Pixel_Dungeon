@@ -66,7 +66,17 @@ public class ScrollOfFlameCursed extends Scroll {
 
         if (mob != null){
             if (mob.isAlive() && bolt.path.size() > bolt.dist+1) {
-                Buff.affect( mob, FrostBurning.class ).reignite( mob, 25f );
+                if (mob.mpMirror) {
+                    // 联机：访客本地只有房主怪的只读镜像。直接给镜像挂 Buff
+                    // 不会影响房主世界，读卷人看起来就是“没有效果”。
+                    // 交给权威端给真正的怪物施加霜火。
+                    if (mob.mpNetId >= 0) {
+                        com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp.get()
+                                .requestMobBuff(mob.mpNetId, 1, 25f);
+                    }
+                } else {
+                    Buff.affect( mob, FrostBurning.class ).reignite( mob, 25f );
+                }
             }
         }
 

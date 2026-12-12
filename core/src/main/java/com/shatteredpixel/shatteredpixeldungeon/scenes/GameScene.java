@@ -1861,6 +1861,11 @@ if (!demoMode) Dungeon.level.playLevelMusic();
 		if (dropped != null) {
 			for (Item item : dropped) {
 				int pos = Dungeon.level.randomRespawnCell( null );
+				// 满层/多人占位时 randomRespawnCell 可能返回 -1；直接 shatter(-1)
+				// 会在 Potion.splash 里访问 heroFOV[-1] 崩溃。退化到入口格，
+				// 仍无有效格则跳过这一件（物品保留在 droppedItems 外会丢弃，避免崩溃）。
+				if (pos < 0) pos = Dungeon.level.entrance();
+				if (pos < 0 || pos >= Dungeon.level.length()) continue;
 				if (item instanceof Potion) {
 					((Potion)item).shatter( pos );
 				} else if (item instanceof Plant.Seed && !Dungeon.isChallenged(Challenges.NO_HERBALISM)) {

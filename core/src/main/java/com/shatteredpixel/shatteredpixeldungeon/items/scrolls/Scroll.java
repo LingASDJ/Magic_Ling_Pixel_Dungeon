@@ -111,6 +111,21 @@ public abstract class Scroll extends Item {
 		handler = new ItemStatusHandler<>( (Class<? extends Scroll>[])Generator.Category.SCROLL.classes, runes );
 	}
 
+	/** 联机鉴定同步：该类卷轴是否已经鉴定。 */
+	public static boolean isClassKnown(Class<? extends Scroll> cls) {
+		if (handler == null) initLabels();
+		return handler.isKnown(cls);
+	}
+
+	/** 联机鉴定同步：把该类卷轴标记为已知（不广播，由调用方负责）。 */
+	public static void markClassKnown(Class<? extends Scroll> cls) {
+		if (handler == null) initLabels();
+		if (!handler.isKnown(cls)) {
+			handler.know(cls);
+			updateQuickslot();
+		}
+	}
+
 	public static void clearLabels(){
 		handler = null;
 	}
@@ -236,8 +251,11 @@ public abstract class Scroll extends Item {
 			if (!isKnown()) {
 				handler.know(this);
 				updateQuickslot();
+				// 联机：同步“这一类卷轴已鉴定”。
+				com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp.get()
+						.onItemClassIdentified(getClass());
 			}
-			
+
 			if (Dungeon.hero != null && Dungeon.hero.isAlive()) {
 				Catalog.setSeen(getClass());
 			}

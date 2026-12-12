@@ -79,6 +79,13 @@ public class ClearElemental extends Mob {
         combo++;
         int effect = Random.Int(4)+combo;
 
+        // 联机/Boss 战中目标可能在弹道飞行期间死亡或被移除，enemy 会变成 null。
+        // 原版在这里直接访问 enemy.buff/pos，会抛 NullPointerException。
+        if (enemy == null || !enemy.isAlive() || Dungeon.level == null
+                || enemy.pos < 0 || enemy.pos >= Dungeon.level.length()) {
+            return;
+        }
+
         if (effect > 2) {
 
             if (effect >= 4 && enemy.buff(Burning.class) == null) {

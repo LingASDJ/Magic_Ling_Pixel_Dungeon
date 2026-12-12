@@ -66,12 +66,8 @@ public class Ankh extends Item {
 	@Override
 	public ArrayList<String> actions( Hero hero ) {
 		ArrayList<String> actions = super.actions(hero);
-		// 联合对抗防刷物资：十字架/祝福的十字架/创世神之心不能放下或扔出。
-		// 异界同战/各自为战每个世界独立，还原原版动作，不再扣掉按钮。
-		if (Mp.get().isCoopMode()) {
-			actions.remove( AC_DROP );
-			actions.remove( AC_THROW );
-		}
+		// 十字架不再限制放下/丢出（联合对抗同样允许）。
+		// 注意：这里不做任何“防刷物资”的按钮删除，避免玩家无法转移十字架。
 		Waterskin waterskin = hero.belongings.getItem(Waterskin.class);
 		if (waterskin != null && waterskin.isFull() && !blessed){
 			if(getClass() != MIME.GOLD_FIVE.class){

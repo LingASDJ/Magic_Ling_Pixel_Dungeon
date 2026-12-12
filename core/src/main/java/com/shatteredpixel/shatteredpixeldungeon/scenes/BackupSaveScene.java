@@ -37,7 +37,10 @@ import com.watabou.noosa.ui.Component;
 import com.watabou.utils.DeviceCompat;
 import com.watabou.utils.FileUtils;
 
+import com.watabou.utils.Bundle;
+
 import java.awt.Dimension;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
@@ -544,6 +547,12 @@ public class BackupSaveScene extends PixelScene {
      * @param targetSlot 目标存档槽位编号（1~6）
      */
     private static void importMLSPtoSlot(FileHandle mlspFile, int targetSlot) {
+        // 所有导入入口统一拦截每日挑战存档（内部备份列表也可能直接调用本方法）。
+        if (backupContainsDailySave(mlspFile)) {
+            ShatteredPixelDungeon.scene().addToFront(new WndMessage(
+                    Messages.get(BackupSaveScene.class, "import_daily_blocked")));
+            return;
+        }
         try {
             // 每个槽位的存档都放在一个独立目录里
             // 取该槽位存档目录的相对路径（纯字符串拼接，"game%d" 格式化而来）
@@ -655,6 +664,11 @@ public class BackupSaveScene extends PixelScene {
      * @param mlspFile   备份文件句柄
      */
     private static void importMLSPtoRoot(FileHandle mlspFile) {
+        if (backupContainsDailySave(mlspFile)) {
+            ShatteredPixelDungeon.scene().addToFront(new WndMessage(
+                    Messages.get(BackupSaveScene.class, "import_daily_blocked")));
+            return;
+        }
         try {
             ArrayList<String> oldFiles = FileUtils.filesInDir("");
             if (oldFiles != null) {
@@ -729,6 +743,44 @@ public class BackupSaveScene extends PixelScene {
     }
 
     /**
+     * 备份中是否包含“每日挑战”存档。
+     *
+     * <p>每日挑战成绩依赖服务端当日种子与一次性提交；允许导入带 `daily`/
+     * `daily_replay` 标记的存档会让人反复回档刷分。导入前扫描压缩包内的
+     * 每个 game.dat（槽位与全局备份都可能包含多个），任一命中就拒绝。</p>
+     */
+    private static boolean backupContainsDailySave(FileHandle backupFile) {
+        try (InputStream fis = backupFile.read();
+             ZipInputStream zis = new ZipInputStream(fis)) {
+            ZipEntry entry;
+            byte[] buffer = new byte[4096];
+            while ((entry = zis.getNextEntry()) != null) {
+                String name = entry.getName();
+                if (name.endsWith("game.dat")) {
+                    ByteArrayOutputStream bos = new ByteArrayOutputStream();
+                    int len;
+                    while ((len = zis.read(buffer)) > 0) {
+                        bos.write(buffer, 0, len);
+                    }
+                    try {
+                        Bundle b = Bundle.read(new ByteArrayInputStream(bos.toByteArray()));
+                        if (b != null && (b.getBoolean("daily")
+                                || b.getBoolean("daily_replay"))) {
+                            return true;
+                        }
+                    } catch (Throwable ignored) {
+                        // 损坏的条目交给正式导入流程处理
+                    }
+                }
+                zis.closeEntry();
+            }
+        } catch (Throwable ignored) {
+            // 读不了就按普通备份处理；真正的格式错误由导入流程提示
+        }
+        return false;
+    }
+
+    /**
      * 统一的导入分流入口：按文件名前缀判断备份类型，再走对应流程。
      * 列表里点「导入备份」和底部「外部导入」都汇到这里。
      */
@@ -739,6 +791,12 @@ public class BackupSaveScene extends PixelScene {
                 || !backupFile.name().endsWith(MLSP_EXT)) {
             ShatteredPixelDungeon.scene().addToFront(new WndMessage(
                     Messages.get(BackupSaveScene.class, "import_fail_unknownfile")));
+            return;
+        }
+        // 禁止导入每日挑战存档（防止回档刷分/重复提交）。
+        if (backupContainsDailySave(backupFile)) {
+            ShatteredPixelDungeon.scene().addToFront(new WndMessage(
+                    Messages.get(BackupSaveScene.class, "import_daily_blocked")));
             return;
         }
         // 全局存档分流

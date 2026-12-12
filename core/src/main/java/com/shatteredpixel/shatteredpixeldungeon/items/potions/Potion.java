@@ -171,6 +171,21 @@ public class Potion extends Item {
 		handler = new ItemStatusHandler<>( (Class<? extends Potion>[])Generator.Category.POTION.classes, colors );
 	}
 
+	/** 联机鉴定同步：该类药水是否已经鉴定。 */
+	public static boolean isClassKnown(Class<? extends Potion> cls) {
+		if (handler == null) initColors();
+		return handler.isKnown(cls);
+	}
+
+	/** 联机鉴定同步：把该类药水标记为已知（不广播，由调用方负责）。 */
+	public static void markClassKnown(Class<? extends Potion> cls) {
+		if (handler == null) initColors();
+		if (!handler.isKnown(cls)) {
+			handler.know(cls);
+			updateQuickslot();
+		}
+	}
+
 	public static void clearColors() {
 		handler = null;
 	}
@@ -404,8 +419,11 @@ public class Potion extends Item {
 			if (!isKnown()) {
 				handler.know(this);
 				updateQuickslot();
+				// 联机：把“这一类药水已鉴定”同步给队友，避免同款在别人背包里仍是未知。
+				com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp.get()
+						.onItemClassIdentified(getClass());
 			}
-			
+
 			if (Dungeon.hero != null && Dungeon.hero.isAlive()) {
 				Catalog.setSeen(getClass());
 			}
@@ -465,6 +483,13 @@ public class Potion extends Item {
 	}
 	
 	protected void splash( int cell ) {
+		// 联机/换层时 randomRespawnCell 可能返回 -1；所有 potion 的 splash
+		// 入口统一挡住非法格，避免 heroFOV[-1] / blobs[-1] 崩溃。
+		if (Dungeon.level == null || Dungeon.level.heroFOV == null
+				|| Dungeon.level.blobs == null
+				|| cell < 0 || cell >= Dungeon.level.length()) {
+			return;
+		}
 		Fire fire = (Fire)Dungeon.level.blobs.get( Fire.class );
 		if (fire != null) {
 			fire.clear(cell);

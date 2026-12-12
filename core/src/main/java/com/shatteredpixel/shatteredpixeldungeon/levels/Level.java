@@ -635,7 +635,14 @@ public abstract class Level implements Bundlable {
 		bundle.put( TRAPS, traps.valueList() );
 		bundle.put( CUSTOM_TILES, customTiles );
 		bundle.put( CUSTOM_WALLS, customWalls );
-		bundle.put( MOBS, mobs );
+		// 联机镜像（房主怪的访客只读副本 / 友方召唤物镜像）不是真实世界内容：
+		// 不落盘，避免下次读档把它们当成普通怪物/NPC。
+		ArrayList<Mob> savableMobs = new ArrayList<>(mobs.size());
+		for (Mob m : mobs) {
+			if (m != null && (m.mpMirror || m.mpAllyMirror)) continue;
+			savableMobs.add(m);
+		}
+		bundle.put( MOBS, savableMobs );
 		bundle.put( BLOBS, blobs.values() );
 		bundle.put( FEELING, feeling );
 		if (mpCoopItemsDuped) {

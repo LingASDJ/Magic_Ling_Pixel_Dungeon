@@ -2085,7 +2085,9 @@ public class Hero extends Char {
 	}
 
 	public void ready() {
-		if (sprite.looping()) sprite.idle();
+		// 联机：换层/重建场景的瞬间 hero 已有实例但 sprite 尚未挂载，
+		// 网络线程投递的 ready() 会在这里 NPE。sprite 为空时只需恢复逻辑状态。
+		if (sprite != null && sprite.looping()) sprite.idle();
 		curAction = null;
 		damageInterrupt = true;
 		waitOrPickup = false;

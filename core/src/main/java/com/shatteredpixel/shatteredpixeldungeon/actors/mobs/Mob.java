@@ -164,6 +164,12 @@ public abstract class Mob extends Char {
 
 	/** 大同步线：访客端的只读怪物镜像（不跑 AI，伤害转发给房主）。 */
 	public boolean mpMirror = false;
+	/** 联机：友方召唤物的网络 id（>=0 表示需要同步；见 Mp.ALLY_EVENT）。 */
+	public int mpAllyNetId = -1;
+	/** 联机：友方召唤物的所有者玩家 id（-1=未登记）。 */
+	public int mpAllyOwner = -1;
+	/** 联机：这是远端玩家召唤物的只读镜像。 */
+	public boolean mpAllyMirror = false;
 	/** 大同步线：镜像对应的房主端 Actor id（-1=非镜像）。 */
 	public int mpNetId = -1;
 	/** 大同步线：当前模拟所有者（0=房主，>0=访客 peer id，Integer.MIN_VALUE=未知）。 */
@@ -554,6 +560,11 @@ public abstract class Mob extends Char {
 		}
 		if (mpMirror || mpFrozen) {
 			// 访客镜像/房主冻结副本：AI 由当前所有者运行；这里只保持调度，不执行行为。
+			spendConstant(100000f);
+			return true;
+		}
+		if (Mp.get().shouldFreezeNpcMob(this)) {
+			// 联机：普通 NPC 停止自行游走，避免各端位置分叉后玩家移动崩溃。
 			spendConstant(100000f);
 			return true;
 		}

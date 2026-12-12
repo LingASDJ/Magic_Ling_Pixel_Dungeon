@@ -218,6 +218,13 @@ public class MpLobbyScene extends PixelScene {
                 addToFront(new WndMessage(pending));
             }
         }
+        // 服务器返回 ERR PASSWORD（旧服务器 LIST 不带 locked 字段时也会出现）：
+        // 回到大厅后重新弹出密码输入框，而不是停在“房主断开连接”。
+        String passwordRoom = Mp.get().consumePasswordPromptCode();
+        if (passwordRoom != null && !passwordRoom.isEmpty()
+                && Mp.get().role == Mp.Role.NONE) {
+            openPasswordPrompt(passwordRoom);
+        }
         if (Mp.get().isInRoom()) {
             ShatteredPixelDungeon.switchNoFade(MpRoomScene.class);
             return;

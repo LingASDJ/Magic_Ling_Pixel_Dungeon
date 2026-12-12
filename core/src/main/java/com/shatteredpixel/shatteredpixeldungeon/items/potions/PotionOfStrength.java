@@ -61,6 +61,14 @@ public class PotionOfStrength extends Potion {
 	@Override
 	public void apply( Hero hero ) {
 		identify();
+		// 联机背包里可能同时存在多瓶（队友份额副本），确保同一类的实例也全部
+		// 标记为已鉴定，避免喝完后仍有“未知药水”留在快捷栏/背包。
+		if (hero != null && hero.belongings != null && hero.belongings.backpack != null) {
+			for (com.shatteredpixel.shatteredpixeldungeon.items.Item it
+					: new java.util.ArrayList<>(hero.belongings.backpack.items)) {
+				if (it instanceof PotionOfStrength) it.identify();
+			}
+		}
 		if(Dungeon.isChallenged(EXSG) && hero.STR>10) {
 			hero.STR--;
 			hero.sprite.showStatus(CharSprite.NEGATIVE, Messages.get(this, "esg_1"));
