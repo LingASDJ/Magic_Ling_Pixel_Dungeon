@@ -198,6 +198,9 @@ public class Game implements ApplicationListener {
 	@Override
 	public void resume() {
 		justResumed = true;
+		if (scene != null) {
+			scene.onResume();
+		}
 	}
 	
 	public void finish(){
@@ -283,7 +286,8 @@ public class Game implements ApplicationListener {
 	}
 
 	protected void update() {
-		Game.elapsed = Game.timeScale * Gdx.graphics.getDeltaTime();
+		// 限制单帧步长：后台恢复时 deltaTime 可能非常大，会导致相机/动画一瞬间跳飞
+		Game.elapsed = Game.timeScale * Math.min(Gdx.graphics.getDeltaTime(), 0.1f);
 		Game.timeTotal += Game.elapsed;
 		
 		Game.realTime = TimeUtils.millis();
