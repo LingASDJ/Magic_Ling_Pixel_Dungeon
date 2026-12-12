@@ -64,7 +64,10 @@ public class MirrorImage extends NPC {
 	protected boolean act() {
 		
 		if ( hero == null ){
-			hero = (Hero)Actor.findById(heroID);
+			Actor target = Actor.findById(heroID);
+			if ( target instanceof Hero ) {
+				hero = (Hero) target;
+			}
 			if ( hero == null ){
 				die(null);
 				sprite.killAndErase();
@@ -185,8 +188,12 @@ public class MirrorImage extends NPC {
 	@Override
 	public CharSprite sprite() {
 		CharSprite s = super.sprite();
-		hero = (Hero)Actor.findById(heroID);
-		Actor targetActor = Actor.findById(heroID);
+		if (hero == null) {
+			Actor targetActor = Actor.findById(heroID);
+			if (targetActor instanceof Hero) {
+				hero = (Hero) targetActor;
+			}
+		}
 		if (hero != null) {
 			armTier = hero.tier();
 		} else {

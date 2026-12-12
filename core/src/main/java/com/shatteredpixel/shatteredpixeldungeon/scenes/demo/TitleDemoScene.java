@@ -94,6 +94,7 @@ import com.shatteredpixel.shatteredpixeldungeon.sprites.HeroSkins;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.HeroSprite;
 import com.shatteredpixel.shatteredpixeldungeon.tiles.DungeonTilemap;
 import com.shatteredpixel.shatteredpixeldungeon.ui.EndButton;
+import com.shatteredpixel.shatteredpixeldungeon.ui.GameLog;
 import com.shatteredpixel.shatteredpixeldungeon.ui.IconButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Icons;
 import com.shatteredpixel.shatteredpixeldungeon.ui.QuickSlotButton;
@@ -503,6 +504,15 @@ public class TitleDemoScene extends GameScene {
 		try {
 			GameScene.endActorThread();
 		} catch (Throwable ignored) {
+		}
+
+		// 真正离开演示（返回主界面/进入正式游戏）时清空演示日志；
+		// 演示内部换层时 pendingDepth >= 0，保留日志
+		if (pendingDepth < 0) {
+			try {
+				GameLog.clearAll();
+			} catch (Throwable ignored) {
+			}
 		}
 		// 离开演示：恢复世界音效
 		Sample.muteWorldSounds = false;
