@@ -24,6 +24,7 @@ package com.shatteredpixel.shatteredpixeldungeon.items.scrolls;
 import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
 
 import com.shatteredpixel.shatteredpixeldungeon.Challenges;
+import com.shatteredpixel.shatteredpixeldungeon.Conducts;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
 import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
@@ -81,8 +82,10 @@ public class ScrollOfTransmutation extends InventoryScroll {
 	@Override
 	protected boolean usableOnItem(Item item) {
 		if (BrokenRing.isBind(item)) return false;
-		// 破碎之环本身可以被嬗变：嬗变前会把仍被封锁的装备全部解封
-		if (item instanceof BrokenRing) return true;
+		// 藏品（含破碎之环）默认不参与嬗变，只在开发者模式下开放
+		if (item instanceof Prop) {
+			return Dungeon.isDLC(Conducts.Conduct.DEV);
+		}
 		if(item.noTRScroll) return false;
 		if(item instanceof WandOfAnmy) return false;
 		if(item instanceof MeleeWeapon) {
@@ -137,7 +140,14 @@ public class ScrollOfTransmutation extends InventoryScroll {
 	
 	@Override
 	protected void onItemSelected(Item item) {
-		
+
+		// 藏品：池子被抽空时卷轴照常消耗，但不发生嬗变
+		if (item instanceof Prop && !Prop.hasPropLike( (Prop) item )){
+			curUser.sprite.emitter().start(Speck.factory(Speck.CHANGE), 0.2f, 10);
+			GLog.n( Messages.get(this, "pool_empty") );
+			return;
+		}
+
 		Item result = changeItem(item);
 
 		if (result == item && (item instanceof EndingBlade || item instanceof KillKing)){
@@ -191,18 +201,27 @@ public class ScrollOfTransmutation extends InventoryScroll {
 		
 	}
 
-	// 破碎之环被嬗变：先解除所有封锁，把仍被封印的装备还给玩家，再把环变成另一件消极藏品
+	// 破碎之环被嬗变：先解除所有封锁，把仍被封印的装备还给玩家，再把环变成另一件同倾向藏品
 	private static Item changeBrokenRing( BrokenRing ring ){
-		BrokenRing.releaseAll( Dungeon.hero );
-		GLog.p( Messages.get(ScrollOfTransmutation.class, "ring_unsealed") );
-		return Prop.randomPropB( ring.rareness, true );
+		if (Dungeon.hero != null){
+			BrokenRing.releaseAll( Dungeon.hero );
+			GLog.p( Messages.get(ScrollOfTransmutation.class, "ring_unsealed") );
+		}
+		return Prop.randomPropLike( ring );
 	}
 
 	public Item changeItem(Item item){
 		if (BrokenRing.isBind(item)) return null;
 
-		if (item instanceof BrokenRing){
-			return changeBrokenRing((BrokenRing) item);
+		// 藏品：只在开发者模式下于同稀有度、同倾向的池子里互换（井水路径不开放）
+		if (item instanceof Prop){
+			if (!Dungeon.isDLC(Conducts.Conduct.DEV)){
+				return null;
+			}
+			if (item instanceof BrokenRing){
+				return changeBrokenRing((BrokenRing) item);
+			}
+			return Prop.randomPropLike((Prop) item);
 		}
 
 		if(item instanceof LockSword){

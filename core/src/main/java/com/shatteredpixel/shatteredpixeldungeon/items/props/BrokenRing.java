@@ -99,23 +99,57 @@ public class BrokenRing extends Prop {
     }
 
     // 嬗变时解封：破碎之环要被嬗变掉之前，把仍处于封锁状态的装备全部还回去。
-    // 通用栏位里的伴生物可能包着戒指/神器，所以按“伴生物类型”而不是“本体类型”处理，
-    // 避免把戒指塞进已经占用的戒指栏位。
+    // 注意要按“伴生物所在的栏位”还原，而不是按“本体类型”还原：
+    // 通用栏位里的本体可能是一只戒指/神器，按类型塞回戒指栏会覆盖那个栏位上原本的装备。
+    // 本体意外为空时把伴生物原样留下，宁可继续被束缚也不能把物品弄丢。
     public static void releaseAll(Hero hero) {
         if (hero == null || hero.belongings == null) return;
 
-        // 通用栏位的伴生物：直接放回背包（背包满了就掉在脚下），由玩家自行重新装备
-        if (hero.belongings.misc() instanceof BrokenRingMiscBind) {
-            releaseBind(hero, hero.belongings.misc());
+        if (hero.belongings.misc instanceof BrokenRingMiscBind) {
+            BrokenRingMiscBind bind = (BrokenRingMiscBind) hero.belongings.misc;
+            hero.belongings.misc = null;
+            if (bind.bound != null) {
+                hero.belongings.misc = bind.bound;
+                bind.bound.activate(hero);
+            } else {
+                hero.belongings.misc = bind;
+            }
         }
-        if (hero.belongings.artifact() instanceof BrokenRingArtifactBind) {
-            releaseBindSilent(hero, hero.belongings.artifact());
+
+        if (hero.belongings.artifact instanceof BrokenRingArtifactBind) {
+            BrokenRingArtifactBind bind = (BrokenRingArtifactBind) hero.belongings.artifact;
+            hero.belongings.artifact = null;
+            if (bind.bound != null) {
+                hero.belongings.artifact = bind.bound;
+                bind.bound.activate(hero);
+            } else {
+                hero.belongings.artifact = bind;
+            }
         }
-        if (hero.belongings.ring() instanceof BrokenRingRingBind) {
-            releaseBindSilent(hero, hero.belongings.ring());
+
+        if (hero.belongings.ring instanceof BrokenRingRingBind) {
+            BrokenRingRingBind bind = (BrokenRingRingBind) hero.belongings.ring;
+            hero.belongings.ring = null;
+            if (bind.bound != null) {
+                hero.belongings.ring = bind.bound;
+                bind.bound.activate(hero);
+            } else {
+                hero.belongings.ring = bind;
+            }
         }
-        if (hero.belongings.armor() instanceof BrokenRingArmorBind) {
-            releaseBindSilent(hero, hero.belongings.armor());
+
+        if (hero.belongings.armor instanceof BrokenRingArmorBind) {
+            BrokenRingArmorBind bind = (BrokenRingArmorBind) hero.belongings.armor;
+            hero.belongings.armor = null;
+            if (bind.bound != null) {
+                hero.belongings.armor = bind.bound;
+                bind.bound.activate(hero);
+                if (hero.sprite instanceof HeroSprite) {
+                    ((HeroSprite) hero.sprite).updateArmor();
+                }
+            } else {
+                hero.belongings.armor = bind;
+            }
         }
     }
 
