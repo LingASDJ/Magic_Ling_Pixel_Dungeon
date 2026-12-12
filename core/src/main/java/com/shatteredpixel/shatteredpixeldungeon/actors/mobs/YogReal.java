@@ -63,6 +63,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.dlcitem.BossRushBloodGold;
 import com.shatteredpixel.shatteredpixeldungeon.items.keys.CrystalKey;
 import com.shatteredpixel.shatteredpixeldungeon.items.keys.SkeletonKey;
 import com.shatteredpixel.shatteredpixeldungeon.items.quest.SKINITEM;
+import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfEnchantment;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfBlastWave;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.EndingBlade;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Rapier;
@@ -661,7 +662,9 @@ public class YogReal extends Boss {
             Dungeon.level.drop(new CrystalKey(Dungeon.depth), pos+ ofs).sprite.drop();
         }
 
-        if(!Dungeon.isDLC(Conducts.Conduct.DEV) && !GameScene.demoMode){
+        if(GameScene.demoMode){
+            Dungeon.level.drop(new ScrollOfEnchantment(), pos).sprite.drop();
+        } else if(!Dungeon.isDLC(Conducts.Conduct.DEV) ){
             Dungeon.level.drop(new Amulet(), pos).sprite.drop();
         } else {
             Dungeon.level.drop(new JAmulet(), pos).sprite.drop();
