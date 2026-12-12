@@ -156,6 +156,9 @@ public class vm0_9_X_Changes {
         changes.hardlight(Window.TITLE_COLOR);
         changeInfos.add(changes);
 
+        changes.addButton(new ChangeButton(Icons.get(Icons.LANGS), ("语言更新：英文"),
+                ("英文翻译更新，目前覆盖率为99.08%，感谢英文翻译组团队。")));
+
         changes.addButton(new ChangeButton(Icons.get(Icons.DISPLAY_PORT), ("主界面大迭代"),
                 ("_-_ 主界面变为可实时试玩的演示世界：AI 自动演示，长按屏幕即可接管\n\n" +
                         "_-_ 试玩中可上下楼、跳楼，死亡自动换新地图，全程不写入真实存档\n\n" +

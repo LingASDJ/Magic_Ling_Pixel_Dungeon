@@ -23,7 +23,7 @@ allprojects {
         appPackageName = 'com.ansdomagiclingpixeldungeon.ling'
 
         appVersionCode = 2026121210
-        appVersionName = '0.9.9.0'
+        appVersionName = '0.9.9.1'
 
         appJavaCompatibility = JavaVersion.VERSION_11
 
