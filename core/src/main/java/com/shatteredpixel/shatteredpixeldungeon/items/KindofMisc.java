@@ -39,6 +39,12 @@ public abstract class KindofMisc extends EquipableItem {
 	@Override
 	public boolean doEquip(final Hero hero) {
 
+		// 恶意揣测：穿上前拦截未知诅咒（戒指/神器需天赋2级）
+		if (Talent.maliciousSpeculationBlock(hero, this)) {
+			hero.spendAndNext( timeToEquip( hero ) );
+			return false;
+		}
+
 		boolean equipFull = false;
 		if ( this instanceof Artifact
 				&& hero.belongings.artifact != null

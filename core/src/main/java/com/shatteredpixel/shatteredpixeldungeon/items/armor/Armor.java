@@ -257,6 +257,12 @@ public class Armor extends EquipableItem {
 	@Override
 	public boolean doEquip( Hero hero ) {
 
+		// 恶意揣测：穿上前拦截未知诅咒
+		if (Talent.maliciousSpeculationBlock(hero, this)) {
+			hero.spendAndNext( timeToEquip( hero ) );
+			return false;
+		}
+
 		detach(hero.belongings.backpack);
 
 		if (hero.belongings.armor == null || hero.belongings.armor.doUnequip( hero, true, false )) {

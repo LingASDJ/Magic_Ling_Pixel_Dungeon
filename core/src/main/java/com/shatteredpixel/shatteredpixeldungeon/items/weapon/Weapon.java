@@ -85,6 +85,8 @@ import com.watabou.utils.PathFinder;
 import com.watabou.utils.Random;
 import com.watabou.utils.Reflection;
 
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Chill;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Frost;
 import java.util.ArrayList;
 import java.util.Arrays;
 
@@ -149,9 +151,18 @@ abstract public class Weapon extends KindOfWeapon {
 	public boolean enchantHardened = false;
 	public boolean curseInfusionBonus = false;
 	public boolean masteryPotionBonus = false;
+	/// 御前除魔转移后，接收它的武器继承其特效与转职加成
+	public boolean imperialLegacy = false;
 	
 	@Override
 	public int proc( Char attacker, Char defender, int damage ) {
+
+		// 御前除魔：目标处于冻伤或冻结状态时获得 +1~3(+lv) 伤害修正
+		if (imperialLegacy
+				&& (defender.buff(Chill.class) != null
+				|| defender.buff(Frost.class) != null)) {
+			damage += com.watabou.utils.Random.Int(1, 3 + buffedLvl());
+		}
 		
 		if (enchantment != null && attacker.buff(MagicImmune.class) == null) {
 			damage = enchantment.proc( this, attacker, defender, damage );
@@ -193,6 +204,7 @@ abstract public class Weapon extends KindOfWeapon {
 	private static final String CURSE_INFUSION_BONUS = "curse_infusion_bonus";
 	private static final String MASTERY_POTION_BONUS = "mastery_potion_bonus";
 	private static final String AUGMENT	        = "augment";
+	private static final String IMPERIAL_LEGACY = "imperial_legacy";
 
 	@Override
 	public void storeInBundle( Bundle bundle ) {
@@ -204,6 +216,7 @@ abstract public class Weapon extends KindOfWeapon {
 		bundle.put( CURSE_INFUSION_BONUS, curseInfusionBonus );
 		bundle.put( MASTERY_POTION_BONUS, masteryPotionBonus );
 		bundle.put( AUGMENT, augment );
+		bundle.put( IMPERIAL_LEGACY, imperialLegacy );
 		bundle.put("is_shining",isShining);
 	}
 	
@@ -216,6 +229,7 @@ abstract public class Weapon extends KindOfWeapon {
 		enchantHardened = bundle.getBoolean( ENCHANT_HARDENED );
 		curseInfusionBonus = bundle.getBoolean( CURSE_INFUSION_BONUS );
 		masteryPotionBonus = bundle.getBoolean( MASTERY_POTION_BONUS );
+		imperialLegacy = bundle.getBoolean( IMPERIAL_LEGACY );
 
 		augment = bundle.getEnum(AUGMENT, Augment.class);
 		if (bundle.contains("is_shining")){

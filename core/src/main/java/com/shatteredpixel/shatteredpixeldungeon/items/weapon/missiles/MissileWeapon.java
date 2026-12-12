@@ -424,6 +424,17 @@ abstract public class MissileWeapon extends Weapon {
 	}
 
 	protected void rangedHit(Char enemy, int cell) {
+		// 没骨倒钩（被其他职业获得）：投掷武器命中后有概率立刻召回
+		if (enemy != null && curUser instanceof Hero) {
+			Hero hero = (Hero) curUser;
+			int points = hero.pointsInTalent(Talent.BONELESS_BARB);
+			if (points > 0 && hero.heroClass != HeroClass.SPELLSWORD
+					&& Random.Float() < 0.05f * points) {
+				if (collect()) {
+					return;
+				}
+			}
+		}
 		decrementDurability();
 		if (durability > 0) {
 			//attempt to stick the missile weapon to the enemy, just drop it if we can't.

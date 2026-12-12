@@ -48,6 +48,9 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.warrior.En
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.warrior.HeroicLeap;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.warrior.Shockwave;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spellsoword.MagicPower;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.spellsoword.TenThousandFrosts;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.spellsoword.DimensionalRift;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.spellsoword.DemonicWill;
 import com.shatteredpixel.shatteredpixeldungeon.custom.testmode.AttributeViewer;
 import com.shatteredpixel.shatteredpixeldungeon.custom.testmode.BuffGenerator;
 import com.shatteredpixel.shatteredpixeldungeon.custom.testmode.CustomPlayer;
@@ -119,20 +122,29 @@ import com.watabou.utils.DeviceCompat;
 import java.util.List;
 
 public enum HeroClass {
-
+/**
+ *  <h3>各初始职业的转职选项（以枚举类表示）</h3>
+ * **/
+	// 战士 - 蕾零安洁：狂战领主、角斗之王
 	WARRIOR( HeroSubClass.BERSERKER, HeroSubClass.GLADIATOR ),
+	// 法师 - 茉莉伊洛：敕灵天女、噬魂少女、战斗巫女
 	MAGE( HeroSubClass.BATTLEMAGE, HeroSubClass.WARLOCK, HeroSubClass.OLDBATTLEMAGE),
+	// 刺客 - 极影铃虹：皇家刺客、风行之子、幽冥猎手
 	ROGUE( HeroSubClass.ASSASSIN, HeroSubClass.FREERUNNER,HeroSubClass.PHANTOM_HUNTER ),
+	// 猎手 - 颐莲梅錵：远灵之主、自然仙子
 	HUNTRESS( HeroSubClass.SNIPER, HeroSubClass.WARDEN ),
+	// 决斗 - 艾诺琳娜：乾坤宗师、武道宗师
 	DUELIST( HeroSubClass.CHAMPION, HeroSubClass.MONK ),
-	SPELLSWORD(HeroSubClass.BERSERKER, HeroSubClass.GLADIATOR);
+	// 魔剑 - 法尔塔娅：奥法剑圣、超魔武装
+	SPELLSWORD( HeroSubClass.ARCANE_SWORD_SAINT, HeroSubClass.OVERLIMIT_MAGIC_WARRIOR);
 
 	private HeroSubClass[] subClasses;
-
+	// 可变参数构造方法
 	HeroClass( HeroSubClass...subClasses ) {
 		this.subClasses = subClasses;
 	}
 
+	// 似乎是死代码
 	public String[] perks() {
 		switch (this) {
 			case WARRIOR: default:
@@ -166,10 +178,11 @@ public enum HeroClass {
 						Messages.get(HeroClass.class, "huntress_perk3"),
 						Messages.get(HeroClass.class, "huntress_perk4"),
 						Messages.get(HeroClass.class, "huntress_perk5"),
-				};
+			 	};
 		}
 	}
 
+	// 徽章相关->
 	private static class BadgeMigrateEntry {
 		public final PaswordBadges.Badge oldBadge;
 		public final Badges.Badge targetBadge;
@@ -206,10 +219,11 @@ public enum HeroClass {
 			}
 		}
 	}
-
+	// <-徽章相关
 
 	public void initHero( Hero hero ) {
 
+		// 徽章相关——包括对局内有影响的成就->
 		PaswordBadges.loadGlobal();
 		List<PaswordBadges.Badge> passwordbadges = PaswordBadges.filtered(true);
 
@@ -233,26 +247,42 @@ public enum HeroClass {
 				}
 			}
 		}
+		// <-徽章相关——包括对局内有影响的成就
 
+
+		// 英雄创建相关：
+		// 初始化英雄职业
 		hero.heroClass = this;
+
+		// 根据英雄职业注入天赋
 		Talent.initClassTalents(hero);
 
+		// 发放初始物品:
+		// 衣服
 		Item i = new ClothArmor().identify();
+		// 挑战不禁用则发衣服
 		if (!Challenges.isItemBlocked(i)) hero.belongings.armor = (ClothArmor)i;
 
+		// 吃的
 		i = new Food();
+		// 挑战不禁用则发吃的
 		if (!Challenges.isItemBlocked(i)) i.collect();
 		new VelvetPouch().collect();
 		Dungeon.LimitedDrops.VELVET_POUCH.drop();
 
+		// 水袋
 		Waterskin waterskin = new Waterskin();
 		waterskin.collect();
 
+		// 食物袋
 		new HerbBag().quantity(1).identify().collect();
+		// 鉴定：鉴定卷轴
 		new ScrollOfIdentify().identify();
 
+		// TODO 可能是徽章进度载入
 		migrateOldPaswordBadges();
 
+		// 开发者模式相关
 		 if (Dungeon.isDLC(Conducts.Conduct.DEV)){
 //		if (true){
 			new PropBag().quantity(1).identify().collect();
@@ -265,7 +295,7 @@ public enum HeroClass {
 			Dungeon.LimitedDrops.SCROLL_HOLDER.dropped();
 			new MagicalHolster().collect();
 			Dungeon.LimitedDrops.MAGICAL_HOLSTER.dropped();
-			new BlessingNecklace().quantity(1).identify().collect();
+			new BlessingNecklace().quantity(1).identify()	.collect();
 			Dungeon.LimitedDrops.BLESSING_NECKLACE.dropped();
 
 			new SpawnMisc().quantity(1).identify().collect();
@@ -312,12 +342,15 @@ public enum HeroClass {
 			}
 		}
 
+		// 困难模式相关（藏品模式）
 		if(Dungeon.isDLC(Conducts.Conduct.HARD)){
+			// 发一个藏品袋及随机一个A、B藏品
 			new PropBag().quantity(1).identify().collect();
 			Prop.randomPropA(0,false).collect();
 			Prop.randomPropB(0,false).collect();
 		}
 
+		// 初始化一个对应的英雄实体
 		switch (this) {
 			case WARRIOR:
 				initWarrior( hero );
@@ -359,6 +392,7 @@ public enum HeroClass {
 		return null;
 	}
 
+	// 各个职业的初始化操作
 	private static void initWarrior( Hero hero ) {
 		(hero.belongings.weapon = new WornShortsword()).identify();
 		ThrowingStone stones = new ThrowingStone();
@@ -435,6 +469,7 @@ public enum HeroClass {
 	}
 
 	private static void initSpellsword( Hero hero ) {
+		// 赋予职业初始武器
 		(hero.belongings.weapon = new ImperialExorcism()).identify();
 		MagicFlyBlade magicFlyBlade = new MagicFlyBlade();
 		magicFlyBlade.quantity(1).collect();
@@ -442,10 +477,13 @@ public enum HeroClass {
 		Dungeon.quickslot.setSlot(0, hero.belongings.weapon);
 		Dungeon.quickslot.setSlot(1, magicFlyBlade);
 
+		// 赋予魔力
 		Buff.affect(hero, MagicPower.class).set(20f,20f);
 
+		// 开局“已鉴定”的物品只解锁图鉴，不放入背包
 		new PotionOfFrost().identify();
-		new ScrollOfRecharging().quantity(1).identify().collect();
+		new ScrollOfRecharging().identify();
+		new ScrollOfIdentify().identify();
 	}
 
 	public String title() {
@@ -464,6 +502,7 @@ public enum HeroClass {
 		return subClasses;
 	}
 
+	// 盔甲技能
 	public ArmorAbility[] armorAbilities(){
 		switch (this) {
 			case WARRIOR: default:
@@ -476,6 +515,8 @@ public enum HeroClass {
 				return new ArmorAbility[]{new SpectralBlades(), new NaturesPower(), new SpiritHawk()};
 			case DUELIST:
 				return new ArmorAbility[]{new Challenge(), new ElementalStrike(), new Feint()};
+			case SPELLSWORD:
+				return new ArmorAbility[]{new TenThousandFrosts(), new DimensionalRift(), new DemonicWill()};
 		}
 	}
 
@@ -496,6 +537,7 @@ public enum HeroClass {
 		}
 	}
 
+	// 角色解锁相关
 	public boolean isUnlocked(){
 		//always unlock on debug builds
 		if(this == SPELLSWORD && !(DeviceCompat.isDesktop_Dev())){

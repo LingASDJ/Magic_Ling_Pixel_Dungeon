@@ -25,6 +25,9 @@ import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spellsoword.MagicPower;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.ChaliceOfBlood;
 import com.shatteredpixel.shatteredpixeldungeon.items.props.BlockingDrug;
 import com.shatteredpixel.shatteredpixeldungeon.items.props.Dirt_KnifeStand;
@@ -86,6 +89,20 @@ public class Regeneration extends Buff {
 
 				// 阻断药物
 				if (((Hero) target).belongings.getItem(BlockingDrug.class) != null) healthRegenRate *= 0.8f;
+
+				// 魔力滋养：自然生命回复效率增加 (1/2/3 × 魔力上限)%
+				int nutrition = ((Hero) target).pointsInTalent(Talent.MANA_NUTRITION);
+				if (nutrition > 0) {
+					if (((Hero) target).heroClass == HeroClass.SPELLSWORD) {
+						MagicPower mp = target.buff(MagicPower.class);
+						if (mp != null) {
+							healthRegenRate *= 1f + nutrition * mp.maxMagic() / 100f;
+						}
+					} else {
+						// 如果这个天赋被其他人获得，效果改为自然生命回复效率增加 4/8/12%
+						healthRegenRate *= 1f + 0.04f * nutrition;
+					}
+				}
 
 				// ========== 额外加算区 ==========
 
