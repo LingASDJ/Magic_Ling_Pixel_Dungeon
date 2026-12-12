@@ -3,6 +3,7 @@ package com.shatteredpixel.shatteredpixeldungeon.scenes.demo;
 import com.badlogic.gdx.Gdx;
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
+import com.shatteredpixel.shatteredpixeldungeon.journal.Journal;
 import com.shatteredpixel.shatteredpixeldungeon.Challenges;
 import com.shatteredpixel.shatteredpixeldungeon.Chrome;
 import com.shatteredpixel.shatteredpixeldungeon.Conducts;
@@ -505,13 +506,14 @@ public class TitleDemoScene extends GameScene {
 		}
 		// 离开演示：恢复世界音效
 		Sample.muteWorldSounds = false;
-		GameScene.demoMode = false;
+		// 注意：demoMode 必须保持 true 直到 super.destroy() 结束。
+		// GameScene.destroy() 里会调用 Journal.saveGlobal()/Badges.saveGlobal()，
+		// 提前置回 false 会让它们用演示世界的图鉴/徽章内存状态覆盖真实存档，
+		// 表现为"图鉴被重置"。
 		GameScene.demoBuffImmune = false;
 		GameScene.demoAllHostile = false;
 		GameScene.demoCameraLocked = false;
 		GameScene.demoPlayerInControl = false;
-		// 演示世界不修改真实图鉴（Bestiary 在 demoMode 下忽略记录），
-		// 因此这里不再重置/重载 Journal，避免图鉴被误清空
 		try {
 			Badges.resetForReload();
 			Badges.loadGlobal();
@@ -521,6 +523,14 @@ public class TitleDemoScene extends GameScene {
 		// super.destroy() 内部已确认 Actor 线程停止，此时清空借用的 Dungeon 状态才安全
 		Dungeon.level = null;
 		Dungeon.depth = 0;
+		// 演示期间 Catalog/Document 可能记录过临时内容，退出后丢弃内存状态，
+		// 重新从 journal.dat 读取真实图鉴，避免污染或误清空。
+		try {
+			Journal.resetForReload();
+			Journal.loadGlobal();
+		} catch (Throwable ignored) {
+		}
+		GameScene.demoMode = false;
 	}
 
 	@Override
