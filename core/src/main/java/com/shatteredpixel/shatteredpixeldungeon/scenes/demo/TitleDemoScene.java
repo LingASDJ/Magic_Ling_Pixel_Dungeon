@@ -73,6 +73,8 @@ import com.shatteredpixel.shatteredpixeldungeon.multiplayer.MpLobbyScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.AboutSelectScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.BackupSaveScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.ChangesScene;
+import com.shatteredpixel.shatteredpixeldungeon.scenes.CollectRankingsScene;
+import com.shatteredpixel.shatteredpixeldungeon.scenes.CrashReportScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.InterlevelScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.JournalScene;
@@ -2278,6 +2280,23 @@ public class TitleDemoScene extends GameScene {
 		}
 	}
 
+	public static class ErrorsButton extends IconButton {
+
+		public  ErrorsButton() {
+			super(Icons.WARNING.get());
+
+			width = 20;
+			height = 20;
+		}
+
+
+
+		@Override
+		protected void onClick() {
+			ShatteredPixelDungeon.switchNoFade( CrashReportScene.class );
+		}
+	}
+
 	private void buildTitleUi() {
 		titleUi = new Group();
 		titleUi.camera = PixelScene.uiCamera;
@@ -2446,6 +2465,11 @@ public class TitleDemoScene extends GameScene {
 			protected void onClick() {
 				ShatteredPixelDungeon.switchNoFade(RankingsScene.class);
 			}
+			@Override
+			protected boolean onLongClick() {
+				ShatteredPixelDungeon.switchNoFade(CollectRankingsScene.class);
+				return false;
+			}
 		};
 		btnRankings.icon(new Image(Icons.get(Icons.RANKINGS)));
 		titleTopButtons.add(btnRankings);
@@ -2485,7 +2509,7 @@ public class TitleDemoScene extends GameScene {
 		titleTopButtons.add(btnSaves);
 
 		// 只有图标的按钮（参考老界面的 ErrorsButton）：错误日志
-		TitleScene.ErrorsButton btnErrors = new TitleScene.ErrorsButton();
+		ErrorsButton btnErrors = new ErrorsButton();
 		titleTopButtons.add(btnErrors);
 
 		// 只有图标的按钮：致谢
@@ -2493,11 +2517,6 @@ public class TitleDemoScene extends GameScene {
 			@Override
 			protected void onClick() {
 				ShatteredPixelDungeon.switchNoFade(ThanksScene.class);
-			}
-
-			@Override
-			protected String hoverText() {
-				return Messages.titleCase(Messages.get(TitleScene.class, "support"));
 			}
 		};
 		titleTopButtons.add(btnThanks);
@@ -2621,7 +2640,7 @@ public class TitleDemoScene extends GameScene {
 
 		// 底行右侧的图标按钮占位在版本号左侧，见下方布局
 
-		BitmapText seedLabel = new BitmapText("SEED", PixelScene.pixelFont);
+		BitmapText seedLabel = new BitmapText("R", PixelScene.pixelFont);
 		seedLabel.measure();
 		seedLabel.alpha(0.45f);
 		seedLabel.x = 4;
@@ -2643,12 +2662,8 @@ public class TitleDemoScene extends GameScene {
 		version.y = h - version.height() - 2;
 		titleUi.add(version);
 
-		// 错误日志 / 致谢：只有图标，放在版本号左边
-		float iconY = h - iconSize - 2f;
-		float iconX2 = version.x - 16f - iconSize;
-		float iconX1 = iconX2 - iconGap - iconSize;
-		btnErrors.setRect(iconX1, iconY, iconSize, iconSize);
-		btnThanks.setRect(iconX2, iconY, iconSize, iconSize);
+		btnErrors.setRect(btnTexture.left(), btnTexture.bottom()+4, iconSize, iconSize);
+		btnThanks.setRect(btnTexture.right()-4, btnTexture.bottom()+4, iconSize, iconSize);
 
 		EndButton exit = new EndButton();
 		exit.setPos(w - exit.width(), 0);

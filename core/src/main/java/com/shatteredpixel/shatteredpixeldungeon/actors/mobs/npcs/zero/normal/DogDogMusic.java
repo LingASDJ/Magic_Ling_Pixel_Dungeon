@@ -150,6 +150,10 @@ public class DogDogMusic extends FiveYearsNPC {
 
         @Override
         public int proc(Char attacker, Char defender, int damage) {
+            if (attacker == null) {
+                return super.proc(attacker, defender, damage);
+            }
+
             CicreStats cicreStats = attacker.buff(CicreStats.class);
             // 兜底：旧存档/异常路径下轻音律动可能缺失，确保铃铛实际攻击时一定生效
             if (cicreStats == null && attacker instanceof Hero) {
@@ -158,11 +162,15 @@ public class DogDogMusic extends FiveYearsNPC {
 
             int dmg = Random.IntRange(1, 18 + (buffedLvl() * 3));
 
+            // 轻音的作用范围跟随武器实际攻击距离（含索敌附魔等加成）。
+            // 若固定为 3，索敌铃铛在最远距离命中时，轻音仍只覆盖 3 格内的目标。
+            int reach = Math.max(3, reachFactor(attacker));
+
             if (cicreStats != null && cicreStats.attackStats < 4) {
                 cicreStats.attackStats++;
                 for (Mob mob : Dungeon.level.mobs.toArray(new Mob[0])) {
                     if (mob.isAlive()
-                            && Dungeon.level.distance(Dungeon.hero.pos, mob.pos) <= 3) {
+                            && Dungeon.level.distance(attacker.pos, mob.pos) <= reach) {
                         mob.damage(dmg, this, DamageType.PHYSICAL);
                         mob.sprite.emitter().burst(Speck.factory(Speck.FORGE), 3);
                     }
@@ -173,7 +181,7 @@ public class DogDogMusic extends FiveYearsNPC {
                 if (cicreStats.attackStats > 1) {
                     for (Mob mob : Dungeon.level.mobs.toArray(new Mob[0])) {
                         if (mob.isAlive()
-                                && Dungeon.level.distance(Dungeon.hero.pos, mob.pos) <= 3) {
+                                && Dungeon.level.distance(attacker.pos, mob.pos) <= reach) {
                             mob.damage(dmg, this, DamageType.PHYSICAL);
                             mob.sprite.emitter().burst(Speck.factory(Speck.FORGE), 3);
                         }

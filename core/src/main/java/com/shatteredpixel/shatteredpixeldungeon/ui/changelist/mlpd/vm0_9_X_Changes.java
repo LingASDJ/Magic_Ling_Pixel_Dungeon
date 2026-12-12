@@ -1,12 +1,14 @@
 package com.shatteredpixel.shatteredpixeldungeon.ui.changelist.mlpd;
 
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
+import com.shatteredpixel.shatteredpixeldungeon.PaswordBadges;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.gold.TribemanOldSprite;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.lb.RivalSprite;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.PinkLingSprite;
 import com.shatteredpixel.shatteredpixeldungeon.custom.utils.NetIcons;
+import com.shatteredpixel.shatteredpixeldungeon.effects.PasswordBadgeBanner;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.DriedRose;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.KingBag;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.MolotovCocktail;
@@ -122,7 +124,7 @@ public class vm0_9_X_Changes {
     }
 
     public static void add_V0990_Changes(ArrayList<ChangeInfo> changeInfos ) {
-        ChangeInfo changes = new ChangeInfo("Lost-失落古墓-V1.0.0-Tomb", true,"");
+        ChangeInfo changes = new ChangeInfo("12.25-失落古墓-V1.0.0", true,"");
         changes.hardlight(0xCCCCCC);
         changeInfos.add(changes);
 
@@ -154,6 +156,13 @@ public class vm0_9_X_Changes {
         changes.hardlight(Window.TITLE_COLOR);
         changeInfos.add(changes);
 
+        changes.addButton(new ChangeButton(Icons.get(Icons.DISPLAY_PORT), ("主界面大迭代"),
+                ("_-_ 主界面变为可实时试玩的演示世界：AI 自动演示，长按屏幕即可接管\n\n" +
+                        "_-_ 试玩中可上下楼、跳楼，死亡自动换新地图，全程不写入真实存档\n\n" +
+                        "_-_ 演示英雄随楼层成长，装备与资源逐层增加，第 10 层固定挑战天狗\n\n" +
+                        "_-_ 各职业拥有专属演示 AI：法师施法、女猎手远程、盗贼潜行伏击、决斗家武技\n\n" +
+                        "_-_ 主界面按钮重新布局，适配手机横竖屏，并新增排行榜、徽章、存档、查种等入口")));
+
         changes.addButton(new ChangeButton(new ItemSprite(ItemSpriteSheet.BLOOD_DAGGER), ("新武器：汲血短刀"),
                 ("二阶，力量需求12\n" +
                         "初始2-15，成长1-3\n" +
@@ -161,6 +170,14 @@ public class vm0_9_X_Changes {
                         "拥有将血液用于构筑于自身的独特特性。\n"),(
                 "武技：献血。\n" +
                         "失去5点生命与1点充能，立刻使这把武器的攻击距离增长至满。")));
+
+        changes.addButton(new ChangeButton(PasswordBadgeBanner.image(PaswordBadges.Badge.DEMO_CLEAR.image), ("新隐藏徽章：镜面虚影"),
+                ("在主界面演示中亲手清空一整层地牢。")));
+
+        changes.addButton(new ChangeButton(Icons.get(Icons.DISPLAY_LAND), ("材质包系统：V1.5"),
+                ("_-_ 材质包界面新增「材质包生成器」：选择图片即可快速生成材质包，桌面版可使用\n\n" +
+                        "_-_ 新增「材质包编辑器」：可修改材质包名称、版本、作者、描述，替换图标，添加、替换或删除纹理，桌面版可使用\n\n" +
+                        "_-_ 材质包支持局部替换（patches）：只替换贴图中的指定区域，无需整张重画，桌面版可使用")));
 
         changes.addButton(new ChangeButton(new ItemSprite(ItemSpriteSheet.TWO_STICK), ("新武器：双拐"),
                 ("二阶，力量需求12\n" +
@@ -215,20 +232,40 @@ public class vm0_9_X_Changes {
         changes.hardlight(CharSprite.WARNING);
         changeInfos.add(changes);
 
+        changes.addButton(new ChangeButton(Icons.get(Icons.PREFS), ("杂项优化"),
+                ("_-_ 物品界面现在在超出高度后可以滚动\n" +
+                        "_-_ 部分UI迭代优化，部分素材迭代更新")));
+
+        changes.addButton(new ChangeButton(new Image(new PinkLingSprite()), ("多人联机 & 每日挑战"),
+                ("_-_ 客户端进入每日挑战前强制联网校验；个人主页/榜单详情展示可复制的 UUID\n" +
+                        "_-_ 现在可以根据UUID封禁违规玩家，并携带封禁原因")));
+
+        changes.addButton(new ChangeButton(new DogDogMusicSprite(), ("犬罗调整"),
+                ("犬罗部分对话调整并新增10条对话。")));
+
         changes.addButton(new ChangeButton(new Image(Assets.Sprites.SPINNER, 144, 0, 16, 16), Messages.get(ChangesScene.class, "bugfixes"),
                 ("V0.9.9.0：\n\n" +
                         "_-_ 修复了荆棘斗篷诅咒情况下的流血施加逻辑异常（任何非英雄来源的伤害都会造成英雄流血 但实际上应该是仅当英雄受到非英雄来源的伤害时会造成英雄流血）\n" +
                         "_-_ 修复了卡戎的船桨、轻音铃铛、铲子、商人佩剑、树痕的文本导致未鉴定的武器等级可以被推出的问题\n" +
                         "_-_ 修复了莫洛托夫鸡尾酒可被转化为炼金能量的问题\n" +
                         "_-_ 修复了狂暴铠甲天赋导致嗜血荆棘伤害归零的问题\n" +
-                        "_-_ 修正药水癔症的文本错误\n"),
+                        "_-_ 修正药水癔症的文本错误\n" +
+                        "_-_ 修复核子可乐错误的不给予磷火审判buff的bug"),
                 (
                         "_-_ 修复了Bzmdr的“礼物”的加移速效果对玩家生效的异常\n" +
                         "_-_ 修复了烈阳法杖必定挂灵魂标记的异常\n" +
                         "_-_ 修复磷焰，霜殇，惧风法杖挂灵魂标记的低概率异常\n" +
                         "_-_ 现在在睡觉时玩家视野中出现怪物时也会自然醒来\n" +
                         "_-_ 修复了抢劫时的双魔女，突变烟雾体会隔着生物也能攻击玩家的异常\n" +
-                        "_-_ 修复了巨型精英增益效果（英雄/敌人）均可以透过生物攻击敌人")));
+                        "_-_ 修复了巨型精英增益效果（英雄/敌人）均可以透过生物攻击敌人"),
+                (
+                "_-_ 修复了商店刷新戒指时发生的内部实例化某只戒指失败并触发空指针的崩溃\n" +
+                "_-_ 修复矮人将军剧情完成标记与地图粒子视觉效果共用配置键导致的设置页面修改粒子效果后 20-A 层让后续对话尚未完成的异常\n" +
+                "_-_ 修复“幽寂祝福-降神”存在时，玩家可以通过一些方式恢复生命值的异常\n" +
+                "_-_ 修复丛林毒刺的普攻错误的不叠加而是刷新中毒层数的异常\n" +
+                "_-_ 修复法师之手装备过的法杖卸下后在玩家背包不恢复充能的异常\n" +
+                "_-_ 修复拳击架势可以异常获取武器特效的异常\n" +
+                        "_-_ 修复索敌附魔铃铛最远攻击距离，不能触发铃铛特殊攻击")));
 
         changes = new ChangeInfo(Messages.get(ChangesScene.class, "buffs"), false, null);
         changes.hardlight(Window.G_COLOR);
@@ -272,6 +309,34 @@ public class vm0_9_X_Changes {
 
         changes.addButton(new ChangeButton(new ItemSprite(ItemSpriteSheet.VOID_SWORD), ("虚空剑/断生者"),
                 ("断生者、虚空剑伤害成长增加0-1")));
+
+        changes.addButton(new ChangeButton(new ItemSprite(ItemSpriteSheet.DIEDCROSSBOW), ("传说武器大调整"),
+                ("全局调整：\n\n" +
+                        "_-_ 为所有传说武器增加全局击杀计数\n" +
+                        "_-_ 小幅上调森林弩 2.8F提升至3.25F & 重型弩炮 1.5F提升至2.25F 的生成权重" +
+                        " 重型弩炮：\n\n" +
+                        "_-_ 主动技能：战术扇形爆炸弩炮更名为战术爆破，效果改为对5*5内一次性造成与面板相符的必定伤害，随后击退爆炸范围内的目标lv格（上限8，最外圈的敌人距离减半)。战术爆破冷却时间固定为50,\n" +
+                        "新增被动：\n" +
+                        "_-_ 每次飞镖命中或落地时对3*3范围内的所有单位造成战术爆破20~40%的爆炸伤害。\n" +
+                        "_-_ 重型弩炮射出的飞镖可以贯穿敌人，无视50%防御。"),
+                ("红魔大剑：\n\n" +
+                        "进入新一层时召唤红魔守卫和火把红魔守卫各1个（仅限本层)，不装备红魔大剑时会被红魔守卫无差别攻击（而不是卸下时死亡)。\n" +
+                        "红魔大剑主动效果改为：回复场上红魔守卫所有生命值（如果数量不足则补齐缺的），并使自身获得魔幻效果持续10回合。\n" +
+                        "魔幻：持续期间所有红魔守卫的攻击变为真实伤害且必定命中，自身免疫所有物理伤害，直接造成的最终魔法伤害增加lv~2*Lv。持续期间场上每有1个单位死亡，持续时间增加5回合，冷却时间增加10回合，冷却时间初始10回合，持续时间结束后开始进入冷却。\n" +
+                        "红魔守卫调整：生命值23+（你的力量/2-16）+3*lv，攻击2+lv～10+2*lv（远程翻倍），防御1+0.5*lv～3+1.25*lv（远程减半），精准闪避均为13+2.25*lv（向上取整），近战守卫攻击会给予敌人1.2^（lv+1）回合狂乱（向上取整），远程守卫攻击会给予敌人相同时长的幻惑。"),
+                ("_-_ 森林弩：飞镖在命中时为视野内的所有盟友（不包含英雄）回复3+Iv点生命。\n\n" +
+                        "_-_ 肃杀：移除吸血，伏击修正改为85~115%。\n\n" +
+                        "_-_ 月刃：攻击延迟调整为0.5，成长提升至1~3.5，月刃获得25~100%伏击修正，月刃的攻击对携带冻伤的敌人总是触发伏击修正。招架附魔改为在攻击后一定提供（无论是否命中）不可叠加的6+1v点护盾\n\n" +
+                        "_-_ 清道夫：第二特效修改为生命值越高造成的伤害越高，最大33%，34%生命值及以下时失去该增幅。\n" +
+                        "_-_ 第三特效修改为可同时命中攻击范围内的所有敌人，对主目标以外的敌人仅造成75%伤害。\n\n" +
+                        "_-_ 糯米大剑：糯米大剑成长固定为 1-2，糯米大剑额外造成lv*当前饱腹值的1%（向下取整）伤害，拥有饱腹buff时变为lv*当前饱腹值的1.5%，轻度饥饿时变为lv*当前饱腹值的0.5%，极度饥饿时不生效。")));
+
+        changes = new ChangeInfo(Messages.get(ChangesScene.class, "nerfs"), false, null);
+        changes.hardlight(Window.R_COLOR);
+        changeInfos.add(changes);
+
+        changes.addButton(new ChangeButton(new Image(Assets.Interfaces.HERO_ICONS,32,16,16,16), ("片影惊鸿"),
+                ("片影惊鸿的伤害加成buff改成最高叠加3层叠加，满层后再触发则刷新持续时间")));
     }
 
     public static void add_V0980_Changes(ArrayList<ChangeInfo> changeInfos ) {

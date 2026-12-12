@@ -35,7 +35,6 @@ import com.shatteredpixel.shatteredpixeldungeon.ui.IconButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Icons;
 import com.shatteredpixel.shatteredpixeldungeon.ui.StyledButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Window;
-import com.shatteredpixel.shatteredpixeldungeon.update.MLChangesButton;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndHardNotification;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndKeyBindings;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndSettings;
@@ -701,25 +700,7 @@ public class TitleScene extends PixelScene {
 		}
 	}
 
-	public static class ErrorsButton extends IconButton {
 
-		public  ErrorsButton() {
-			super(Icons.WARNING.get());
-
-			width = 20;
-			height = 20;
-		}
-
-		@Override
-		protected void onClick() {
-			ShatteredPixelDungeon.switchNoFade( CrashReportScene.class );
-		}
-
-		@Override
-		protected String hoverText() {
-			return Messages.titleCase(Messages.get(WndKeyBindings.class, "error"));
-		}
-	}
 
 	public static class SavesButton extends IconButton {
 

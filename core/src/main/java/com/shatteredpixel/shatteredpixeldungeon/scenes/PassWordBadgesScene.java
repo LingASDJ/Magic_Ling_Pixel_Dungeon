@@ -65,7 +65,7 @@ public class PassWordBadgesScene extends PixelScene {
         add(title);
 
 
-        int blankBadges = 20;
+        int blankBadges = 22;
         blankBadges -= badges.size();
         blankBadges = Math.max(0, blankBadges);
 
