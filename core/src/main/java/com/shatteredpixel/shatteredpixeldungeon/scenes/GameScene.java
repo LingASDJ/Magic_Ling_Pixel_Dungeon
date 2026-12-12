@@ -548,10 +548,15 @@ public class GameScene extends PixelScene {
 
 		//tell the actor thread to finish, then wait for it to complete any actions it may be doing.
 		if (!DeviceCompat.isWeb()) {
-			if (!waitForActorThread(4500, true)) {
+			// 演示场景（换层/返回主界面）不阻塞渲染线程等待 Actor 线程，
+			// 否则手机上会出现明显卡顿；Actor 线程已收到 interrupt，会自行退出。
+			int waitMs = (this instanceof TitleDemoScene) ? 100 : 4500;
+			if (!waitForActorThread(waitMs, true)) {
+				// 手机端线程调度/长动作可能让等待超时。销毁场景不应因此直接崩溃，
+				// 记录堆栈后继续清理；Actor 线程已在 endActorThread() 收到中断，稍后会自行退出。
 				Throwable t = new Throwable();
 				t.setStackTrace(actorThread.getStackTrace());
-				throw new RuntimeException("timeout waiting for actor thread! ", t);
+				System.out.println("[GameScene] timeout waiting for actor thread:\n" + t);
 			}
 		}
 
