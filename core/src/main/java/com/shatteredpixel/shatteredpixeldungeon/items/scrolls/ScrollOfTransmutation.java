@@ -81,6 +81,8 @@ public class ScrollOfTransmutation extends InventoryScroll {
 	@Override
 	protected boolean usableOnItem(Item item) {
 		if (BrokenRing.isBind(item)) return false;
+		// 破碎之环本身可以被嬗变：嬗变前会把仍被封锁的装备全部解封
+		if (item instanceof BrokenRing) return true;
 		if(item.noTRScroll) return false;
 		if(item instanceof WandOfAnmy) return false;
 		if(item instanceof MeleeWeapon) {
@@ -189,8 +191,19 @@ public class ScrollOfTransmutation extends InventoryScroll {
 		
 	}
 
+	// 破碎之环被嬗变：先解除所有封锁，把仍被封印的装备还给玩家，再把环变成另一件消极藏品
+	private static Item changeBrokenRing( BrokenRing ring ){
+		BrokenRing.releaseAll( Dungeon.hero );
+		GLog.p( Messages.get(ScrollOfTransmutation.class, "ring_unsealed") );
+		return Prop.randomPropB( ring.rareness, true );
+	}
+
 	public Item changeItem(Item item){
 		if (BrokenRing.isBind(item)) return null;
+
+		if (item instanceof BrokenRing){
+			return changeBrokenRing((BrokenRing) item);
+		}
 
 		if(item instanceof LockSword){
 			return null;
@@ -290,6 +303,9 @@ public class ScrollOfTransmutation extends InventoryScroll {
 	public static Item changeWaterItem(Item item){
 		if(item instanceof LockSword || item instanceof BloodthirstyThorn){
 			return null;
+		}
+		if (item instanceof BrokenRing){
+			return changeBrokenRing((BrokenRing) item);
 		}
 		if(item instanceof KillKing){
 			((KillKing) item).transmuteUpgrade();

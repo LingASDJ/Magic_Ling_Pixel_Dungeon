@@ -138,7 +138,7 @@ public class MagicPower extends Buff implements ActionIndicator.Action {
         // 奥法剑圣：每获得 1 点魔力获得 1 点剑意
         SwordWill.gainFromMagicGained(add);
         // 爆数字
-        if (hero != null && hero.sprite != null) {
+        if (value >= 1f && hero != null && hero.sprite != null) {
             hero.sprite.showStatus(Window.SKYBULE_COLOR, "+"+ (int)value);
         }
         refreshAction();

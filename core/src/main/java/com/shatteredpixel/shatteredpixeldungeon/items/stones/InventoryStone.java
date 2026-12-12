@@ -22,6 +22,7 @@
 package com.shatteredpixel.shatteredpixeldungeon.items.stones;
 
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
+import com.shatteredpixel.shatteredpixeldungeon.items.ItemContainer;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Invisibility;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
@@ -96,11 +97,16 @@ public abstract class InventoryStone extends Runestone {
 
 		@Override
 		public boolean itemSelectable(Item item) {
-			return usableOnItem(item);
+			return usableOnItem(ItemContainer.resolve(item));
 		}
 
 		@Override
 		public void onSelect( Item item ) {
+
+			if (item instanceof ItemContainer) {
+				onSelect( ItemContainer.resolve( item ) );
+				return;
+			}
 			
 			//FIXME this safety check shouldn't be necessary
 			//it would be better to eliminate the curItem static variable.

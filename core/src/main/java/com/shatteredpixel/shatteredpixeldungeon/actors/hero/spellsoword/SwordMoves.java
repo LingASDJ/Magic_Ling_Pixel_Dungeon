@@ -71,9 +71,7 @@ public class SwordMoves {
     public static boolean freeAttackTurn(Hero hero){
         if (hero.subClass != HeroSubClass.ARCANE_SWORD_SAINT) return false;
         if (hero.buff(MagicPower.MagicPowerIceMagic.class) == null) return false;
-        return hero.belongings.attackingWeapon() instanceof ImperialExorcism
-                || (hero.belongings.attackingWeapon() instanceof Weapon
-                    && ((Weapon) hero.belongings.attackingWeapon()).imperialLegacy);
+        return ImperialExorcism.isImperial(hero.belongings.attackingWeapon());
     }
 
     public static void use(Hero hero, int index){

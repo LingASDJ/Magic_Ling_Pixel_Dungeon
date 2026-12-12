@@ -1,6 +1,8 @@
 package com.shatteredpixel.shatteredpixeldungeon.items.thanks;
 
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.ItemContainer;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.items.props.BrokenRing;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.Ring;
@@ -10,9 +12,14 @@ import com.watabou.utils.Bundle;
 
 import java.util.ArrayList;
 
-public class BrokenRingRingBind extends Ring {
+public class BrokenRingRingBind extends Ring implements ItemContainer {
 
     public Ring bound;   // 被束缚的真戒指（本体存在这里）
+
+    @Override
+    public Item containedItem() {
+        return bound;
+    }
 
     // 束缚真戒指时调用：先存本体引用，再抄图标
     public void mimic(Ring original) {

@@ -5200,7 +5200,8 @@ public class Mp {
                 new MagicFlyBlade().quantity(1).collect(h.belongings.backpack);
                 Buff.affect(h, MagicPower.class).set(20.0f, 20.0f);
                 new PotionOfFrost().identify();
-                new ScrollOfRecharging().quantity(1).identify().collect(h.belongings.backpack);
+                new ScrollOfRecharging().identify();
+                new ScrollOfIdentify().identify();
                 break;
             }
             default:

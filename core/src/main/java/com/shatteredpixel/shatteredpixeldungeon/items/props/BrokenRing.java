@@ -98,6 +98,27 @@ public class BrokenRing extends Prop {
         }
     }
 
+    // 嬗变时解封：破碎之环要被嬗变掉之前，把仍处于封锁状态的装备全部还回去。
+    // 通用栏位里的伴生物可能包着戒指/神器，所以按“伴生物类型”而不是“本体类型”处理，
+    // 避免把戒指塞进已经占用的戒指栏位。
+    public static void releaseAll(Hero hero) {
+        if (hero == null || hero.belongings == null) return;
+
+        // 通用栏位的伴生物：直接放回背包（背包满了就掉在脚下），由玩家自行重新装备
+        if (hero.belongings.misc() instanceof BrokenRingMiscBind) {
+            releaseBind(hero, hero.belongings.misc());
+        }
+        if (hero.belongings.artifact() instanceof BrokenRingArtifactBind) {
+            releaseBindSilent(hero, hero.belongings.artifact());
+        }
+        if (hero.belongings.ring() instanceof BrokenRingRingBind) {
+            releaseBindSilent(hero, hero.belongings.ring());
+        }
+        if (hero.belongings.armor() instanceof BrokenRingArmorBind) {
+            releaseBindSilent(hero, hero.belongings.armor());
+        }
+    }
+
     // 从伴生物取出本体，并把伴生物从栏位移除
     private static Item takeBound(Hero hero, Item bind) {
         Item real;

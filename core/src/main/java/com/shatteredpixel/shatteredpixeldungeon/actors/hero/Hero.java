@@ -95,6 +95,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ElementalBuff.Damag
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ElementalBuff.Immunities.ScaryImmunitiesBuff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.FlavourBuff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Foresight;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.FrostBite;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.FrostImbueEX;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.GreaterHaste;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.HalomethaneBurning;
@@ -2746,12 +2747,10 @@ public class Hero extends Char {
 		// 超限魔武：超魔武装期间用御前除魔攻击后额外回复0.1魔力
 		if (subClass == HeroSubClass.OVERLIMIT_MAGIC_WARRIOR
 				&& buff(OverlimitForm.class) != null
-				&& wep != null
-				&& (wep instanceof ImperialExorcism
-					|| (wep instanceof Weapon && ((Weapon) wep).imperialLegacy))) {
+				&& ImperialExorcism.isImperial(wep)) {
 			MagicPower mp = buff(MagicPower.class);
 			if (mp != null) {
-				mp.getCountMagic(0.1f, true);
+				mp.getCountMagic(0.1f, false);
 			}
 		}
 
@@ -2824,12 +2823,23 @@ public class Hero extends Char {
 
 	@Override
 	public boolean attack( Char enemy, float dmgMulti, float dmgBonus, float accMulti, DamageType type ) {
+		// 武器可以声明本次攻击无视目标护甲的点数
+		int armorIgnore = 0;
+		KindOfWeapon wep = belongings == null ? null : belongings.attackingWeapon();
+		if (wep instanceof Weapon) {
+			armorIgnore = ((Weapon) wep).armorIgnore( enemy, type );
+		}
+		return attack( enemy, dmgMulti, dmgBonus, accMulti, type, armorIgnore );
+	}
+
+	@Override
+	public boolean attack( Char enemy, float dmgMulti, float dmgBonus, float accMulti, DamageType type, int armorIgnore ) {
 		// 超限魔武：超魔武装期间物理近战/投掷伤害转变为魔法伤害
 		if (type == DamageType.PHYSICAL
 				&& buff(OverlimitForm.class) != null) {
 			type = DamageType.MAGIC;
 		}
-		return super.attack( enemy, dmgMulti, dmgBonus, accMulti, type );
+		return super.attack( enemy, dmgMulti, dmgBonus, accMulti, type, armorIgnore );
 	}
 
 	@Override
