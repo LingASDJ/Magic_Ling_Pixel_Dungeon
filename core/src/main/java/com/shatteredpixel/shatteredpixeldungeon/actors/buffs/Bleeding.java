@@ -37,7 +37,7 @@ import com.watabou.utils.Bundle;
 import com.watabou.utils.PointF;
 import com.watabou.utils.Random;
 
-public class Bleeding extends Buff {
+public class Bleeding extends Buff implements DotBuff {
 
 	{
 		type = buffType.NEGATIVE;
@@ -166,6 +166,33 @@ public class Bleeding extends Buff {
 		}
 
 		return true;
+	}
+
+	@Override
+	public int dotTickDamage() {
+		return Math.max(1, Math.round(level));
+	}
+
+	@Override
+	public float dotLeftTurns() {
+		// 流血没有固定回合数，靠强度自然衰减
+		return 0;
+	}
+
+	@Override
+	public void dotShrinkTurns(float turns) {
+		// 没有回合数，无需削减；额外触发只结算伤害
+	}
+
+	@Override
+	public void dotAdvanceTickAfterProc() {
+		if (!agonyFrozen()) {
+			level = Random.NormalFloat(level / 2f, level);
+		}
+
+		if (level < 0.5f) {
+			detach();
+		}
 	}
 
 	@Override

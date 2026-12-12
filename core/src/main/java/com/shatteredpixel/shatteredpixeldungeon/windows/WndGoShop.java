@@ -15,6 +15,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourg
 import com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.plants.Swiftthistle;
+import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.InterlevelScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ShopkeeperSprite;
@@ -62,6 +63,11 @@ public class WndGoShop extends Window {
                         }
                     }
                 } else {
+                    // 标题演示：抢劫商店的换层留在演示世界内（不进入真实游戏、不写真实存档）
+                    if (GameScene.demoMode && GameScene.demoPlayerInControl) {
+                        GameScene.requestDemoLevel(depth, 6);
+                        return;
+                    }
                     TimekeepersHourglass.timeFreeze timeFreeze = Dungeon.hero.buff(TimekeepersHourglass.timeFreeze.class);
                     if (timeFreeze != null) timeFreeze.disarmPresses();
                     Swiftthistle.TimeBubble timeBubble = Dungeon.hero.buff(Swiftthistle.TimeBubble.class);

@@ -1,6 +1,7 @@
 package com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.spdtomlpd;
 
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
+import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Adrenaline;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AllyBuff;
@@ -10,6 +11,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LostInventory;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon;
+import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
 
 //深海骑士的锚
@@ -61,6 +63,15 @@ public class DeepseaKnightAnchor extends MeleeWeapon {
 
         // 4. 武技收尾：处理与武技相关的天赋联动
         afterAbilityUsed(hero);
+    }
+
+    @Override
+    public String abilityInfo() {
+        if (isIdentified() && Dungeon.hero != null) {
+            return Messages.get(this, "ability_desc", 5 + buffedLvl());
+        } else {
+            return Messages.get(this, "typical_ability_desc", 5);
+        }
     }
 
     // ==================== 特效 ====================

@@ -28,13 +28,10 @@ import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
 import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.level;
 import static com.shatteredpixel.shatteredpixeldungeon.Statistics.lanterfireactive;
 
-import com.shatteredpixel.shatteredpixeldungeon.Assets;
-import com.shatteredpixel.shatteredpixeldungeon.Badges;
-import com.shatteredpixel.shatteredpixeldungeon.Challenges;
-import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
-import com.shatteredpixel.shatteredpixeldungeon.Statistics;
+import com.shatteredpixel.shatteredpixeldungeon.*;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.DamageContext;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Adrenaline;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AllyBuff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Amok;
@@ -115,6 +112,8 @@ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.SpiritBow;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Lucky;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.RedBloodMoon;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.legend.LegendWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.darts.Dart;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Bestiary;
@@ -181,6 +180,16 @@ public abstract class Mob extends Char {
 	protected int enemyID = -1; //used for save/restore
 	protected boolean enemySeen;
 	protected boolean alerted = false;
+
+	/**
+	 * 演示用：渲染线程请求重置该怪物的敌对目标。
+	 * 渲染线程只置标记，实际清理在 Actor 线程的 act() 里完成，避免与回合处理竞争。
+	 */
+	public volatile boolean pendingAggroReset = false;
+
+	public void requestAggroReset() {
+		pendingAggroReset = true;
+	}
 
 	public boolean isAnimal = false;
 
@@ -508,6 +517,16 @@ public abstract class Mob extends Char {
 	protected boolean act() {
 
 		super.act();
+
+		// 演示世界：渲染线程请求过的目标重置在这里安全执行（本方法运行在 Actor 线程）
+		if (pendingAggroReset) {
+			pendingAggroReset = false;
+			enemy = null;
+			if (state == HUNTING) {
+				state = WANDERING;
+			}
+		}
+
 		NoteOfBzmdr noteOfBzmdr = Dungeon.hero.belongings.getItem(NoteOfBzmdr.class);
 		float exView;
 		if(noteOfBzmdr != null){
@@ -783,6 +802,15 @@ public abstract class Mob extends Char {
 
                 //if we are an enemy...
             } else if (alignment == Alignment.ENEMY) {
+				//标题演示：全敌对世界，其它怪物也是目标，会自相残杀
+				if (GameScene.demoAllHostile) {
+					for (Mob mob : Dungeon.level.mobs)
+						if (mob != this && mob.alignment == Alignment.ENEMY
+								&& inFov(mob) && mob.invisible <= 0
+								&& !mob.isInvulnerable(getClass()))
+							enemies.add(mob);
+				}
+
 				for (Mob mob : Dungeon.level.mobs)
 					if (mob instanceof DemonFodder && inFov(mob) && mob.invisible <= 0)
 						enemies.add(mob);
@@ -1236,7 +1264,7 @@ public abstract class Mob extends Char {
 				// 本次物理伤害致死时，让死亡结算复用同一层倍率
 				if (damage >= HP + shielding()) {demonPlagueDeathMultiplier = demonPlague;}
 				Buff.affect(hero, Hunger.class).affectHunger(restoration* hero.pointsInTalent(Talent.SOUL_EATER)/3f* demonPlague);
-				hero.HP = (int) Math.ceil(Math.min(hero.HT, hero.HP + (restoration * 0.4f * demonPlague)));
+				hero.heal((int) Math.ceil(restoration * 0.4f * demonPlague));
 				hero.sprite.emitter().burst(Speck.factory(Speck.HEALING), 1);
 			}
 		}
@@ -1343,8 +1371,24 @@ public abstract class Mob extends Char {
 			Viscosity.DeferedDamage deferred = Buff.affect( this, Viscosity.DeferedDamage.class );
 			deferred.prolong( dmg/6 );
 		}
-
-        super.damage( dmg, src , type);
+		//魔幻的魔法加成
+		RedBloodMoon.MagicForm magicForm =
+				hero.buff(RedBloodMoon.MagicForm.class);
+		// DamageType.MAGIC 或直接来自法杖的伤害都视为英雄直接法术伤害。
+		boolean directSpellDamage = type == DamageType.MAGIC || src instanceof Wand;
+		if (directSpellDamage && magicForm != null) {
+			Hero sourceHero = DamageContext.sourceHero();
+			if (sourceHero == null) {
+				sourceHero = Talent.phantomFlashDamageSource(src);
+			}
+			if (sourceHero == hero) {
+				dmg += Random.NormalIntRange(
+						magicForm.minMagicBonus(),
+						magicForm.maxMagicBonus()
+				);
+			}
+		}
+		super.damage(dmg, src, type);
 	}
 
 	//how many mobs this one should count as when determining spawning totals
@@ -1423,6 +1467,15 @@ public abstract class Mob extends Char {
 					this,
 					lastDamageOverkill()
 			);
+
+			if (lastDamageSourceHero() == Dungeon.hero) {
+				Item.LengedsItem legendWeapon =
+						LegendWeapon.weaponForLegendaryKill(cause);
+
+				if (legendWeapon != null) {
+					SPDSettings.addLegendaryWeaponKill(legendWeapon.getClass());
+				}
+			}
 		}
 
 		if (cause == Chasm.class) {

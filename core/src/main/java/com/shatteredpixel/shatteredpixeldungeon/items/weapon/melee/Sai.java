@@ -75,9 +75,11 @@ public class Sai extends MeleeWeapon {
 					GLog.p(Messages.get(this,"full"));
 				} else if (Random.Int(10)<=4) {
 					R = (int) Math.min(attacker.HT-attacker.HP,(attacker.HT * 0.1 + (buffedLvl() * 0.5) + 1.5));
-					attacker.HP +=R;
-					attacker.sprite.showStatus(CharSprite.POSITIVE, ("+" + R + "HP"));
-					GLog.p(Messages.get(this,"success",attacker.name()));
+					int healed = attacker.heal(R);
+					if (healed > 0) {
+						attacker.sprite.showStatus(CharSprite.POSITIVE, ("+" + healed + "HP"));
+						GLog.p(Messages.get(this,"success",attacker.name()));
+					}
 				}
 				return super.proc(attacker, defender, damage);
 		}

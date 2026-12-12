@@ -257,9 +257,11 @@ public class NoosaScript extends Script {
 
 							//fragment shader
 							//preprocessor directives let us define precision on GLES platforms, and ignore it elsewhere
+							//ES3 guarantees highp in fragment shaders, and we need it: UV precision must be
+							//better than half a texel or sprite sheet frames bleed into their neighbours
 							"#version 300 es\n" +
 							"#ifdef GL_ES\n" +
-							"  precision mediump float;\n" +
+							"  precision highp float;\n" +
 							"#endif\n" +
 							"in vec2 vUV;\n" +
 							"uniform sampler2D uTex;\n" +
@@ -287,8 +289,16 @@ public class NoosaScript extends Script {
 
 							//fragment shader
 							//preprocessor directives let us define precision on GLES platforms, and ignore it elsewhere
+							//highp is needed for accurate UVs (see ShaderScript): with mediump the interpolated
+							//UV of a large sprite sheet can be off by a third of a texel, which makes frames
+							//sample a sliver of the neighbouring frame on some devices.
+							//fall back to mediump on the (rare) GLES2 devices without highp support
 							"#ifdef GL_ES\n" +
-							"  precision mediump float;\n" +
+							"  #ifdef GL_FRAGMENT_PRECISION_HIGH\n" +
+							"    precision highp float;\n" +
+							"  #else\n" +
+							"    precision mediump float;\n" +
+							"  #endif\n" +
 							"#endif\n" +
 							"varying vec2 vUV;\n" +
 							"uniform sampler2D uTex;\n" +

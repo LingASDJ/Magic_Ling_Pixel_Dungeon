@@ -177,7 +177,7 @@ public class PropBuff extends Buff{
                 if (Dungeon.hero.belongings.getItem(NewStem.class) != null) {
                     timeF++;
                     if (timeF >= 10) {
-                        target.HP += 1;
+                        target.heal(1);
                         timeF = 0;
                     }
                 }

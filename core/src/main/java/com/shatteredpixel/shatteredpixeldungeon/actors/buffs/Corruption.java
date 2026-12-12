@@ -26,7 +26,7 @@ import com.shatteredpixel.shatteredpixeldungeon.effects.FloatingText;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.CharSprite;
 import com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator;
 
-public class Corruption extends AllyBuff {
+public class Corruption extends AllyBuff implements DotBuff {
 
 	{
 		type = buffType.NEGATIVE;
@@ -60,6 +60,22 @@ public class Corruption extends AllyBuff {
 		spend(TICK);
 
 		return true;
+	}
+
+	@Override
+	public int dotTickDamage() {
+		return Math.max(1, target.HT / 100);
+	}
+
+	@Override
+	public float dotLeftTurns() {
+		// 腐化没有固定回合数
+		return 0;
+	}
+
+	@Override
+	public void dotShrinkTurns(float turns) {
+		// 没有回合数，无需削减
 	}
 
 	@Override

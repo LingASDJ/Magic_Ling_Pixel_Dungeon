@@ -66,6 +66,7 @@ public class ItemSprite extends MovieClip {
 	//FIXME: a lot of this emitter functionality isn't very well implemented.
 	//right now I want to ship 0.3.0, but should refactor in the future.
 	protected Emitter emitter;
+	protected Item item;
 	private float phase;
 	private boolean glowUp;
 
@@ -180,9 +181,11 @@ public class ItemSprite extends MovieClip {
 		if (curAnim == null || curAnim.frames == null || item == null) return;
 		RectF staticRect = ItemSpriteSheet.film.get(item.image());
 		if (staticRect == null) return;
-		float sw = ItemSpriteSheet.film.width(staticRect);
-		float sh = ItemSpriteSheet.film.height(staticRect);
-		if (sw <= 0 || sh <= 0) return;
+		// film 的尺寸是“UV * 纹理尺寸”反算出来的 float（可能 15.999999），
+		// 这里直接取整数像素，保证裁剪后的帧和静态图标是同一个整数尺寸。
+		int targetW = ItemSpriteSheet.widthOf(item.image());
+		int targetH = ItemSpriteSheet.heightOf(item.image());
+		if (targetW <= 0 || targetH <= 0) return;
 
 		float texW = texture.width;
 		float texH = texture.height;
@@ -199,16 +202,38 @@ public class ItemSprite extends MovieClip {
 				newFrames[i] = null;
 				continue;
 			}
-			float fw = f.width() * texW;
-			float fh = f.height() * texH;
-			if (Math.abs(fw - sw) < 0.01f && Math.abs(fh - sh) < 0.01f) {
+
+			// 帧矩形对齐到整数纹素上。落在半个纹素上时，NEAREST 采样会按设备不同
+			// 而多取/少取一行，缩略图看起来就会“偏离”一格。
+			int left   = Math.round(f.left   * texW);
+			int top    = Math.round(f.top    * texH);
+			int right  = Math.round(f.right  * texW);
+			int bottom = Math.round(f.bottom * texH);
+
+			int frameW = right - left;
+			int frameH = bottom - top;
+
+			// 只裁剪、不放大：动画帧比静态图标小的时候不能向外扩，否则会取到隔壁格子
+			int cropW = Math.min(frameW, targetW);
+			int cropH = Math.min(frameH, targetH);
+			int offX  = (frameW - cropW) / 2;
+			int offY  = (frameH - cropH) / 2;
+
+			// 尺寸本来就一致、且已经落在整数纹素上，保持原帧（不产生多余对象）
+			boolean pixelAligned = Math.abs(left   - f.left   * texW) < 0.01f
+					&& Math.abs(top    - f.top    * texH) < 0.01f
+					&& Math.abs(right  - f.right  * texW) < 0.01f
+					&& Math.abs(bottom - f.bottom * texH) < 0.01f;
+			if (pixelAligned && cropW == frameW && cropH == frameH) {
 				newFrames[i] = f;
 				continue;
 			}
 
-			float dx = (fw - sw) / 3f / texW;
-			float dy = (fh - sh) / 3f / texH;
-			newFrames[i] = new RectF(f.left + dx, f.top + dy, f.right - dx, f.bottom - dy);
+			newFrames[i] = new RectF(
+					(left + offX)           / texW,
+					(top  + offY)           / texH,
+					(left + offX + cropW)   / texW,
+					(top  + offY + cropH)   / texH);
 			changed = true;
 		}
 
@@ -356,6 +381,7 @@ public class ItemSprite extends MovieClip {
 			pendingAnimItem = null;
 		}
 
+		this.item = item;
 		return this;
 	}
 
@@ -427,6 +453,7 @@ public class ItemSprite extends MovieClip {
 	public ItemSprite view( int image, Glowing glowing ) {
 		if (this.emitter != null) this.emitter.killAndErase();
 		emitter = null;
+		this.item = null;
 
 		curAnim = null;
 		resetColor();
@@ -529,6 +556,17 @@ public class ItemSprite extends MovieClip {
 		}
 
 		visible = (heap == null || heap.seen);
+
+		// 快捷栏/背包/世界上的物品图标也要显示物品自带的粒子（如法杖、书籍）。
+		// 投掷物精灵在 reset() 中自行挂载，这里通过 emitter != null 跳过。
+		if (item != null && emitter == null && parent != null && alive) {
+			Emitter e = item.emitter();
+			if (e != null) {
+				e.pos(this);
+				parent.add(e);
+				emitter = e;
+			}
+		}
 
 		if (emitter != null){
 			emitter.visible = visible;

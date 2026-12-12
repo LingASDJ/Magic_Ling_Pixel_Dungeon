@@ -208,7 +208,7 @@ public class WndTradeItem extends WndInfoItem {
 
 		add( btnStole );
 
-		if(shopOnLevel() && Dungeon.branch == 0){
+		if(shopOnLevel() && Dungeon.branch == 0 && !GameScene.demoMode){
 			pos = btnStole.bottom();
 			btnStole.visible=true;
 		} else {
@@ -218,7 +218,8 @@ public class WndTradeItem extends WndInfoItem {
 
 
 		final MasterThievesArmband.Thievery thievery = Dungeon.hero.buff(MasterThievesArmband.Thievery.class);
-		if (thievery != null && !thievery.isCursed() && thievery.chargesToUse(item) > 0) {
+		// 演示世界不允许抢劫商店（参考 BossRush：不提供偷窃入口，避免污染真实偷窃记录/成就）
+		if (!GameScene.demoMode && thievery != null && !thievery.isCursed() && thievery.chargesToUse(item) > 0) {
 			final float chance = thievery.stealChance(item);
 			final int chargesToUse = thievery.chargesToUse(item);
 			RedButton btnSteal = new RedButton(Messages.get(this, "steal", Math.min(100, (int) (chance * 100)), chargesToUse), 6) {

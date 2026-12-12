@@ -57,10 +57,19 @@ public abstract class DungeonTilemap extends Tilemap {
 
 	@Override
 	public synchronized void updateMapCell(int cell) {
+		// 切屏/生成新关卡期间，tilemap 可能仍绑定着上一个关卡的地图数组，
+		// 用新关卡的格子下标访问会越界；此时跳过即可，场景重建后会全量刷新。
+		if (map == null || cell < 0 || cell >= map.length) {
+			return;
+		}
+
 		//update in a 3x3 grid to account for neighbours which might also be affected
 		if (Dungeon.level.insideMap(cell)) {
 			for (int i : PathFinder.NEIGHBOURS9) {
-				data[cell + i] = getTileVisual(cell + i, map[cell + i], false);
+				int idx = cell + i;
+				if (idx >= 0 && idx < data.length) {
+					data[idx] = getTileVisual(idx, map[idx], false);
+				}
 			}
 			super.updateMapCell(cell - mapWidth - 1);
 			super.updateMapCell(cell + mapWidth + 1);

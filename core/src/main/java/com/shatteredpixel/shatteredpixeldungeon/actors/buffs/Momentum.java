@@ -93,6 +93,8 @@ public class Momentum extends Buff implements ActionIndicator.Action {
 	}
 	
 	public void gainStack(){
+		// 免疫/未附着时 target 可能为空（演示世界会免疫 Buff），避免空指针
+		if (target == null) return;
 		movedLastTurn = true;
 		if (freerunCooldown <= 0 && !freerunning()){
 			postpone(target.cooldown()+(1/target.speed()));

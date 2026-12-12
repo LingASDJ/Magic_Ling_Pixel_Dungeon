@@ -49,7 +49,7 @@ import com.watabou.utils.Random;
 
 import java.util.ArrayList;
 
-public class Burning extends Buff implements Hero.Doom {
+public class Burning extends Buff implements Hero.Doom, DotBuff {
 
 
 	@Override
@@ -270,6 +270,22 @@ public class Burning extends Buff implements Hero.Doom {
 	public void fx(boolean on) {
 		if (on) target.sprite.add(CharSprite.State.BURNING);
 		else target.sprite.remove(CharSprite.State.BURNING);
+	}
+
+	@Override
+	public int dotTickDamage() {
+		return Random.NormalIntRange( 1, 3 + Dungeon.scalingDepth()/4 );
+	}
+
+	@Override
+	public float dotLeftTurns() {
+		return left;
+	}
+
+	@Override
+	public void dotShrinkTurns(float turns) {
+		left -= turns;
+		if (left <= 0) detach();
 	}
 
 	@Override

@@ -22,6 +22,7 @@
 package com.shatteredpixel.shatteredpixeldungeon.scenes;
 
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
+import com.shatteredpixel.shatteredpixeldungeon.scenes.demo.TitleDemoScene;
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Chrome;
 import com.shatteredpixel.shatteredpixeldungeon.Rankings;
@@ -89,7 +90,7 @@ public class WelcomeScene extends PixelScene {
 		}
 
 		if (ShatteredPixelDungeon.versionCode == previousVersion && !SPDSettings.intro()) {
-			ShatteredPixelDungeon.switchScene(TitleScene.class);
+			ShatteredPixelDungeon.switchScene(TitleDemoScene.class);
 			return;
 		}
 
@@ -148,10 +149,10 @@ public class WelcomeScene extends PixelScene {
 				super.onClick();
 				if (previousVersion == 0 || SPDSettings.intro()){
 					SPDSettings.version(ShatteredPixelDungeon.versionCode);
-					ShatteredPixelDungeon.switchScene(TitleScene.class);
+					ShatteredPixelDungeon.switchScene(TitleDemoScene.class);
 				} else {
 					updateVersion(previousVersion);
-					ShatteredPixelDungeon.switchScene(TitleScene.class);
+					ShatteredPixelDungeon.switchScene(TitleDemoScene.class);
 				}
 			}
 		};

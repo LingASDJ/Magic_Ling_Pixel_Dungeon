@@ -364,6 +364,8 @@ public class CharSprite extends MovieClip implements Tweener.Listener, MovieClip
 	}
 
 	public void turnTo( int from, int to ) {
+		// 场景切换/销毁过程中 Dungeon.level 可能已被清空，直接返回避免空指针
+		if (Dungeon.level == null) return;
 		int fx = from % Dungeon.level.width();
 		int tx = to % Dungeon.level.width();
 		if (tx > fx) {

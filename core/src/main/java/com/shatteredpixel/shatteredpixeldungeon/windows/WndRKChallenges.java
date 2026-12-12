@@ -5,13 +5,16 @@ import com.shatteredpixel.shatteredpixeldungeon.Chrome;
 import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
 import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
 import com.shatteredpixel.shatteredpixeldungeon.custom.messages.M;
+import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
 import com.shatteredpixel.shatteredpixeldungeon.ui.CheckBox;
 import com.shatteredpixel.shatteredpixeldungeon.ui.IconButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Icons;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RedButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.ScrollPane;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Window;
+import com.watabou.input.PointerEvent;
 import com.watabou.noosa.Image;
+import com.watabou.noosa.PointerArea;
 import com.watabou.noosa.ui.Component;
 
 import java.util.ArrayList;
@@ -30,6 +33,35 @@ public class WndRKChallenges extends Window {
     public WndRKChallenges( long checked, boolean editable ) {
 
         super(0, 0, Chrome.get(Chrome.Type.BLANK));
+
+        // 挑战详情是可滚动列表，下滑查看时手指容易滑出窗口边框。
+        // 替换默认遮罩：按下和抬起位置相差较大时视为滑动，不当作“点击外部”关闭窗口。
+        erase(blocker);
+        blocker.destroy();
+        blocker = new PointerArea(0, 0, PixelScene.uiCamera.width, PixelScene.uiCamera.height) {
+            private float downX, downY;
+
+            @Override
+            protected void onPointerDown(PointerEvent event) {
+                downX = event.current.x;
+                downY = event.current.y;
+            }
+
+            @Override
+            protected void onClick(PointerEvent event) {
+                // 滑动（含在列表上拖动）不触发外部点击关闭
+                if (Math.abs(event.current.x - downX) > 8 || Math.abs(event.current.y - downY) > 8) {
+                    return;
+                }
+                if (WndRKChallenges.this.parent != null
+                        && !WndRKChallenges.this.chrome.overlapsScreenPoint(
+                                (int) event.current.x, (int) event.current.y)) {
+                    onBackPressed();
+                }
+            }
+        };
+        blocker.camera = PixelScene.uiCamera;
+        add(blocker);
 
         resize(WIDTH, HEIGHT);
 

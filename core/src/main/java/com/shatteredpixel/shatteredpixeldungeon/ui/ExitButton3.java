@@ -22,6 +22,7 @@
 package com.shatteredpixel.shatteredpixeldungeon.ui;
 
 import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
+import com.shatteredpixel.shatteredpixeldungeon.scenes.demo.TitleDemoScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.TitleScene;
 
 public class ExitButton3 extends IconButton {
@@ -35,6 +36,6 @@ public class ExitButton3 extends IconButton {
 
     @Override
     protected void onClick() {
-        ShatteredPixelDungeon.switchNoFade(TitleScene.class);
+        ShatteredPixelDungeon.switchNoFade(TitleDemoScene.class);
     }
 }

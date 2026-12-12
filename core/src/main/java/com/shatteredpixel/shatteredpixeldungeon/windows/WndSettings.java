@@ -36,6 +36,8 @@ import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.HeroSelectScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
+import com.shatteredpixel.shatteredpixeldungeon.scenes.SeedFinderScene;
+import com.shatteredpixel.shatteredpixeldungeon.scenes.demo.TitleDemoScene;
 import com.shatteredpixel.shatteredpixeldungeon.services.news.News;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.CharSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.CrossDiedSprites;
@@ -227,6 +229,13 @@ public class WndSettings extends WndTabbed {
 	@Override
 	public void hide() {
 		super.hide();
+		// 演示世界 / 查种界面不属于真实游戏场景：关闭设置时不要重置当前场景，
+		// 否则会重建界面、丢失演示进度或查种结果。
+		if (GameScene.demoMode
+				|| Game.scene() instanceof TitleDemoScene
+				|| Game.scene() instanceof SeedFinderScene) {
+			return;
+		}
 		//resets generators because there's no need to retain chars for languages not selected
 		ShatteredPixelDungeon.seamlessResetScene(new Game.SceneChangeCallback() {
 			@Override
@@ -473,11 +482,11 @@ public class WndSettings extends WndTabbed {
 				add(optUIMode);
 			}
 
-			if ((int)Math.ceil(2* Game.density) < PixelScene.maxDefaultZoom) {
+			if (PixelScene.minUserZoom < PixelScene.maxDefaultZoom) {
 				optUIScale = new OptionSlider(Messages.get(this, "scale"),
-						(int)Math.ceil(2* Game.density)+ "X",
+						PixelScene.minUserZoom + "X",
 						PixelScene.maxDefaultZoom + "X",
-						(int)Math.ceil(2* Game.density),
+						PixelScene.minUserZoom,
 						PixelScene.maxDefaultZoom ) {
 					@Override
 					protected void onChange() {

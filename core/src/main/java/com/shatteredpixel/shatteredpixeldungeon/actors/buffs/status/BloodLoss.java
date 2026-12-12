@@ -2,14 +2,30 @@ package com.shatteredpixel.shatteredpixeldungeon.actors.buffs.status;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.DotBuff;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 
-public class BloodLoss extends Buff {
+public class BloodLoss extends Buff implements DotBuff {
 
     {
         actPriority = HERO_PRIO - 1;
 
+    }
+
+    @Override
+    public int dotTickDamage() {
+        return (Dungeon.depth > 2 && !Dungeon.bossLevel()) ? target.HT / 20 : 0;
+    }
+
+    @Override
+    public float dotLeftTurns() {
+        return 0;
+    }
+
+    @Override
+    public void dotShrinkTurns(float turns) {
+        // 没有固定回合数
     }
 
     @Override

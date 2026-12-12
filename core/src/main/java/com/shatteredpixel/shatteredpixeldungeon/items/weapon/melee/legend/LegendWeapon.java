@@ -2,10 +2,14 @@ package com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.legend;
 
 import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
 
+import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.KindOfWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.watabou.utils.Bundle;
 
@@ -125,5 +129,29 @@ public abstract class LegendWeapon extends MeleeWeapon {
         }
 
     }
+    //传说武器的击杀计数
+    public static Item.LengedsItem weaponForLegendaryKill(Object cause) {
+        Hero hero = Dungeon.hero;
+        if (hero == null) return null;
 
+        if (cause instanceof Item.LengedsItem) {
+            return (Item.LengedsItem) cause;
+        }
+
+        if (cause == hero) {
+            KindOfWeapon attacking = hero.belongings.attackingWeapon();
+            if (attacking instanceof Item.LengedsItem) {
+                return (Item.LengedsItem) attacking;
+            }
+        }
+
+        // 森林弩和重型弩炮：飞镖是伤害来源，但击杀应归属于装备的弩。
+        if (cause instanceof MissileWeapon
+                && hero.belongings.thrownWeapon != null
+                && hero.belongings.weapon() instanceof Item.LengedsItem) {
+            return (Item.LengedsItem) hero.belongings.weapon();
+        }
+
+        return null;
+    }
 }

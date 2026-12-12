@@ -29,7 +29,7 @@ import com.watabou.utils.Random;
 
 import java.util.ArrayList;
 
-public class HellBurning extends Buff implements Hero.Doom {
+public class HellBurning extends Buff implements Hero.Doom, DotBuff {
 
     private static final float DURATION = 8f;
     // 地狱火核心配置
@@ -179,6 +179,31 @@ public class HellBurning extends Buff implements Hero.Doom {
     @Override
     public String toString() {
         return Messages.get(this, "name");
+    }
+
+    @Override
+    public int dotTickDamage() {
+        if (Char.hasProp(target, Char.Property.BOSS) || Char.hasProp(target, Char.Property.MINIBOSS)) {
+            return (int) BOSS_DAMAGE;
+        }
+        if (target instanceof Mob) {
+            return (int) (((Mob) target).HT * NORMAL_MOB_DAMAGE_PERCENT);
+        }
+        if (target instanceof Hero) {
+            return Random.NormalIntRange(2, 4 + Dungeon.depth / 5 + ((Hero) target).lvl / 5);
+        }
+        return 0;
+    }
+
+    @Override
+    public float dotLeftTurns() {
+        return left;
+    }
+
+    @Override
+    public void dotShrinkTurns(float turns) {
+        left -= turns;
+        if (left <= 0) detach();
     }
 
     @Override

@@ -25,6 +25,7 @@ package com.shatteredpixel.shatteredpixeldungeon.actors.buffs;
 import com.shatteredpixel.shatteredpixeldungeon.Conducts;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Electricity;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfLightning;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
@@ -217,8 +218,12 @@ public abstract class ChampionHero extends FlavourBuff {
 
         @Override
         public boolean canAttackWithExtraReach(Char hero) {
-            //attack range of 2
-            return target.fieldOfView[hero.pos] && Dungeon.level.distance(target.pos, hero.pos) <= 2;
+            //attack range of 2：中间有生物/障碍挡住时不能隔着攻击
+            if (!target.fieldOfView[hero.pos] || Dungeon.level.distance(target.pos, hero.pos) > 2) {
+                return false;
+            }
+            Ballistica bolt = new Ballistica(target.pos, hero.pos, Ballistica.PROJECTILE);
+            return bolt.collisionPos == hero.pos;
         }
     }
 

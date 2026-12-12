@@ -25,7 +25,7 @@ import com.watabou.utils.Random;
 
 import java.util.ArrayList;
 
-public class FrostBurning extends Buff implements Hero.Doom {
+public class FrostBurning extends Buff implements Hero.Doom, DotBuff {
 
     private static final float DURATION = 8f;
 
@@ -163,6 +163,22 @@ public class FrostBurning extends Buff implements Hero.Doom {
     @Override
     public String toString() {
         return Messages.get(this, "name");
+    }
+
+    @Override
+    public int dotTickDamage() {
+        return Math.min(Random.NormalIntRange(4, 6 + Dungeon.depth / 5 + hero.lvl / 5), 16);
+    }
+
+    @Override
+    public float dotLeftTurns() {
+        return left;
+    }
+
+    @Override
+    public void dotShrinkTurns(float turns) {
+        left -= turns;
+        if (left <= 0) detach();
     }
 
     @Override

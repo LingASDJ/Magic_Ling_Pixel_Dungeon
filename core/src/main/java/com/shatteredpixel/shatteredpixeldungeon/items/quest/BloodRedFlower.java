@@ -39,7 +39,7 @@ public class BloodRedFlower extends Item {
     public void execute( Hero hero, String action ) {
         super.execute( hero, action );
         if(action.equals(AC_ACTIVE)){
-            hero.HP += Math.min(hero.HT-hero.HP,Charge);
+            hero.heal(Charge);
             GLog.p(Messages.get(BloodRedFlower.class,"heal"));
             hero.sprite.emitter().burst( Speck.factory( Speck.HEALING ), 5 );
             Charge -= Charge;

@@ -151,7 +151,7 @@ public class SKINITEM extends Item {
         }
         @Override
         public int iceCoinValue() {
-            return 500;
+            return 5000;
         }
     }
 

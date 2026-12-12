@@ -2,6 +2,7 @@ package com.shatteredpixel.shatteredpixeldungeon.scenes;
 
 
 import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
+import com.shatteredpixel.shatteredpixeldungeon.scenes.demo.TitleDemoScene;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Archs;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndFeedback;
 import com.watabou.input.KeyEvent;
@@ -37,7 +38,7 @@ public class FeedBackScene extends PixelScene {
             wndFeedback.hide();
             wndFeedback = null;
         }
-        ShatteredPixelDungeon.switchNoFade(TitleScene.class);
+        ShatteredPixelDungeon.switchNoFade(TitleDemoScene.class);
     }
 
 }

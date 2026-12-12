@@ -261,6 +261,9 @@ public class MagesStaff extends MeleeWeapon {
 	@Override
 	public int reachFactor(Char owner) {
 		int reach = super.reachFactor(owner);
+		if (isBrawlerUnarmed(owner)) {
+			return reach;
+		}
 
 		if (owner instanceof Hero
 				&& wand instanceof WandOfDisintegration

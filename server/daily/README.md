@@ -55,6 +55,8 @@ PORT=28773 node app.js     # 默认端口 28773，默认 HTTPS
 ### GET `/today`
 
 返回当天配置。可选 `?date=yyyy-MM-dd` 查询指定日期（只能是今天或过去；默认拒绝未来日期，防止提前获取种子）。
+新客户端会额外带 `?playerId=<持久 UUID>`，服务端据此在进入阶段检查封禁；旧客户端不带该参数时仍可获取种子，但提交阶段会被拒绝。
+被封禁时返回 `code:1003`，`data.reason` 为封禁原因，`message` 也包含「封禁原因：...」。
 
 ```json
 {
@@ -96,6 +98,7 @@ PORT=28773 node app.js     # 默认端口 28773，默认 HTTPS
 - `code: 0` 提交成功，`data.rank` / `data.totalPlayers`（重玩另有 `data.score`）
 - `code: 1001` 今日已提交过分数（仅首次挑战）
 - `code: 1002` 种子/难度/挑战/日期不匹配
+- `code: 1003` 该 UUID 已被封禁，不能提交每日/重玩成绩；`message` / `data.reason` 带封禁原因
 - `code: -1` 参数或服务器错误
 
 ### GET `/leaderboard?date=yyyy-MM-dd&page=1&pageSize=20`
@@ -240,6 +243,61 @@ PORT=28773 node app.js     # 默认端口 28773，默认 HTTPS
 - 记录不存在时返回 `code: -1`。
 - 新服务端对 `/leaderboard`、`/weekly`、`/replay` 支持 `summary=1`；
   不带该参数的旧客户端仍返回完整 `gameData`。
+
+## 封禁（安全）
+
+被封禁的 UUID 无法进入/提交每日挑战；历史成绩保留，不自动删除。
+管理员执行 `/ban <uuid> <原因>`（或 `node admin.js ban <uuid> <原因>`）后，
+该原因会保存在封禁记录中；新客户端进入每日挑战时会显示「封禁原因：<原因>」。
+
+- `GET /today?playerId=<uuid>`：新客户端会带 `playerId`。如果该 UUID 在封禁名单中，返回
+  `{code:1003, message:"该玩家已被禁止参加每日挑战。封禁原因：<原因>",
+  data:{reason:"<原因>"}}`；新客户端显示「封禁原因：...」，旧客户端不带 `playerId`，
+  仍可获取种子，但 `POST /submit` 会被拒绝。
+- `POST /submit`：`playerId` 在封禁名单中时返回 `code:1003`（首次挑战和重玩都拒绝），
+  `message` / `data.reason` 同样带封禁原因。这一步与客户端版本无关，因此即使绕过
+  `/today`，被封禁 UUID 的成绩也无法进入榜单。
+- 封禁名单保存在 `daily.db` 的 `banned_players` 表（`player_id` 主键、原因、时间），
+  服务端启动时自动建表，不需要手动迁移。
+
+### 管理接口（需要令牌）
+
+令牌来源优先级：`MLPD_ADMIN_TOKEN` → `server/daily/admin-token.txt` → 首次启动自动生成
+`admin-token.txt`（不会被 `public/` 静态目录暴露）。所有管理接口都需要
+`Authorization: Bearer <token>` 或 `X-Admin-Token` 请求头。
+
+- `POST /MLPD/api/v1/daily/admin/ban` body `{ "uuid": "...", "reason": "..." }`
+- `POST /MLPD/api/v1/daily/admin/remove` body `{ "uuid": "..." }`
+- `GET  /MLPD/api/v1/daily/admin/list`
+- `GET  /MLPD/api/v1/daily/admin/check?uuid=...`
+
+UUID 会统一去空格并转小写后保存/查询。
+
+### 命令行客户端
+
+```bash
+node admin.js ban <uuid> [原因]
+node admin.js remove <uuid>
+node admin.js list
+node admin.js check <uuid>
+```
+
+默认连接 `https://dailymlpd.spldream.com:28773/MLPD/api/v1/daily`；可用
+`--url=`、`--token=`、`--insecure` 覆盖。在服务器目录运行时会自动读取
+`admin-token.txt`；远程运行请通过 `MLPD_ADMIN_TOKEN` 或 `--token` 提供令牌。
+
+### 服务端控制台
+
+直接运行 `node app.js` 且 stdin 是终端时，可以在窗口输入：
+
+- `/ban <uuid> [原因]`
+- `/remove <uuid>`
+- `/bans`（或 `/list`）
+- `/help`
+
+> 说明：UUID 由客户端本地生成并保存在 `mp_daily_uuid.txt`。玩家删除该文件会生成新 UUID；
+> 这是客户端身份机制的固有限制。封禁能阻止已知 UUID 进入和提交，但不能阻止其换新身份。
+> `/submit` 的检查对所有客户端版本生效，因此即使绕过 `/today`，成绩也无法上榜。
 
 ## 分数修正
 

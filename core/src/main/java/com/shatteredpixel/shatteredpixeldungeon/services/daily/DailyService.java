@@ -3,6 +3,15 @@ package com.shatteredpixel.shatteredpixeldungeon.services.daily;
 
 public abstract class DailyService {
     public abstract void fetchTodaySeed(DailyResultCallback<DailySeedData> callback);
+
+    /**
+     * 进入每日挑战前使用：forceRefresh=true 时跳过本地缓存，先联网让服务端检查封禁。
+     * 旧实现可以忽略该参数，保持兼容。
+     */
+    public void fetchTodaySeed(boolean forceRefresh, DailyResultCallback<DailySeedData> callback) {
+        fetchTodaySeed(callback);
+    }
+
     public abstract void submitScore(com.watabou.utils.Bundle bundle, DailyResultCallback<SubmitResultData> callback);
 
     /**

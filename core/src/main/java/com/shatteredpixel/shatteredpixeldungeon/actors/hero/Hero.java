@@ -56,7 +56,21 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.SacrificialFire;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ToxicGas;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.*;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AdrenalineSurge;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AllyBuff;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ArtifactRecharge;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AscensionChallenge;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Awareness;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Barkskin;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Barrier;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Berserk;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Bleeding;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Bless;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Burning;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChampionEnemy;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChampionHero;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Chill;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ClearBleesdGoodBuff.BlessAnmy;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ClearBleesdGoodBuff.BlessBossRushLow;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ClearBleesdGoodBuff.BlessGoRead;
@@ -70,10 +84,35 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ClearBleesdGoodBuff
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ClearBleesdGoodBuff.BlessQinyue;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ClearBleesdGoodBuff.BlessRedWhite;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ClearBleesdGoodBuff.BlessUnlock;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Combo;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Corrosion;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.DeadSoul;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Dread;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Drowsy;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ElementalBuff.BaseBuff.DeathBuff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ElementalBuff.BaseBuff.ScaryBuff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ElementalBuff.DamageBuff.ScaryDamageBuff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ElementalBuff.Immunities.ScaryImmunitiesBuff;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.FlavourBuff;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Foresight;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.FrostImbueEX;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.GreaterHaste;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.HalomethaneBurning;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Haste;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.HasteLing;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.HellBurning;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.HoldFast;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Hunger;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Invisibility;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.InvisibilityRing;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Invulnerability;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LanFireStats;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Levitation;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LighS;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Light;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LockedFloor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LostInventory;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LostSoul;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MagicGirlDebuff.MagicGirlDebuff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MagicGirlDebuff.MagicGirlSayCursed;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MagicGirlDebuff.MagicGirlSayKill;
@@ -81,6 +120,22 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MagicGirlDebuff.Mag
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MagicGirlDebuff.MagicGirlSayNoSTR;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MagicGirlDebuff.MagicGirlSaySlowy;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MagicGirlDebuff.MagicGirlSayTimeLast;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MindVision;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Momentum;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MonkEnergy;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Nyctophobia;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Paralysis;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.PhysicalEmpower;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Poison;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.PropBuff;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Recharging;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Regeneration;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.RoseShiled;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Slow;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Smashed;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.SnipersMark;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Vertigo;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.WaterSoulX;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.status.AncientStats;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.status.BloodLoss;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.status.NightorDay;
@@ -230,14 +285,17 @@ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Crossbow;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.EndingBlade;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagicTorch;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.RedBloodMoon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.ImperialExorcism;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.RoundShield;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Sai;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Scimitar;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.fiveend.ElectrifiedFlail;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.legend.ForestBow;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.spdtomlpd.Break;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.spdtomlpd.TreeList;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.darts.Dart;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Document;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Notes;
 import com.shatteredpixel.shatteredpixeldungeon.levels.AncientMysteryCityBossLevel;
@@ -269,10 +327,10 @@ import com.shatteredpixel.shatteredpixeldungeon.plants.Swiftthistle;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.AlchemyScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
+import com.shatteredpixel.shatteredpixeldungeon.scenes.demo.TitleDemoScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.CharSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.HeroSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
-import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.SunSprite;
 import com.shatteredpixel.shatteredpixeldungeon.ui.AttackIndicator;
 import com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator;
@@ -452,7 +510,7 @@ public class Hero extends Char {
 
 
 		if (boostHP){
-			HP += Math.max(HT - curHT, 0);
+			heal(Math.max(HT - curHT, 0));
 		}
 
 		HT -= resistHealth;
@@ -819,6 +877,20 @@ public class Hero extends Char {
 		boolean hit = attack( enemy );
 		Invisibility.dispel();
 		belongings.thrownWeapon = null;
+
+		if (hit && wep instanceof Dart) {
+			ForestBow forestBow = null;
+
+			if (belongings.weapon() instanceof ForestBow) {
+				forestBow = (ForestBow) belongings.weapon();
+			} else if (belongings.secondWep() instanceof ForestBow) {
+				forestBow = (ForestBow) belongings.secondWep();
+			}
+
+			if (forestBow != null) {
+				forestBow.healAlliesOnDartHit(this);
+			}
+		}
 
 		if (hit && subClass == HeroSubClass.GLADIATOR && wasEnemy) {
 			Combo combo = buff(Combo.class);
@@ -1258,6 +1330,15 @@ public class Hero extends Char {
 		return dmg;
 	}
 
+	@Override
+	public int heal(int amount) {
+		if (UnlessFlower.UnlessFlowerTime.blocksHealing(this)) {
+			return 0;
+		}
+
+		return super.heal(amount);
+	}
+
 	private int StoneDamage() {
 		int depthSegment = Dungeon.depth / 5;
 		int[] damageMap = {2, 3, 4, 5, 7, 9};
@@ -1354,6 +1435,8 @@ public class Hero extends Char {
 		if (RingOfForce.fightingUnarmed(this))  return true;
 		if (STR() < ((Weapon)w).STRReq())       return false;
 		if (w instanceof MagicTorch)	return false;
+		// 电刑链枷较为笨重，无法用来偷袭
+		if (w instanceof ElectrifiedFlail) return false;
 
 		return super.canSurpriseAttack();
 	}
@@ -2179,6 +2262,17 @@ public class Hero extends Char {
 	}
 
 	private boolean actAlchemy( HeroAction.Alchemy action ) {
+		// 演示世界没有真实关卡，炼药锅界面依赖 Dungeon.level，演示模式下直接不进入
+		if (GameScene.demoMode) {
+			Game.runOnRenderThread(new Callback() {
+				@Override
+				public void call() {
+					GameScene.show( new WndMessage( Messages.get(Hero.class, "demo_alchemy_unavailable") ) );
+				}
+			});
+			ready();
+			return false;
+		}
 		int dst = action.dst;
 		if (level.distance(dst, pos) <= 1) {
 
@@ -2513,6 +2607,15 @@ public class Hero extends Char {
 
 		} else if (!level.locked && transition != null && transition.inside(pos)) {
 
+			// 标题演示：玩家试玩时换层留在演示世界内（不进入真实游戏、不写真实存档）
+			if (GameScene.demoMode) {
+				if (GameScene.demoPlayerInControl) {
+					GameScene.requestDemoLevel(transition.destDepth, transition.destBranch);
+				}
+				ready();
+				return false;
+			}
+
 			if (level.activateTransition(this, transition)){
 				curAction = null;
 			} else {
@@ -2671,8 +2774,16 @@ public class Hero extends Char {
 
 		if (wep != null) {
 			// 特效来源可被临时覆盖（例如武技中副手武器打伤害，但特效按另一把武器结算）
-			KindOfWeapon procWep = belongings.procWeapon != null ? belongings.procWeapon : wep;
-			damage = procWep.proc( this, enemy, damage );
+			if (RingOfForce.fightingUnarmed(this)) {
+				if (wep instanceof Weapon) {
+					damage = ((Weapon) wep).procEnchantmentOnly(this, enemy, damage);
+				}
+			} else {
+				KindOfWeapon procWep = belongings.procWeapon != null
+						? belongings.procWeapon
+						: wep;
+				damage = procWep.proc(this, enemy, damage);
+			}
 		}
 
 		damage = Talent.onAttackProc( this, enemy, damage );
@@ -2814,6 +2925,11 @@ public class Hero extends Char {
 
 	@Override
 	public void damage( int dmg, Object src, DamageType type ) {
+		if (buff(RedBloodMoon.MagicForm.class) != null
+				&& (type == DamageType.PHYSICAL
+				|| (type == null && src instanceof Bleeding))) {
+			return;
+		}
 
 		if(hero.belongings.weapon instanceof EndingBlade){
 			if(((EndingBlade) hero.belongings.weapon).trialMode && src instanceof Mob) {
@@ -3921,6 +4037,17 @@ public class Hero extends Char {
 	@Override
 	public void die( Object cause ) {
 
+		// 标题演示：任何情况下都不进入正常死亡流程，直接重置到下一张演示地图
+		if (GameScene.demoMode) {
+			// 立即让演示的 Actor 线程停止处理，避免切换场景时还有角色/状态继续访问旧关卡
+			if (Actor.processing()) {
+				Actor.keepActorThreadAlive = false;
+				Thread.currentThread().interrupt();
+			}
+			TitleDemoScene.onDemoPlayerDeath();
+			return;
+		}
+
 		curAction = null;
 
 		Ankh ankh = null;
@@ -4109,8 +4236,14 @@ public class Hero extends Char {
 	@Override
 	public void move(int step, boolean travelling) {
 		boolean wasHighGrass = level.map[step] == Terrain.HIGH_GRASS;
+		int oldPos = pos;
 
 		super.move( step, travelling);
+
+		// 骑枪等“随移动累积”的武器钩子
+		if (pos != oldPos && belongings.weapon() instanceof MoveListener) {
+			((MoveListener) belongings.weapon()).onHeroMove(this, oldPos, pos);
+		}
 
 		// 动力蓄能：每移动若干格额外回复1%护甲技能充能
 		if (pos == step && hasTalent(Talent.KINETIC_CHARGE)) {

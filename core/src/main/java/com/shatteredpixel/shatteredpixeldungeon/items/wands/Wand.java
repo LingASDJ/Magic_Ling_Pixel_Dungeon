@@ -47,6 +47,8 @@ import com.shatteredpixel.shatteredpixeldungeon.custom.utils.GameAPI;
 import com.shatteredpixel.shatteredpixeldungeon.effects.FloatingText;
 import com.shatteredpixel.shatteredpixeldungeon.effects.MagicMissile;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.KindOfWeapon;
+import com.shatteredpixel.shatteredpixeldungeon.items.WandCastListener;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TalismanOfForesight;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.MagicalHolster;
@@ -515,6 +517,20 @@ public abstract class Wand extends Item {
 	}
 
 	protected void wandUsed(Char spellTarget) {
+		// 装备电刑链枷等“法杖施法联动”武器时，把这次施法交给武器处理。
+		// 主手/副手都检查一遍，避免链枷放在副手时失效。
+		if (curUser != null) {
+			KindOfWeapon listenerWep = curUser.belongings.attackingWeapon();
+			if (!(listenerWep instanceof WandCastListener)) {
+				listenerWep = curUser.belongings.weapon();
+			}
+			if (!(listenerWep instanceof WandCastListener)) {
+				listenerWep = curUser.belongings.secondWep();
+			}
+			if (listenerWep instanceof WandCastListener) {
+				((WandCastListener) listenerWep).onWandCast(curUser, spellTarget);
+			}
+		}
 		boolean castFromMagesStaff = charger != null && charger.target == Dungeon.hero && !Dungeon.hero.belongings.contains(this);
 		Talent.onBattlemageSpellCast(Dungeon.hero);
 		Talent.onArcaneCorrectionWandUsed(Dungeon.hero, castFromMagesStaff);

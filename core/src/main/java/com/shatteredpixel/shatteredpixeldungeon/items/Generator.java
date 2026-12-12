@@ -25,10 +25,7 @@ import static com.shatteredpixel.shatteredpixeldungeon.levels.RegularLevel.china
 
 import com.nlf.calendar.Lunar;
 import com.nlf.calendar.Solar;
-import com.shatteredpixel.shatteredpixeldungeon.Badges;
-import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
-import com.shatteredpixel.shatteredpixeldungeon.PaswordBadges;
-import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
+import com.shatteredpixel.shatteredpixeldungeon.*;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.bosses.galaxy.SliverLockSword;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.zero.normal.DogDogMusic;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
@@ -39,25 +36,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.armor.MailArmor;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.PlateArmor;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.ScaleArmor;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.custom.AncityArmor;
-import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.AlchemistsToolkit;
-import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Artifact;
-import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.CapeOfThorns;
-import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.ChaliceOfBlood;
-import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.CloakOfShadows;
-import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.CommRelay;
-import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.DriedRose;
-import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.ElectricalSmoke;
-import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.EtherealChains;
-import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.GoldIronHammer;
-import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.HornOfPlenty;
-import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.LloydsBeacon;
-import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.MagneticCrown;
-import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.MasterThievesArmband;
-import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.SandalsOfNature;
-import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TalismanOfForesight;
-import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass;
-import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.UnstableSpellbook;
-import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.WraithAmulet;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.*;
 import com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.Food;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.MysteryMeat;
@@ -234,6 +213,12 @@ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.VoidSword;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.WashCrime;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.WhiteBlastSword;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.WornShortsword;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.fiveend.BloodDagger;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.fiveend.ElectrifiedFlail;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.fiveend.Lance;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.fiveend.MagneticHammer;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.fiveend.SerratedRuneSword;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.fiveend.TwoStick;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.hollow.DeathRongBoat;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.legend.ClearSword;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.legend.DiedCrossBow;
@@ -591,8 +576,13 @@ public class Generator {
 					SpikedChakram.class,
 					Shovel.class,
 					Pickaxe.class,
+
+					BloodDagger.class,
+					TwoStick.class
 			};
-			WEP_T2.defaultProbs = new float[]{2, 2, 2, 2, 2, 2, 2, 0};
+			WEP_T2.defaultProbs = new float[]{
+					2, 2, 2, 2, 2, 2, 2, 0,
+					2, 2 };
 			WEP_T2.probs = WEP_T2.defaultProbs.clone();
 
 			WEP_T3.classes = new Class<?>[]{
@@ -611,12 +601,16 @@ public class Generator {
 					JunglePoison.class,
 
 					LifeTreeSword.class,
-					ForestBow.class
+					ForestBow.class,
+
+					MagneticHammer.class,
+					ElectrifiedFlail.class
 			};
 			WEP_T3.probs = new float[]{1, 5, 4, 4, 4, 3, 5, 3, 6,
 					Badges.isUnlocked(Badges.Badge.KILL_CLSISTER) ? 3 : 0,
 					0,
-					SPDSettings.isItemUnlock(ForestBow.class.getSimpleName()) ? 2.8f : 0,
+					SPDSettings.isItemUnlock(ForestBow.class.getSimpleName()) ? 3.25f : 0,
+					3, 3,
 			};
 
 			WEP_T4.classes = new Class<?>[]{
@@ -640,7 +634,10 @@ public class Generator {
 					SDBSword.class,
 					KingSword.class,
 
-					VoidSword.class
+					VoidSword.class,
+
+					SerratedRuneSword.class,
+					Lance.class
 			};
 			WEP_T4.probs = new float[]{6, 5, 4, 4, 4, 2, 3, 7,
 					SPDSettings.isItemUnlock(RedBloodMoon.class.getSimpleName()) ? 4f : 0,
@@ -651,7 +648,8 @@ public class Generator {
 					Badges.isUnlocked(Badges.Badge.KILL_SM) ? 3 : 0,
 					Badges.isUnlocked(Badges.Badge.BOSS_CHALLENGE_4) ? 3 : 0,
 
-					3
+					3,
+					3, 3
 			};
 
 			WEP_T5.classes = new Class<?>[]{
@@ -839,7 +837,8 @@ public class Generator {
 					DistressSignalNesting.class,
 					CelestialBrush.class,
 
-					GoldIronHammer.class
+					GoldIronHammer.class,
+					SoulBanner.class
 			};
 			ARTIFACT.defaultProbs = new float[]{
 					Badges.isUnlocked(Badges.Badge.KILL_DM720) ? 1:0,   // 荆棘斗篷
@@ -862,6 +861,7 @@ public class Generator {
 					0,  // 支援信号套组
 					1,  // 天界画笔
 					0, // 镀金铁锤
+					Statistics.egretDefeated ? 1 : 0 //万魂幡
 			};
 			ARTIFACT.probs = ARTIFACT.defaultProbs.clone();
 
@@ -1065,8 +1065,14 @@ public class Generator {
 					reset(cat);
 					i = Random.chances(cat.probs);
 				}
-				if (cat.defaultProbs != null) cat.probs[i]--;
-				Class<?> itemCls = cat.classes[i];
+				if (cat.defaultProbs != null
+						&& i >= 0
+						&& i < cat.probs.length) {
+					cat.probs[i]--;
+				}
+				Class<?> itemCls = i >= 0 && i < cat.classes.length
+						? cat.classes[i]
+						: null;
 
 				if (cat.defaultProbs != null && cat.seed != null){
 					Random.popGenerator();
@@ -1083,8 +1089,42 @@ public class Generator {
 					}
 				}
 
-				return ((Item) Reflection.newInstance(itemCls)).random();
+				return safeRandom(cat, i, itemCls);
 		}
+	}
+
+	private static Item safeRandom(Category cat, int index, Class<?> itemCls) {
+		Item item = randomItem(itemCls);
+		if (item != null) {
+			return item;
+		}
+
+		// A broken/obsolete registered class must not crash unrelated systems such
+		// as shop restocking. Disable it in this deck and use another valid item.
+		if (cat.probs != null && index >= 0 && index < cat.probs.length) {
+			cat.probs[index] = 0;
+		}
+
+		Class<?>[] classes = cat.classes != null ? cat.classes : new Class<?>[0];
+		for (Class<?> fallback : classes) {
+			if (fallback == itemCls) {
+				continue;
+			}
+			item = randomItem(fallback);
+			if (item != null) {
+				return item;
+			}
+		}
+
+		return new Gold(1);
+	}
+
+	private static Item randomItem(Class<?> itemCls) {
+		if (itemCls == null) {
+			return null;
+		}
+		Item item = (Item) Reflection.newInstance(itemCls);
+		return item == null ? null : item.random();
 	}
 
 	//overrides any deck systems and always uses default probs
@@ -1097,14 +1137,23 @@ public class Generator {
 		} else if (cat.defaultProbs == null || cat == Category.ARTIFACT) {
 			return random(cat);
 		} else if (cat.defaultProbsTotal != null){
-			return ((Item) Reflection.newInstance(cat.classes[Random.chances(cat.defaultProbsTotal)])).random();
+			int index = Random.chances(cat.defaultProbsTotal);
+			Class<?> itemCls = index >= 0 && index < cat.classes.length
+					? cat.classes[index]
+					: null;
+			return safeRandom(cat, index, itemCls);
 		} else {
-			return ((Item) Reflection.newInstance(cat.classes[Random.chances(cat.defaultProbs)])).random();
+			int index = Random.chances(cat.defaultProbs);
+			Class<?> itemCls = index >= 0 && index < cat.classes.length
+					? cat.classes[index]
+					: null;
+			return safeRandom(cat, index, itemCls);
 		}
 	}
 
 	public static Item random( Class<? extends Item> cl ) {
-		return Reflection.newInstance(cl).random();
+		Item item = randomItem(cl);
+		return item != null ? item : new Gold(1);
 	}
 
 	public static Armor randomArmor(){

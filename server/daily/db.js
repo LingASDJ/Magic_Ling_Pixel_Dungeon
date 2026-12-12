@@ -197,6 +197,16 @@ async function initDatabase() {
   db.run('CREATE UNIQUE INDEX IF NOT EXISTS idx_replay_scores_date_player ON replay_scores(date, player_id)');
   db.run('CREATE INDEX IF NOT EXISTS idx_replay_scores_date_score ON replay_scores(date, score DESC)');
 
+  // 封禁名单：被封禁的 player_id 不能进入/提交每日挑战。
+  // 不删除历史成绩，只阻止之后的进入与提交。
+  db.run(`
+    CREATE TABLE IF NOT EXISTS banned_players (
+      player_id TEXT PRIMARY KEY,
+      reason TEXT DEFAULT '',
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    )
+  `);
+
   repairLegacyDailyScores();
   repairPropMultiplierScores();
 
@@ -776,6 +786,89 @@ function getReplayTotalPlayers(date) {
   return count;
 }
 
+// ---------------------------------------------------------------------------
+// 封禁名单
+// ---------------------------------------------------------------------------
+
+/** 统一 UUID 格式：去空格并转小写，避免管理端大小写不一致。 */
+function normalizePlayerId(playerId) {
+  return String(playerId == null ? '' : playerId).trim().toLowerCase();
+}
+
+/**
+ * 查询封禁记录。
+ * @returns {{playerId:string, reason:string, createdAt:string}|null}
+ */
+function getPlayerBan(playerId) {
+  const id = normalizePlayerId(playerId);
+  if (!id) return null;
+  const stmt = db.prepare(
+      'SELECT reason, created_at FROM banned_players WHERE player_id = ? LIMIT 1');
+  stmt.bind([id]);
+  let ban = null;
+  if (stmt.step()) {
+    const row = stmt.getAsObject();
+    ban = {
+      playerId: id,
+      reason: row.reason || '',
+      createdAt: row.created_at || ''
+    };
+  }
+  stmt.free();
+  return ban;
+}
+
+/** @returns {boolean} 该 playerId 是否在封禁名单中 */
+function isPlayerBanned(playerId) {
+  return getPlayerBan(playerId) != null;
+}
+
+/**
+ * 加入封禁名单；重复封禁会更新原因与时间。
+ * @returns {{playerId:string, reason:string}}
+ */
+function banPlayer(playerId, reason) {
+  const id = normalizePlayerId(playerId);
+  if (!id) throw new Error('playerId is empty');
+  const cleanReason = String(reason == null ? '' : reason).trim().substring(0, 200);
+  db.run(
+      'INSERT OR REPLACE INTO banned_players (player_id, reason, created_at) VALUES (?, ?, CURRENT_TIMESTAMP)',
+      [id, cleanReason]);
+  saveToDisk();
+  return { playerId: id, reason: cleanReason };
+}
+
+/** @returns {boolean} 是否确实移除了封禁 */
+function unbanPlayer(playerId) {
+  const id = normalizePlayerId(playerId);
+  if (!id) return false;
+  const stmt = db.prepare('SELECT 1 FROM banned_players WHERE player_id = ? LIMIT 1');
+  stmt.bind([id]);
+  const exists = stmt.step();
+  stmt.free();
+  if (!exists) return false;
+  db.run('DELETE FROM banned_players WHERE player_id = ?', [id]);
+  saveToDisk();
+  return true;
+}
+
+/** @returns {Array<{playerId:string, reason:string, createdAt:string}>} */
+function listBannedPlayers() {
+  const stmt = db.prepare(
+      'SELECT player_id, reason, created_at FROM banned_players ORDER BY created_at DESC, player_id ASC');
+  const list = [];
+  while (stmt.step()) {
+    const row = stmt.getAsObject();
+    list.push({
+      playerId: row.player_id,
+      reason: row.reason || '',
+      createdAt: row.created_at || ''
+    });
+  }
+  stmt.free();
+  return list;
+}
+
 module.exports = {
   initDatabase,
   submitScore,
@@ -788,5 +881,10 @@ module.exports = {
   submitReplayScore,
   getReplayLeaderboard,
   getReplayPlayerRank,
-  getReplayTotalPlayers
+  getReplayTotalPlayers,
+  isPlayerBanned,
+  getPlayerBan,
+  banPlayer,
+  unbanPlayer,
+  listBannedPlayers
 };

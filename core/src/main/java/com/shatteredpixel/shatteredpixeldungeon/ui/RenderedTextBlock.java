@@ -69,6 +69,8 @@ public class RenderedTextBlock extends Component {
 	private boolean PinkEnabled = true;
 	private boolean DeepEnabled = true;
 	private boolean BlackEnabled = true;
+	// 关闭后不再把 _ { } * [ ] | 当作颜色开关，字符按原样显示
+	private boolean highlightTagsEnabled = true;
 
 	public static final int LEFT_ALIGN = 1;
 	public static final int CENTER_ALIGN = 2;
@@ -241,19 +243,19 @@ public class RenderedTextBlock extends Component {
 				continue;
 			}
 
-			if (str.equals("_") && highlightingEnabled){
+			if (str.equals("_") && highlightTagsEnabled && highlightingEnabled){
 				highlighting = !highlighting;
-			} else if(str.equals("{") && RedEnabled){
+			} else if(str.equals("{") && highlightTagsEnabled && RedEnabled){
 				Redhighlighting = !Redhighlighting;
-			} else if(str.equals("}") && GreenEnabled){
+			} else if(str.equals("}") && highlightTagsEnabled && GreenEnabled){
 				Greenhighlighting = !Greenhighlighting;
-			} else if(str.equals("*") && BlueEnabled){
+			} else if(str.equals("*") && highlightTagsEnabled && BlueEnabled){
 				Bluehighlighting = !Bluehighlighting;
-			} else if(str.equals("[") && PinkEnabled){
+			} else if(str.equals("[") && highlightTagsEnabled && PinkEnabled){
 				Pinkhighlighting = !Pinkhighlighting;
-			} else if(str.equals("]") && DeepEnabled){
+			} else if(str.equals("]") && highlightTagsEnabled && DeepEnabled){
 				Deeppinkhighlighting = !Deeppinkhighlighting;
-			} else if(str.equals("|") && BlackEnabled){
+			} else if(str.equals("|") && highlightTagsEnabled && BlackEnabled){
 				Blackhighlighting = !Blackhighlighting;
 			} else if (str.equals("\n")){
 				words.add(NEWLINE);
@@ -367,6 +369,16 @@ public class RenderedTextBlock extends Component {
 
 	public synchronized void setHightlighting(boolean enabled){
 		setHightlighting(enabled, Window.TITLE_COLOR);
+	}
+
+	/**
+	 * 不再解析 _ { } * [ ] | 这些颜色切换标记，文本按原样显示。
+	 */
+	public synchronized void disableHighlightTags(){
+		if (highlightTagsEnabled) {
+			highlightTagsEnabled = false;
+			build();
+		}
 	}
 
 	public synchronized void setHightlighting(boolean enabled, int color){

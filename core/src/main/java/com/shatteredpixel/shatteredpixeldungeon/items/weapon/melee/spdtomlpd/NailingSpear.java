@@ -77,6 +77,10 @@ public class NailingSpear extends MeleeWeapon {
     // 修改武器的攻击距离，因为在后续中令5g的瞄准范围取决于武器的攻击距离是较为稳妥的
     @Override
     public int reachFactor(Char owner){
+        if (isBrawlerUnarmed(owner)) {
+            return super.reachFactor(owner);
+        }
+
         return super.reachFactor(owner) + aimReachBonus;
     }
 

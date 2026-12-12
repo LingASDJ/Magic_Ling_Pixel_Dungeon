@@ -1,6 +1,7 @@
 package com.shatteredpixel.shatteredpixeldungeon.scenes;
 
 import static com.shatteredpixel.shatteredpixeldungeon.ui.Window.SHPX_COLOR;
+import com.shatteredpixel.shatteredpixeldungeon.scenes.demo.TitleDemoScene;
 import static com.shatteredpixel.shatteredpixeldungeon.ui.Window.WATA_COLOR;
 
 import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
@@ -269,7 +270,7 @@ public class ThanksScene extends PixelScene {
 
     @Override
     protected void onBackPressed() {
-        MusicImplantSPD.switchScene(TitleScene.class, new Game.SceneChangeCallback() {
+        MusicImplantSPD.switchScene(TitleDemoScene.class, new Game.SceneChangeCallback() {
             @Override
             public void beforeCreate() {
                 shift = -40;

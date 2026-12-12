@@ -1,6 +1,7 @@
 package com.shatteredpixel.shatteredpixeldungeon.scenes;
 
 import com.shatteredpixel.shatteredpixeldungeon.Rankings;
+import com.shatteredpixel.shatteredpixeldungeon.scenes.demo.TitleDemoScene;
 import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
 import com.shatteredpixel.shatteredpixeldungeon.custom.CollectRankings;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
@@ -108,6 +109,6 @@ public class CollectRankingsScene extends PixelScene{
 
     @Override
     protected void onBackPressed() {
-        ShatteredPixelDungeon.switchNoFade(TitleScene.class);
+        ShatteredPixelDungeon.switchNoFade(TitleDemoScene.class);
     }
 }

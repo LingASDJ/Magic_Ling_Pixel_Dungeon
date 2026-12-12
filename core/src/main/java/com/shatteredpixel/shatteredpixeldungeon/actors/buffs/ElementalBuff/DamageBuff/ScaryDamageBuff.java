@@ -5,6 +5,7 @@ import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.DotBuff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ElementalBuff.BaseBuff.ScaryBuff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ElementalBuff.ElementalBaseBuff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ElementalBuff.Immunities.ScaryImmunitiesBuff;
@@ -15,7 +16,7 @@ import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.watabou.utils.Bundle;
 import com.watabou.utils.Random;
 
-public class ScaryDamageBuff extends ElementalBaseBuff {
+public class ScaryDamageBuff extends ElementalBaseBuff implements DotBuff {
 
     {
         type = buffType.NEUTRAL;
@@ -70,6 +71,23 @@ public class ScaryDamageBuff extends ElementalBaseBuff {
         return true;
     }
 
+    @Override
+    public int dotTickDamage() {
+        return (int) (Random.Int(1, 5) + WithDamage / 5f);
+    }
+
+    @Override
+    public float dotLeftTurns() {
+        return level;
+    }
+
+    @Override
+    public void dotShrinkTurns(float turns) {
+        level -= (int) turns;
+        if (level <= 0) detach();
+    }
+
+    @Override
     public void detach() {
         super.detach();
         Buff.affect(target, ScaryImmunitiesBuff.class, ScaryImmunitiesBuff.DURATION);

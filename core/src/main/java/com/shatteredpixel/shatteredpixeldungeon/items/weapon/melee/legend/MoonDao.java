@@ -11,21 +11,26 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Chill;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Invisibility;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
+import com.shatteredpixel.shatteredpixeldungeon.effects.FloatingText;
+import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
+import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Blocking;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
+import com.shatteredpixel.shatteredpixeldungeon.sprites.CharSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
 import com.shatteredpixel.shatteredpixeldungeon.ui.AttackIndicator;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.watabou.noosa.audio.Sample;
 import com.watabou.utils.Callback;
+import com.watabou.utils.Random;
 
-public class MoonDao extends MeleeWeapon {
+public class MoonDao extends MeleeWeapon implements Item.LengedsItem{
     public MoonDao() {
         image = ItemSpriteSheet.MOONDAILY;
         tier = 4;
         ACC = 1f;
-        DLY = 0.45F;
+        DLY = 0.5F;
     }
 
     public String statsInfo(){
@@ -41,7 +46,6 @@ public class MoonDao extends MeleeWeapon {
                 Buff.affect(defender, Chill.class, 2+buffedLvl()/4f);
             }
         }
-        damage= (new Blocking()).proc(this, attacker, defender, damage);
 
         return super.proc(attacker, defender, damage);
     }
@@ -60,7 +64,7 @@ public class MoonDao extends MeleeWeapon {
     }
 
     public int max(int level) {
-        return 10 + level * 3;
+        return (int)(10 + level * 3.5);
     }
     @Override
     public String targetingPrompt() {
@@ -111,5 +115,98 @@ public class MoonDao extends MeleeWeapon {
             }
         });
     }
+    //伏击修正
+    private static boolean shouldUseAmbush(
+            Char attacker,
+            Char defender
+    ) {
+        if (!(attacker instanceof Hero) || !(defender instanceof Mob)) {
+            return false;
+        }
 
+        Hero hero = (Hero) attacker;
+        Mob mob = (Mob) defender;
+
+        return mob.surprisedBy(hero)
+                || mob.buff(Chill.class) != null;
+    }
+
+    @Override
+    public int damageRoll(Char owner) {
+        if (owner instanceof Hero) {
+            Hero hero = (Hero) owner;
+            Char enemy = hero.enemy();
+
+            if (shouldUseAmbush(hero, enemy)) {
+                int ambushMin = Math.round(max() * 0.25f);
+                int ambushMax = max();
+
+                int damage = augment.damageFactor(
+                        Random.NormalIntRange(ambushMin, ambushMax)
+                );
+
+                int exStr = hero.STR() - STRReq();
+                if (exStr > 0) {
+                    damage += Hero.heroDamageIntRange(0, exStr);
+                }
+
+                return damage;
+            }
+        }
+
+        return super.damageRoll(owner);
+    }
+    //在攻击后提供不可叠加的6+1v点护盾（不要求护盾）
+    private void grantBlockingShield(Char attacker) {
+        if (!(attacker instanceof Hero)) {
+            return;
+        }
+
+        int shield = 6 + buffedLvl();
+
+        Blocking.BlockBuff buff = Buff.affect(
+                attacker,
+                Blocking.BlockBuff.class
+        );
+        buff.setShield(shield);
+
+        attacker.sprite.showStatusWithIcon(
+                CharSprite.POSITIVE,
+                Integer.toString(shield),
+                FloatingText.SHIELDING
+        );
+        attacker.sprite.emitter().burst(
+                Speck.factory(Speck.LIGHT),
+                5
+        );
+    }
+
+    @Override
+    public void onAttackHit(
+            Char attacker,
+            Char defender,
+            int damageDealt
+    ) {
+        super.onAttackHit(attacker, defender, damageDealt);
+        grantBlockingShield(attacker);
+    }
+
+    @Override
+    public void onAttackMissed(Char attacker, Char defender) {
+        super.onAttackMissed(attacker, defender);
+        grantBlockingShield(attacker);
+    }
+
+    @Override
+    public String lengedsDesc() {
+        int shield = 6 + buffedLvl();
+        float defender = 2 + buffedLvl()/4f;
+
+        return Messages.get(
+                this,
+                "xdesc",
+                shield,
+                defender
+        );
+    }
 }

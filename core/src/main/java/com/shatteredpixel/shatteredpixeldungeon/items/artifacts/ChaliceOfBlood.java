@@ -196,9 +196,11 @@ public class ChaliceOfBlood extends Artifact {
 		// 回血量大于1且当前血量小于血上限时回血
 		if (heal >= 1f && target.HP < target.HT) {
 			// 截断回血量的小数部分并进行回血
-			target.HP = Math.min(target.HT, target.HP + (int)heal);
+			int healed = target.heal((int)heal);
 			// 显示回血量
-			target.sprite.showStatusWithIcon(CharSprite.POSITIVE, Integer.toString((int)heal), FloatingText.HEALING);
+			if (healed > 0) {
+				target.sprite.showStatusWithIcon(CharSprite.POSITIVE, Integer.toString(healed), FloatingText.HEALING);
+			}
 			// 回满血之后停止睡觉
 			if (target.HP == target.HT && target instanceof Hero) {
 				((Hero) target).resting = false;

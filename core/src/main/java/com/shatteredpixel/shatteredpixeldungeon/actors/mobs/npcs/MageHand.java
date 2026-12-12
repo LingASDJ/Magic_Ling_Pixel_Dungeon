@@ -1015,17 +1015,20 @@ public class MageHand extends DirectableAlly {
                             if (control.getMageStaff() != null) {
                                 MagesStaff currentStaff = control.getMageStaff();
                                 item(new WndBag.Placeholder(ItemSpriteSheet.WAND_HOLDER));
+                                // Release the controller slot first so collect() can start
+                                // normal wand charging on the hero.
+                                control.equipMageStaff(null);
                                 if (!currentStaff.doPickUp(hero)) {
                                     Dungeon.level.drop(currentStaff, hero.pos);
                                 }
-                                control.equipMageStaff(null);
                             } else if (control.getWand() != null) {
                                 Wand currentWand = control.getWand();
                                 item(new WndBag.Placeholder(ItemSpriteSheet.WAND_HOLDER));
+                                // Do not call stopCharging() after the wand is collected.
+                                control.equipWand(null);
                                 if (!currentWand.doPickUp(hero)) {
                                     Dungeon.level.drop(currentWand, hero.pos);
                                 }
-                                control.equipWand(null);
                             } else {
                                 // 两个槽位都为空时，按物品类型分别放入普通法杖或老魔杖。
                                 GameScene.selectItem(

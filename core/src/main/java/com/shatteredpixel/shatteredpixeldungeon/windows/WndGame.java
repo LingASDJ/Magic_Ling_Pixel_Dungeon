@@ -22,6 +22,7 @@
 package com.shatteredpixel.shatteredpixeldungeon.windows;
 
 import static com.shatteredpixel.shatteredpixeldungeon.Challenges.CS;
+import com.shatteredpixel.shatteredpixeldungeon.scenes.demo.TitleDemoScene;
 import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
 import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.level;
 import static com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfTeleportation.appear;
@@ -251,7 +252,7 @@ public class WndGame extends Window {
 					}
 					return;
 				}
-				Game.switchScene(TitleScene.class);
+				Game.switchScene(TitleDemoScene.class);
 			}
 		});
 		curBtn.icon(Icons.get(Icons.DISPLAY));

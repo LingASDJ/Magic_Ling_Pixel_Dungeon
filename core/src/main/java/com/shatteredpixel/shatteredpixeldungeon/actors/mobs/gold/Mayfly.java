@@ -90,8 +90,7 @@ public class Mayfly extends GoldMob {
         }
         if(isAlone && HP < HT){
             int Heal = Random.NormalIntRange(0,1);
-            this.HP += Heal;
-            this.HP = Math.min(HP, HT);
+            Heal = this.heal(Heal);
             this.sprite.emitter().burst(Speck.factory(Speck.HEALING), 1);
             if(Heal>0)
                 this.sprite.showStatus(CharSprite.POSITIVE, "+%dHP", Heal);
@@ -99,8 +98,7 @@ public class Mayfly extends GoldMob {
             if(Dungeon.hero != null){
                 if(isInRange(Dungeon.hero.pos) && fieldOfView[Dungeon.hero.pos]){
                     int healthHalo = HealRoll();
-                    Dungeon.hero.HP += healthHalo;
-                    Dungeon.hero.HP = Math.min(Dungeon.hero.HP, Dungeon.hero.HT);
+                    healthHalo = Dungeon.hero.heal(healthHalo);
                     Dungeon.hero.sprite.emitter().burst(Speck.factory(Speck.HEALING), healthHalo);
                     Dungeon.hero.sprite.showStatus(CharSprite.POSITIVE, "+%dHP", healthHalo);
                     if (sprite != null && (sprite.visible)) {
@@ -113,8 +111,7 @@ public class Mayfly extends GoldMob {
             for(Mob mob:mobs){
                 if(isInRange(mob.pos) && mob != this && mob.alignment == Alignment.ENEMY && fieldOfView[mob.pos] && state == HUNTING){
                     int healthHalo = HealRoll();
-                    mob.HP += healthHalo;
-                    mob.HP = Math.min(mob.HP, mob.HT);
+                    healthHalo = mob.heal(healthHalo);
                     mob.sprite.emitter().burst(Speck.factory(Speck.HEALING), healthHalo);
                     mob.sprite.showStatus(CharSprite.POSITIVE, "+%dHP", healthHalo);
                     if (sprite != null && (sprite.visible)) {

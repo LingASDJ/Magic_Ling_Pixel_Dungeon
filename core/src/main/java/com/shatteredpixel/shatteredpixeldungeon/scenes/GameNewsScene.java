@@ -1,6 +1,7 @@
 package com.shatteredpixel.shatteredpixeldungeon.scenes;
 
 import com.badlogic.gdx.Gdx;
+import com.shatteredpixel.shatteredpixeldungeon.scenes.demo.TitleDemoScene;
 import com.shatteredpixel.shatteredpixeldungeon.Chrome;
 import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
 import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
@@ -72,7 +73,7 @@ public class GameNewsScene extends PixelScene {
                 3){
             @Override
             public void hide() {
-                ShatteredPixelDungeon.switchNoFade(TitleScene.class);
+                ShatteredPixelDungeon.switchNoFade(TitleDemoScene.class);
             }
         });
 
@@ -143,7 +144,7 @@ public class GameNewsScene extends PixelScene {
                 add(title);  //将文本块添加到场景中
             }
         } else if (SPDSettings.WiFi() && !Game.platform.connectedToUnmeteredNetwork()){
-            ShatteredPixelDungeon.switchNoFade(TitleScene.class);
+            ShatteredPixelDungeon.switchNoFade(TitleDemoScene.class);
         }
 
     }
@@ -287,7 +288,7 @@ public class GameNewsScene extends PixelScene {
 
                         @Override
                         public void onBackPressed() {
-                            ShatteredPixelDungeon.switchNoFade(TitleScene.class);
+                            ShatteredPixelDungeon.switchNoFade(TitleDemoScene.class);
                         }
                     });
                 } else {
@@ -324,11 +325,11 @@ public class GameNewsScene extends PixelScene {
                         0){
                     @Override
                     public void hide() {
-                            ShatteredPixelDungeon.switchNoFade(TitleScene.class);
+                            ShatteredPixelDungeon.switchNoFade(TitleDemoScene.class);
                     }
 
                     public void onBackPressed() {
-                        ShatteredPixelDungeon.switchNoFade(TitleScene.class);
+                        ShatteredPixelDungeon.switchNoFade(TitleDemoScene.class);
                     }
                 });
 

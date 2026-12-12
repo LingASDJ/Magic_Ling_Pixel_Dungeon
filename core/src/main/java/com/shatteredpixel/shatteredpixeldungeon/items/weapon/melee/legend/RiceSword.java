@@ -4,6 +4,7 @@ import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
 
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
+import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Hex;
@@ -11,12 +12,13 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Hunger;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.WellFed;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
+import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Mace;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
 
-public class RiceSword extends MeleeWeapon {
+public class RiceSword extends MeleeWeapon implements Item.LengedsItem{
 
     {
         image = ItemSpriteSheet.RICESWORD;
@@ -37,36 +39,67 @@ public class RiceSword extends MeleeWeapon {
 
     @Override
     public int proc(Char attacker, Char defender, int damage) {
-
         if (attacker instanceof Hero) {
             Hero hero = (Hero) attacker;
-            Char enemy = hero.enemy();
-            if (enemy instanceof Mob && ((Mob) enemy).surprisedBy(hero)) {
-                Buff.affect(defender, Hex.class, 2+buffedLvl()/4f);
+
+            if (defender instanceof Mob && ((Mob) defender).surprisedBy(hero)) {
+                Buff.affect(defender, Hex.class, 2 + buffedLvl() / 2f);
             }
         }
 
         return super.proc(attacker, defender, damage);
     }
+
     @Override
     public int min(int lvl) {
-        return tier + lvl * 3;
+        return 5 + lvl;
     }
 
     @Override
     public int max(int lvl) {
-        Hunger hungerBuff = hero.buff(Hunger.class);
+        return 30 + lvl * 2;
+    }
+    //根据饱食度改变附伤倍率
+    private static int currentSatiety(Hunger hunger) {
+        return Math.max(0, Math.round(Hunger.STARVING - hunger.hunger()));
+    }
 
-        if(hero != null && hungerBuff != null){
-            if(hero.buff(WellFed.class) != null){
-                return 5*(tier+1) + lvl * hungerBuff.hungerDamage() + lvl;
-            } else {
-                return 5*(tier+1) + lvl * hungerBuff.hungerNoWEDamage() + lvl;
-            }
-        } else {
-            return 5*(tier+1) + lvl * lvl;
+    private static int hungerRatePercent(Hero hero, Hunger hunger) {
+        if (hunger == null || hunger.isStarving()) {
+            return 0;
+        }
+        if (hero.buff(WellFed.class) != null) {
+            return 150;
+        }
+        if (hunger.isSmallHunger()) {
+            return 50;
+        }
+        return 100;
+    }
+
+    private static int hungerDamageBonus(Hero hero, int weaponLevel) {
+        Hunger hunger = hero.buff(Hunger.class);
+        if (hunger == null) {
+            return 0;
+        }
+        int satiety = currentSatiety(hunger);
+        int rate = hungerRatePercent(hero, hunger);
+
+        return (int) Math.floor(weaponLevel * satiety * rate / 10000f);
+    }
+    //附伤数值
+    @Override
+    public int damageRoll(Char owner) {
+        int damage = super.damageRoll(owner);
+
+        if (owner instanceof Hero) {
+            damage += hungerDamageBonus(
+                    (Hero) owner,
+                    buffedLvl()
+            );
         }
 
+        return damage;
     }
 
     @Override
@@ -96,4 +129,20 @@ public class RiceSword extends MeleeWeapon {
 		return augment.damageFactor(min(level)+dmgBoost) + "-" + augment.damageFactor(max(level)+dmgBoost);
 	}
 
+    @Override
+    public String lengedsDesc() {
+        Hero hero = Dungeon.hero;
+
+        int bonus = hero == null
+                ? 0
+                : hungerDamageBonus(hero, buffedLvl());
+        float defender= 2 + buffedLvl() / 2f;
+
+        return Messages.get(
+                this,
+                "xdesc",
+                bonus,
+                defender
+        );
+    }
 }

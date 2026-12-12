@@ -14,6 +14,7 @@ import com.shatteredpixel.shatteredpixeldungeon.effects.Splash;
 import com.shatteredpixel.shatteredpixeldungeon.effects.particles.BlastParticle;
 import com.shatteredpixel.shatteredpixeldungeon.effects.particles.SmokeParticle;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfBlastWave;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.SpiritBow;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Crossbow;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.darts.TippedDart;
@@ -85,6 +86,26 @@ public class DiedCrossBow extends LegendWeapon implements Item.LengedsItem {
     }
 
     @Override
+    public String lengedsDesc() {
+        int knockback = Math.min(8, buffedLvl());
+        int outerKnockback = Math.round(knockback * 0.5f);
+        // +0 飞镖自身等级下的重弩基础伤害区间
+        int dartMin = 4 + buffedLvl();
+        int dartMax = 12 + 3 * buffedLvl();
+
+        return Messages.get(
+                this,
+                "xdesc",
+                Lmin(),
+                Lmax(),
+                knockback,
+                outerKnockback,
+                dartMin,
+                dartMax
+        );
+    }
+
+    @Override
     protected LegendWeapon.LegendWeaponBuff passiveBuff() {
         return new DiedCrossBow.Recharge();
     }
@@ -151,7 +172,7 @@ public class DiedCrossBow extends LegendWeapon implements Item.LengedsItem {
                 } else {
                     QuickSlotButton.target(Actor.findChar(cell));
                 }
-                cooldown = 60-buffedLvl()*2;
+                cooldown = 50;
                 knockArrow().cast(curUser, target);
                 QuickSlotButton.target(Actor.findChar(target));
 
@@ -163,11 +184,154 @@ public class DiedCrossBow extends LegendWeapon implements Item.LengedsItem {
         }
     };
 
+    public int rollTacticalBlastDamage() {
+        return Random.NormalIntRange(Lmin(), Lmax());
+    }
+
+    /**
+     * 战术爆破：
+     * 5×5 内每个单位只结算一次，并且共用同一个面板伤害。
+     */
+    public void tacticalBlast(int cell) {
+        Sample.INSTANCE.play(Assets.Sounds.BLAST);
+
+        if (Dungeon.level.heroFOV[cell]) {
+            CellEmitter.center(cell).burst(BlastParticle.FACTORY, 30);
+        }
+
+        ArrayList<Char> affected = new ArrayList<>();
+        boolean terrainAffected = false;
+
+        for (int c = 0; c < Dungeon.level.length(); c++) {
+            if (Dungeon.level.distance(cell, c) > 2) {
+                continue;
+            }
+
+            if (Dungeon.level.heroFOV[c]) {
+                CellEmitter.get(c).burst(SmokeParticle.FACTORY, 4);
+            }
+
+            if (Dungeon.level.flamable[c]) {
+                Dungeon.level.destroy(c);
+                GameScene.updateMap(c);
+                terrainAffected = true;
+            }
+
+            Char ch = Actor.findChar(c);
+            if (ch != null && ch.isAlive()) {
+                affected.add(ch);
+            }
+        }
+
+        int blastDamage = rollTacticalBlastDamage();
+
+        for (Char ch : affected) {
+            if (!ch.isAlive()) {
+                continue;
+            }
+
+            ch.damage(blastDamage, this, Char.DamageType.PHYSICAL);
+
+            if (ch == hero && !ch.isAlive()) {
+                Dungeon.fail(DiedCrossBow.class);
+                GLog.n(Messages.get(DiedCrossBow.class, "ondeath"));
+            }
+        }
+
+        if (terrainAffected) {
+            Dungeon.observe();
+        }
+
+        int power = Math.min(8, buffedLvl());
+        if (power <= 0) {
+            return;
+        }
+
+        for (Char ch : affected) {
+            if (!ch.isAlive()) {
+                continue;
+            }
+
+            int distance = Dungeon.level.distance(cell, ch.pos);
+            int knockback = distance == 2
+                    ? Math.round(power * 0.5f)
+                    : power;
+
+            if (knockback > 0) {
+                knockbackFrom(cell, ch, knockback);
+            }
+        }
+    }
+
+    /**
+     * 重型弩炮飞镖命中或落地时触发的3×3被动爆炸。
+     */
+    public void tacticalDartExplosion(int cell) {
+        int tacticalDamage = rollTacticalBlastDamage();
+        int explosionDamage = Math.max(1, Math.round(tacticalDamage * Random.Float(0.2f, 0.4f)));
+
+        Sample.INSTANCE.play(Assets.Sounds.BLAST, 0.7f);
+        if (Dungeon.level.heroFOV[cell]) {CellEmitter.center(cell).burst(BlastParticle.FACTORY, 12);}
+
+        for (Char ch : charsInSquare(cell, 1)) {
+            if (ch == hero) {
+                continue;
+            }
+            ch.damage(explosionDamage, this, Char.DamageType.PHYSICAL);
+            if (ch == hero && !ch.isAlive()) {Dungeon.fail(DiedCrossBow.class);GLog.n(Messages.get(DiedCrossBow.class, "ondeath"));}
+        }
+    }
+
+    private ArrayList<Char> charsInSquare(int center, int radius) {
+        ArrayList<Char> result = new ArrayList<>();
+
+        for (int c = 0; c < Dungeon.level.length(); c++) {
+            if (Dungeon.level.distance(center, c) <= radius) {
+                Char ch = Actor.findChar(c);
+                if (ch != null && ch.isAlive()) {result.add(ch);}
+            }
+        }
+
+        return result;
+    }
+
+    private void knockbackFrom(int center, Char ch, int power) {
+        int width = Dungeon.level.width();
+        int centerX = center % width;
+        int centerY = center / width;
+        int chX = ch.pos % width;
+        int chY = ch.pos / width;
+
+        int dx = Integer.compare(chX, centerX);
+        int dy = Integer.compare(chY, centerY);
+
+        // 正中心单位没有天然的击退方向，改为沿施法方向击退。
+        if (dx == 0 && dy == 0 && curUser != null) {
+            dx = Integer.compare(centerX, curUser.pos % width);
+            dy = Integer.compare(centerY, curUser.pos / width);
+        }
+        if (dx == 0 && dy == 0) {dx = -1;}
+
+        int direction = dx + dy * 3;
+        int target = ch.pos;
+
+        for (int i = 0; i < 10; i++) {
+            int next = Ballistica.step(target, direction);
+            if (!Dungeon.level.insideMap(next)) {
+                break;
+            }
+            target = next;
+        }
+        if (target == ch.pos) {return;}
+        Ballistica trajectory = new Ballistica(ch.pos, target, Ballistica.STOP_SOLID);
+        WandOfBlastWave.throwChar(ch, trajectory, power, false, false, this);
+    }
+
     public DiedCrossBow.BombArrow knockArrow(){
         return new BombArrow();
     }
 
-    public static class BombArrow extends TippedDart {
+    public  class BombArrow extends TippedDart {
 
         @Override
         public Emitter emitter() {
@@ -182,144 +346,18 @@ public class DiedCrossBow extends LegendWeapon implements Item.LengedsItem {
             image = ItemSpriteSheet.DISPLACING_DART;
         }
 
-        int flurryCount = -1;
-
         @Override
-        public int proc(Char attacker, Char defender, int damage) {
-            DiedCrossBow dartGun = hero.belongings.getItem(DiedCrossBow.class);
-            damage = Random.NormalIntRange(dartGun.Lmin(), dartGun.Lmax());
-            this.explodeBomb(defender.pos);
+        protected void onThrow(int cell) {
+            parent = null;
 
-            return super.proc(attacker, defender, damage);
-        }
-
-        @Override
-        public void cast(final Hero user, final int dst) {
-            final int cell = throwPos( user, dst );
-
-
-            final Char enemy = Actor.findChar( cell );
-
-            QuickSlotButton.target(enemy);
-
-
-            user.busy();
-
-            throwSound();
-
-            ((MissileSprite) user.sprite.parent.recycle(MissileSprite.class)).
-                    reset(user.sprite,
-                            cell,
-                            this,
-                            new Callback() {
-                                @Override
-                                public void call() {
-                                    curUser = user;
-                                }
-                            });
-
-            user.sprite.zap(cell, new Callback() {
-                @Override
-                public void call() {
-                    flurryCount--;
-                    if (flurryCount > 0){
-                        cast(user, dst);
-                    }
-                }
-            });
-            super.cast(user, dst);
-
+            Splash.at(cell, Window.CBLACK, 12);
+            DiedCrossBow.this.tacticalBlast(cell);
         }
 
         @Override
         public ItemSprite.Glowing glowing() {
             return new ItemSprite.Glowing(0x880000, 6f);
         }
-
-        @Override
-        protected void onThrow( int cell ) {
-            Char enemy = Actor.findChar( cell );
-            if (enemy == null || enemy == curUser) {
-                parent = null;
-                Splash.at( cell, Window.CBLACK, 12 );
-                this.explodeBomb(cell);
-            } else {
-                if (!curUser.shoot(enemy, this)) {
-                    Splash.at(cell, Window.CBLACK, 12);
-                }
-            }
-
-        }
-
-        public void explodeBomb(int cell){
-            //We're blowing up, so no need for a fuse anymore.
-
-            Sample.INSTANCE.play( Assets.Sounds.BLAST );
-
-            ArrayList<Char> affected = new ArrayList<>();
-
-            if (Dungeon.level.heroFOV[cell]) {
-                CellEmitter.center(cell).burst(BlastParticle.FACTORY, 30);
-            }
-
-            boolean terrainAffected = false;
-
-            PathFinder.buildDistanceMap( cell, BArray.not( Dungeon.level.solid, null ), 2 );
-            for (int c = 0; c < PathFinder.distance.length; c++) {
-                if (PathFinder.distance[c] < Integer.MAX_VALUE) {
-                    if (c >= 0 && c < Dungeon.level.length()) {
-                        if (Dungeon.level.heroFOV[c]) {
-                            CellEmitter.get(c).burst(SmokeParticle.FACTORY, 4);
-                        }
-
-                        if (Dungeon.level.flamable[c]) {
-                            Dungeon.level.destroy(c);
-                            GameScene.updateMap(c);
-                            terrainAffected = true;
-                        }
-
-                        Char ch = Actor.findChar(c);
-                        if (ch != null) {
-                            affected.add(ch);
-                        }
-                    }
-
-                    for (Char ch : affected){
-
-                        //if they have already been killed by another bomb
-                        if(!ch.isAlive()){
-                            continue;
-                        }
-
-                        DiedCrossBow diedCrossBow =  hero.belongings.getItem(DiedCrossBow.class);
-                        int dmg = Random.NormalIntRange(diedCrossBow.Lmin(),diedCrossBow.Lmax());
-
-                        //those not at the center of the blast take less damage
-                        if (ch.pos != cell){
-                            dmg = Math.round(dmg*0.67f);
-                        }
-
-                        if (ch == hero) dmg *= 0.25f;
-
-                        dmg -= ch.drRoll();
-
-                        if (dmg > 0) {
-                            ch.damage(dmg, this, Char.DamageType.PHYSICAL);
-                        }
-
-                        if (ch == hero && !ch.isAlive()) {
-                            Dungeon.fail( getClass() );
-                            GLog.n( Messages.get(DiedCrossBow.class, "ondeath") );
-                        }
-                    }
-
-                    if (terrainAffected) {
-                        Dungeon.observe();
-                    }
-                }
-            }
-        }
-
     }
 
     @Override

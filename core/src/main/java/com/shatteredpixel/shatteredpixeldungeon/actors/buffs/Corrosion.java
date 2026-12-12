@@ -33,7 +33,7 @@ import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.watabou.noosa.Image;
 import com.watabou.utils.Bundle;
 
-public class Corrosion extends Buff implements Hero.Doom {
+public class Corrosion extends Buff implements Hero.Doom, DotBuff {
 
 
 	private float damage = 1;
@@ -109,6 +109,38 @@ public class Corrosion extends Buff implements Hero.Doom {
 	@Override
 	public String iconTextDisplay() {
 		return Integer.toString((int)damage);
+	}
+
+	@Override
+	public int dotTickDamage() {
+		return (int) damage;
+	}
+
+	@Override
+	public float dotLeftTurns() {
+		return left;
+	}
+
+	@Override
+	public void dotShrinkTurns(float turns) {
+		left -= turns;
+		if (left <= 0) detach();
+	}
+
+	@Override
+	public void dotAdvanceTickAfterProc() {
+		if (damage < (Dungeon.scalingDepth() / 2) + 2) {
+			damage++;
+		} else {
+			damage += 0.5f;
+		}
+
+		if (!agonyFrozen()) {
+			left--;
+			if (left <= 0) {
+				detach();
+			}
+		}
 	}
 
 	@Override

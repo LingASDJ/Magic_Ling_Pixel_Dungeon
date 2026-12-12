@@ -22,6 +22,7 @@
 package com.shatteredpixel.shatteredpixeldungeon.scenes;
 
 import static com.shatteredpixel.shatteredpixeldungeon.Challenges.CHAMPION_ENEMIES;
+import com.shatteredpixel.shatteredpixeldungeon.scenes.demo.TitleDemoScene;
 import static com.shatteredpixel.shatteredpixeldungeon.Challenges.CS;
 import static com.shatteredpixel.shatteredpixeldungeon.Challenges.SBSG;
 import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.branch;
@@ -213,6 +214,30 @@ import java.util.Locale;
 
 public class GameScene extends PixelScene {
 	public static boolean logActorThread;
+
+	/** 标题演示模式：不播放关卡/Boss 音乐，由 TitleDemoScene 统一播放 THEME。 */
+	public static boolean demoMode = false;
+
+	/** 标题演示模式：玩家介入前，演示 AI 操控的英雄免疫所有 Buff。 */
+	public static boolean demoBuffImmune = false;
+
+	/** 标题演示模式：玩家介入前，演示世界里所有怪物互相敌对（会自相残杀）。 */
+	public static boolean demoAllHostile = false;
+
+	/** 标题演示模式：AI 操控期间锁定玩家对相机的拖动/缩放输入。 */
+	public static boolean demoCameraLocked = false;
+
+	/** 标题演示：玩家当前是否正在接管试玩（换层/跳楼等入口用）。 */
+	public static boolean demoPlayerInControl = false;
+
+	/**
+	 * 标题演示：请求演示场景加载指定深度/分支的层。
+	 * 整个试玩过程都留在演示场景中重新生成关卡，不进入真实游戏流程、不写真实存档。
+	 */
+	public static void requestDemoLevel(int depth, int branch) {
+		TitleDemoScene.requestLevel(depth, branch, true);
+	}
+
 	public static boolean tagDisappeared = false;
 	public static boolean updateTags = false;
 
@@ -397,6 +422,12 @@ public class GameScene extends PixelScene {
 	}
 
 	public static void gameOver() {
+		// 标题演示：不允许出现 Game Over 界面，改为重置到下一张演示地图
+		if (demoMode && scene instanceof TitleDemoScene) {
+			TitleDemoScene.onDemoPlayerDeath();
+			return;
+		}
+
 		Banner gameOver = new Banner( BannerSprites.get( BannerSprites.Type.GAME_OVER ) );
 		gameOver.show( 0x000000, 2f );
 		scene.showBanner( gameOver );
@@ -413,7 +444,7 @@ public class GameScene extends PixelScene {
 				if (Dungeon.daily) {
 					if (Dungeon.dailyReplay) {
 						// 再次挑战（成绩不进排行榜）：按普通结束回主界面
-						ShatteredPixelDungeon.switchNoFade(TitleScene.class);
+						ShatteredPixelDungeon.switchNoFade(TitleDemoScene.class);
 					} else {
 						// 首次挑战：直接打开当天的在线每日排行榜
 						String date = Dungeon.customSeedText;
@@ -517,10 +548,15 @@ public class GameScene extends PixelScene {
 
 		//tell the actor thread to finish, then wait for it to complete any actions it may be doing.
 		if (!DeviceCompat.isWeb()) {
-			if (!waitForActorThread(4500, true)) {
+			// 演示场景（换层/返回主界面）不阻塞渲染线程等待 Actor 线程，
+			// 否则手机上会出现明显卡顿；Actor 线程已收到 interrupt，会自行退出。
+			int waitMs = (this instanceof TitleDemoScene) ? 100 : 4500;
+			if (!waitForActorThread(waitMs, true)) {
+				// 手机端线程调度/长动作可能让等待超时。销毁场景不应因此直接崩溃，
+				// 记录堆栈后继续清理；Actor 线程已在 endActorThread() 收到中断，稍后会自行退出。
 				Throwable t = new Throwable();
 				t.setStackTrace(actorThread.getStackTrace());
-				throw new RuntimeException("timeout waiting for actor thread! ", t);
+				System.out.println("[GameScene] timeout waiting for actor thread:\n" + t);
 			}
 		}
 
@@ -1116,7 +1152,8 @@ public class GameScene extends PixelScene {
 
 	//updates the whole map
 	public static void updateMap() {
-		if (scene != null) {
+		// 切屏/生成新关卡期间 Dungeon.level 可能已被清空，此时更新地图会空指针
+		if (scene != null && Dungeon.level != null) {
 			scene.tiles.updateMap();
 			scene.visualGrid.updateMap();
 			scene.terrainFeatures.updateMap();
@@ -1127,7 +1164,8 @@ public class GameScene extends PixelScene {
 	}
 
 	public static void updateMap( int cell ) {
-		if (scene != null) {
+		// 切屏/生成新关卡期间 Dungeon.level 可能已被清空，此时更新地图会空指针
+		if (scene != null && Dungeon.level != null) {
 			scene.tiles.updateMapCell( cell );
 			scene.visualGrid.updateMapCell( cell );
 			scene.terrainFeatures.updateMapCell( cell );
@@ -1148,6 +1186,49 @@ public class GameScene extends PixelScene {
 	public static void discoverTile( int pos, int oldValue ) {
 		if (scene != null) {
 			scene.tiles.discover( pos, oldValue );
+		}
+	}
+
+	/**
+	 * 标题演示模式：隐藏所有游戏 HUD，只保留世界渲染。
+	 * 由 {@code TitleDemoScene} 在 create() 之后调用。
+	 */
+	public void hideDemoBars() {
+		if (status != null) status.visible = false;
+		if (boss != null) boss.visible = false;
+	}
+
+	public void hideHudForDemo() {
+		// 注意：不能只隐藏 visible，隐藏的按钮仍是 active 的 PointerArea，
+		// 会拦截世界点击（玩家接管后无法攻击/点击地图），所以 active 也要一起关掉。
+		if (menu != null) { menu.visible = false; menu.active = false; }
+		if (status != null) { status.visible = false; status.active = false; }
+		if (boss != null) { boss.visible = false; boss.active = false; }
+		if (scoreBar != null) { scoreBar.visible = false; scoreBar.active = false; }
+		if (attack != null) { attack.visible = false; attack.active = false; }
+		if (loot != null) { loot.visible = false; loot.active = false; }
+		if (action != null) { action.visible = false; action.active = false; }
+		if (resume != null) { resume.visible = false; resume.active = false; }
+		if (log != null) { log.visible = false; log.active = false; }
+		if (toolbar != null) { toolbar.visible = false; toolbar.active = false; }
+		if (toolbarv1 != null) { toolbarv1.visible = false; toolbarv1.active = false; }
+		if (inventory != null) { inventory.visible = false; inventory.active = false; }
+		// 保留迷雾，由演示给英雄常驻灵视/透视
+
+		if (cellSelector != null) {
+			// 保留选择器给“AI 玩家”发点击用，只是不显示；
+			// 玩家接管后鼠标点击地图（移动/攻击）仍然依赖它接收指针事件。
+			cellSelector.enabled = true;
+			cellSelector.visible = false;
+		}
+
+		if (members != null) {
+			for (Gizmo g : members) {
+				if (g instanceof Window) {
+					g.visible = false;
+					g.active = false;
+				}
+			}
 		}
 	}
 
@@ -1338,15 +1419,15 @@ public class GameScene extends PixelScene {
 	public void create() {
 
 		if (Dungeon.hero == null || Dungeon.level == null){
-			ShatteredPixelDungeon.switchNoFade(TitleScene.class);
+			ShatteredPixelDungeon.switchNoFade(TitleDemoScene.class);
 			return;
 		}
 
 		//全新音乐系统 2025.4.21
 		if(Dungeon.level.locked){
-			Dungeon.level.playBossMusic();
+if (!demoMode) Dungeon.level.playBossMusic();
 		} else {
-			Dungeon.level.playLevelMusic();
+if (!demoMode) Dungeon.level.playLevelMusic();
 		}
 
 
@@ -2059,7 +2140,7 @@ public class GameScene extends PixelScene {
 		fadeIn();
 
 		//re-show WndResurrect if needed
-		if (!Dungeon.hero.isAlive()){
+		if (!demoMode && !Dungeon.hero.isAlive()){
 			//check if hero has an unblessed ankh
 			Ankh ankh = null;
 			for (Ankh i : Dungeon.hero.belongings.getAllItems(Ankh.class)){
@@ -2097,7 +2178,7 @@ public class GameScene extends PixelScene {
 
 	/** Boss 出场的Logo显示 灵感：泰拉瑞亚灾厄炼狱 */
 	public static void bossReady() {
-		level.playBossMusic();
+if (!demoMode) level.playBossMusic();
 		if (Dungeon.hero.isAlive()) {
 			Banner bossSlain = new Banner( BannerSprites.get( BannerSprites.Type.NULL ) );
 
@@ -2175,7 +2256,7 @@ public class GameScene extends PixelScene {
 
 
 			if (Dungeon.hero.buff(LockedFloor.class) == null) {
-				level.playLevelMusic();
+if (!demoMode) level.playLevelMusic();
 			}
 
 			//Sample.INSTANCE.play( Assets.Sounds.ALERT );

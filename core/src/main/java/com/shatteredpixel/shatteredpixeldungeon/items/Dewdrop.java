@@ -87,8 +87,10 @@ public class Dewdrop extends Item {
 				healing.setHeal(effect, 0, VialOfBlood.maxHealPerTurn());
 				healing.applyVialEffect();
 			} else {
-				hero.HP += effect;
-					hero.sprite.showStatusWithIcon( CharSprite.POSITIVE, Integer.toString(effect), FloatingText.HEALING);
+				int healed = hero.heal(effect);
+				if (healed > 0) {
+					hero.sprite.showStatusWithIcon( CharSprite.POSITIVE, Integer.toString(healed), FloatingText.HEALING);
+				}
 			}
 
 		} else if (!force) {

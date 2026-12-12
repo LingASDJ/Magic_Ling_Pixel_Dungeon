@@ -21,12 +21,16 @@ public class AltVampiric extends Weapon.Enchantment {
         healAmt = Math.min( healAmt, attacker.HT - attacker.HP );
         if (healAmt < 1) {
             healAmt = Math.min( 1+Dungeon.depth/5, attacker.HT - attacker.HP );
-            attacker.HP += healAmt;
-            attacker.sprite.showStatusWithIcon( CharSprite.PINKTEXT, Integer.toString( healAmt ), FloatingText.PINKHEAL );
+            int healed = attacker.heal(healAmt);
+            if (healed > 0) {
+                attacker.sprite.showStatusWithIcon( CharSprite.PINKTEXT, Integer.toString( healed ), FloatingText.PINKHEAL );
+            }
         } else {
             if (attacker.isAlive()) {
-                attacker.HP += healAmt;
-                attacker.sprite.showStatusWithIcon( CharSprite.POSITIVE, Integer.toString( healAmt ), FloatingText.HEALING );
+                int healed = attacker.heal(healAmt);
+                if (healed > 0) {
+                    attacker.sprite.showStatusWithIcon( CharSprite.POSITIVE, Integer.toString( healed ), FloatingText.HEALING );
+                }
 
             }
         }

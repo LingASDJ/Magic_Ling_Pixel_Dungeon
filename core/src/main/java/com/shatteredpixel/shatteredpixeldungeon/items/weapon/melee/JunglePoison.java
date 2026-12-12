@@ -47,7 +47,7 @@ public class JunglePoison extends MeleeWeapon {
         Hero sourceHero = attacker instanceof Hero
                 ? (Hero) attacker
                 : null;
-        Buff.affect(defender, Poison.class).setWithHero(2*level()+3, sourceHero);
+        Buff.affect(defender, Poison.class).extendWithHero(2 * level() + 3, sourceHero);
 
         Poison enemypoison = defender.buff(Poison.class);
         if (enemypoison != null) {

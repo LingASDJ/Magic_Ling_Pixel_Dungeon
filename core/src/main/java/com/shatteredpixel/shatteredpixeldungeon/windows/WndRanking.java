@@ -82,6 +82,9 @@ public class WndRanking extends WndTabbed {
     private static final int WIDTH = 115;
     private static final int HEIGHT = 144;
 
+    /** 每日榜记录多一行 UUID；窗口按行高动态加高，避免内容压到页签。 */
+    private int contentHeight = HEIGHT;
+
     private static WndRanking INSTANCE;
 
     private String gameID;
@@ -141,10 +144,26 @@ public class WndRanking extends WndTabbed {
         }
     }
 
+    /** 详情窗口里的 UUID 行文案（含“点击复制”提示）。 */
+    private static String uuidLine(String playerId) {
+        return Messages.get(WndRanking.StatsTab.class, "uuid") + ": " + playerId
+                + " " + Messages.get(WndRanking.StatsTab.class, "uuid_copy_hint");
+    }
+
+    /** 每日榜记录需要的额外窗口高度；本地记录返回 0。 */
+    private static int uuidRowExtraHeight(String playerId) {
+        if (playerId == null || playerId.isEmpty()) return 0;
+        RenderedTextBlock measure = PixelScene.renderTextBlock(uuidLine(playerId), 6);
+        measure.maxWidth(WIDTH - 4);
+        // 行高 + 上边距 + GAP；多留 1px 兼容 GAP=4 的错误记录分支。
+        return (int) Math.ceil(measure.height()) + 7;
+    }
+
     public WndRanking(final Rankings.Record rec) {
 
         super();
-        resize(WIDTH, HEIGHT);
+        contentHeight = HEIGHT + uuidRowExtraHeight(rec.playerId);
+        resize(WIDTH, contentHeight);
         clipboard = Gdx.app.getClipboard();
         if (INSTANCE != null) {
             INSTANCE.hide();
@@ -360,6 +379,12 @@ public class WndRanking extends WndTabbed {
 
             pos = date.bottom() + 5;
 
+            // 每日/周榜记录：显示服务器记录的玩家 UUID，整行点击复制，
+            // 方便管理员在服务端执行 /ban。
+            if (record.playerId != null && !record.playerId.isEmpty()) {
+                pos = uuidSlot(this, pos);
+            }
+
             NumberFormat num = NumberFormat.getInstance(Locale.US);
             if (Dungeon.hero == null) {
                 pos = statSlot(this, Messages.get(this, "score"), formatScore(record.score), pos);
@@ -545,7 +570,7 @@ public class WndRanking extends WndTabbed {
                 pos = statSlot(this, Messages.get(this, "mode"), Messages.get(this, mode()), pos);
             }
 
-            int buttontop = HEIGHT - 16;
+            int buttontop = contentHeight - 16;
 
             if (Dungeon.hero != null
                     && Dungeon.seed != -1
@@ -616,6 +641,40 @@ public class WndRanking extends WndTabbed {
             }
         }
 
+        private float uuidSlot(Group parent, float pos) {
+            final String playerId = record.playerId;
+            final int maxWidth = WIDTH - 4;
+            final RenderedTextBlock uuid = PixelScene.renderTextBlock(uuidLine(playerId), 6);
+            uuid.hardlight(0xAAAAAA);
+            uuid.maxWidth(maxWidth);
+
+            float h = uuid.height() + 3;
+            ColorBlock bg = new ColorBlock(WIDTH, h, 0x223344);
+            bg.alpha(0.7f);
+            bg.x = 1;
+            bg.y = pos;
+            parent.add(bg);
+
+            uuid.setPos(3, pos + 1);
+            parent.add(uuid);
+
+            Button copy = new Button() {
+                @Override
+                protected void onClick() {
+                    if (clipboard != null) {
+                        clipboard.setContents(playerId);
+                    }
+                    uuid.text(Messages.get(WndRanking.StatsTab.class, "uuid_copied"));
+                    uuid.hardlight(0x88FF88);
+                    uuid.maxWidth(maxWidth);
+                }
+            };
+            copy.setRect(0, pos, WIDTH, h);
+            parent.add(copy);
+
+            return pos + h + GAP;
+        }
+
         private float statSlot(Group parent, String label, String value, float pos) {
 
             RenderedTextBlock txt = PixelScene.renderTextBlock(label, 7);
@@ -663,7 +722,7 @@ public class WndRanking extends WndTabbed {
             TalentsPane p = new TalentsPane(TalentButton.Mode.INFO, Dungeon.hero);
             add(p);
             p.setPos(0, 0);
-            p.setSize(WIDTH, HEIGHT);
+            p.setSize(WIDTH, contentHeight);
             p.setPos(0, 0);
         }
     }
@@ -692,7 +751,7 @@ public class WndRanking extends WndTabbed {
             itemScroll = pane;
             Component content = pane.content();
             add(pane);
-            pane.setRect(0, 0, WIDTH, HEIGHT);
+            pane.setRect(0, 0, WIDTH, contentHeight);
 
             Belongings stuff = Dungeon.hero.belongings;
             if (stuff.weapon != null) {
@@ -726,7 +785,7 @@ public class WndRanking extends WndTabbed {
 
             content.setSize(WIDTH, pos + 2);
             // 内容尺寸变化后重新布局，刷新滚动条状态
-            pane.setRect(0, 0, WIDTH, HEIGHT);
+            pane.setRect(0, 0, WIDTH, contentHeight);
             pane.scrollTo(0, 0);
             // 让滚动控制器先于内部按钮接收事件，拖动滚动时不会触发物品点击
             pane.refreshPointerPriority();
@@ -783,7 +842,7 @@ public class WndRanking extends WndTabbed {
                 badges = new BadgesGrid(false);
             }
             add(badges);
-            badges.setSize(WIDTH, HEIGHT);
+            badges.setSize(WIDTH, contentHeight);
         }
     }
 

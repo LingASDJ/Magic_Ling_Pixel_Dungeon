@@ -123,9 +123,14 @@ public class AlchemyScene extends PixelScene {
 	public void create() {
 		super.create();
 
+		// 演示模式/特殊关卡下 Dungeon.level 或水纹理可能不存在，使用默认水纹理兜底
+		String waterTex = Dungeon.level != null ? Dungeon.level.waterTex() : null;
+		if (waterTex == null) {
+			waterTex = Assets.Environment.WATER_SEWERS;
+		}
 		water = new SkinnedBlock(
 				Camera.main.width, Camera.main.height,
-				Dungeon.level.waterTex() ){
+				waterTex ){
 
 			@Override
 			protected NoosaScript script() {

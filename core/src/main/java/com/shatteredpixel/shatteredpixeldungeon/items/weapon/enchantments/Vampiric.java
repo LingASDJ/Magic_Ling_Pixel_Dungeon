@@ -56,8 +56,10 @@ public class Vampiric extends Weapon.Enchantment {
 			
 			if (healAmt > 0 && attacker.isAlive()) {
 				if(!(attacker instanceof Pets)){
-					attacker.HP += healAmt;
-					attacker.sprite.showStatusWithIcon( CharSprite.POSITIVE, Integer.toString( healAmt ), FloatingText.HEALING );
+					int healed = attacker.heal(healAmt);
+					if (healed > 0) {
+						attacker.sprite.showStatusWithIcon( CharSprite.POSITIVE, Integer.toString( healed ), FloatingText.HEALING );
+					}
 				}
 			}
 		}

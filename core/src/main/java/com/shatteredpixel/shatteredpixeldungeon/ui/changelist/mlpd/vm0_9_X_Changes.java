@@ -1,12 +1,14 @@
 package com.shatteredpixel.shatteredpixeldungeon.ui.changelist.mlpd;
 
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
+import com.shatteredpixel.shatteredpixeldungeon.PaswordBadges;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.gold.TribemanOldSprite;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.lb.RivalSprite;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.PinkLingSprite;
 import com.shatteredpixel.shatteredpixeldungeon.custom.utils.NetIcons;
+import com.shatteredpixel.shatteredpixeldungeon.effects.PasswordBadgeBanner;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.DriedRose;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.KingBag;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.MolotovCocktail;
@@ -103,6 +105,7 @@ import java.util.ArrayList;
 public class vm0_9_X_Changes {
 
     public static void addAllChanges(ArrayList<ChangeInfo> changeInfos) {
+        add_V0990_Changes(changeInfos);
         add_V0980_Changes(changeInfos);
         add_V0970_Changes(changeInfos);
         add_V0961_Changes(changeInfos);
@@ -120,18 +123,17 @@ public class vm0_9_X_Changes {
         add_V0900_Changes(changeInfos);
     }
 
-    public static void add_V0980_Changes(ArrayList<ChangeInfo> changeInfos ) {
-
-        ChangeInfo changes = new ChangeInfo("Lost-失落古墓-敬请期待-Tomb", true,"");
+    public static void add_V0990_Changes(ArrayList<ChangeInfo> changeInfos ) {
+        ChangeInfo changes = new ChangeInfo("12.25-失落古墓-V1.0.0", true,"");
         changes.hardlight(0xCCCCCC);
         changeInfos.add(changes);
 
         changes.addButton(new ChangeButton(Icons.get(Icons.SHPX), "开篇寄语",
                 "由衷感谢大家一路陪伴、支持魔绫像素地牢！\n" +
                         "在前作古堡外传沉淀开发经验后，全新外传篇章企划正式启动——失落古墓。\n\n" +
-                        "这座宏伟的哥特式陵寝曾矗立地表，却因一场浩劫深埋地底。永恒无光的死寂圣堂、布满裂痕的石廊间，亡魂与畸变怪物四处游荡，深埋地下的真相等待冒险者前来发掘。"));
+                        "这座宏伟的哥特式陵寝曾矗立地表，却因一场浩劫深埋地底。永恒无光的死寂圣堂、布满裂痕的石廊间，亡魂与畸变怪物四处游荡，深埋地下的真相等待冒险者前来发掘。\n\n该内容即将在1.0正式上线"));
 
-        changes.addButton(new ChangeButton(HeroSprite.avatar(HeroClass.SPELLSWORD, 1), "新登场英雄：魔剑士",
+        changes.addButton(new ChangeButton(HeroSprite.avatar(HeroClass.SPELLSWORD, 8), "新登场英雄：魔剑士",
                 "全新可玩英雄，将随同冒险者一同深入危机四伏的失落古墓，并肩对抗地底亡灵。"));
 
         changes.addButton(new ChangeButton(new Image(Assets.Environment.TILES_PLACE, 48, 80, 16
@@ -140,16 +142,206 @@ public class vm0_9_X_Changes {
                         "整体采用冷灰幽蓝的哥特像素画风，极致渲染永不见天日的地底陵寝压抑氛围，敬请期待古墓外传章节。"));
 
         changes.addButton(new ChangeButton( new WispSprite(), "古墓章节专属怪物",
-                "失落古墓区域将实装若干区域独有的亡灵魔物，以及多个新Boss\n" +
+                "失落古墓区域将实装若干区域独有的死灵敌人，以及多个新Boss\n" +
                         "敬请期待古墓外传章节，更多未知敌人后续逐步披露。"));
 
-        changes.addButton(new ChangeButton(Icons.get(Icons.AUDIO), "全篇原创配乐",
-                "整个失落古墓篇章配备专属原创背景音乐，由首席作曲犬罗全权创作。烘托地底古墓孤寂阴森的探索氛围。"));
+        changes.addButton(new ChangeButton(Icons.get(Icons.AUDIO), "全新配乐",
+                "整个失落古墓篇章拥有全新音乐，烘托地底古墓孤寂阴森的探索氛围。"));
 
-        changes.addButton(new ChangeButton(new Image(Icons.get(Icons.NEWS)), "后续开发预告",
-                "失落古墓外传正在稳步推进开发，更多场景、怪物、专属武器与剧情内容将陆续放出，敬请期待后续版本情报！"));
+        changes = new ChangeInfo("v0.9.9.0", true, "");
+        changes.hardlight(Window.TITLE_COLOR);
+        changeInfos.add(changes);
 
-        changes = new ChangeInfo("v0.9.8.0-1", true, "");
+        changes = new ChangeInfo(Messages.get(ChangesScene.class, "new"), false, null);
+        changes.hardlight(Window.TITLE_COLOR);
+        changeInfos.add(changes);
+
+        changes.addButton(new ChangeButton(Icons.get(Icons.DISPLAY_PORT), ("主界面大迭代"),
+                ("_-_ 主界面变为可实时试玩的演示世界：AI 自动演示，长按屏幕即可接管\n\n" +
+                        "_-_ 试玩中可上下楼、跳楼，死亡自动换新地图，全程不写入真实存档\n\n" +
+                        "_-_ 演示英雄随楼层成长，装备与资源逐层增加，第 10 层固定挑战天狗\n\n" +
+                        "_-_ 各职业拥有专属演示 AI：法师施法、女猎手远程、盗贼潜行伏击、决斗家武技\n\n" +
+                        "_-_ 主界面按钮重新布局，适配手机横竖屏，并新增排行榜、徽章、存档、查种等入口")));
+
+        changes.addButton(new ChangeButton(new ItemSprite(ItemSpriteSheet.BLOOD_DAGGER), ("新武器：汲血短刀"),
+                ("二阶，力量需求12\n" +
+                        "初始2-15，成长1-3\n" +
+                        "在造成伤害后，武器的攻击距离将增加，持续（5+等级）回合。在时长内再次造成伤害会刷新持续时间并且叠加1层，最多叠加3层。层数越多，攻击距离就越长。\n" +
+                        "拥有将血液用于构筑于自身的独特特性。\n"),(
+                "武技：献血。\n" +
+                        "失去5点生命与1点充能，立刻使这把武器的攻击距离增长至满。")));
+
+        changes.addButton(new ChangeButton(PasswordBadgeBanner.image(PaswordBadges.Badge.DEMO_CLEAR.image), ("新隐藏徽章：镜面虚影"),
+                ("在主界面演示中亲手清空一整层地牢。")));
+
+        changes.addButton(new ChangeButton(Icons.get(Icons.DISPLAY_LAND), ("材质包系统：V1.5"),
+                ("_-_ 材质包界面新增「材质包生成器」：选择图片即可快速生成材质包，桌面版可使用\n\n" +
+                        "_-_ 新增「材质包编辑器」：可修改材质包名称、版本、作者、描述，替换图标，添加、替换或删除纹理，桌面版可使用\n\n" +
+                        "_-_ 材质包支持局部替换（patches）：只替换贴图中的指定区域，无需整张重画，桌面版可使用")));
+
+        changes.addButton(new ChangeButton(new ItemSprite(ItemSpriteSheet.TWO_STICK), ("新武器：双拐"),
+                ("二阶，力量需求12\n" +
+                        "初始2-10，成长1-2\n" +
+                        "这是一把比较快的武器。\n" +
+                        "挥舞起来的话会越来越顺手，受到其他改变攻击速度效果的影响翻倍。\n"),(
+                "武技：重砸。\n" +
+                        "消耗2点充能，使目标麻痹（4+等级）回合。")));
+
+        changes.addButton(new ChangeButton(new ItemSprite(ItemSpriteSheet.MAGNETI_HAR), ("新武器：磁震锤"),
+                ("三阶，力量需求14\n" +
+                        "初始3-20，成长1-4\n" +
+                        "在攻击命中时，额外触发（2+等级/3）次目标所拥有的伤害类负面效果，如果那些效果带有回合数，则回合数同样削减。\n" +
+                        "你很确定这柄高速振动的锤子能给敌人造成某些更严重的影响。\n"),(
+                "武技：共振。\n" +
+                        "消耗3点充能，以自身为中心扩散出一圈巨大的冲击波，造成（1+0.2*等级）倍物理伤害并击退敌人1格。")));
+
+        changes.addButton(new ChangeButton(new ItemSprite(ItemSpriteSheet.ELECT_FLAIL), ("新武器：电刑链枷"),
+                ("三阶，力量需求14\n" +
+                        "初始4-25，成长1-5\n" +
+                        "这把武器较为不精准，且无法用来偷袭。可以切换到通电模式：攻击造成可在一格内传导的电击伤害，但不再接受影响物理伤害的效果。\n" +
+                        "似乎可以通电……\n"),(
+                "武技：召雷。\n" +
+                        "开启（5+等级）回合的召雷状态。召雷状态下，每次魔杖射击都会附带一道电流，伤害如同武器伤害，并消耗1点充能。")));
+
+        changes.addButton(new ChangeButton(new ItemSprite(ItemSpriteSheet.SERRATEDRUNE_SWORD), ("新武器：锯齿符文剑"),
+                ("四阶，力量需求16\n" +
+                        "初始4-25，成长1-5\n" +
+                        "这把武器的攻击会附带伤害值20%的流血，附魔强度会增幅流血值。\n" +
+                        "这把剑上布满了危险的锋锐锯齿，可以想象到会给别人带来多么严重的撕裂创伤。\n"),(
+                "武技：锯齿切割。\n" +
+                        "消耗1点充能，使已经流血的目标失明、麻痹、残废、迟缓（5+等级）回合。")));
+
+        changes.addButton(new ChangeButton(new ItemSprite(ItemSpriteSheet.LANCE), ("新武器：骑枪"),
+                ("四阶，力量需求16\n" +
+                        "初始4-24，成长1-4\n" +
+                        "攻击距离2。每格移动都会获取1层蓄力，使此武器的伤害和精准增加1%（最多100层）。在非移动状态下每经过1回合后，层数减半。\n" +
+                        "可以随移动来蓄力，给予敌人强力的突刺一击。\n"),(
+                "武技：蓄势。\n" +
+                        "消耗1点充能立刻获取33层蓄力，并且下一次攻击可以额外跳跃至多（1+0.2*等级）格。")));
+
+        Image img = new Image(Assets.Sprites.GALAXYLINK);
+        img.frame(0, 0, 26, 17);
+        img.scale.set(0.8f);
+        changes.addButton(new ChangeButton(img, ("新皮肤：群星契约"),
+                ("万千位面，时序分支无数。其中一线，她卜观群星。星宇间迷途之人茫茫，她以圣女祝福，引渡灵魂，指引归处。\n\n获得方式：在0层皮肤商人处购买，售价5000钴币，之前购买过 颐莲梅錵 三皮的，也会自动免费升级。")));
+
+        changes.addButton(new ChangeButton(Icons.get(Icons.LIBGDX), ("LibGDX Shader 着色器"),
+                ("现在魔绫支持 Shader 渲染，这代表今后将会有更多的效果可以制作，例如画面扭曲，画面撕裂等高级渲染效果。")));
+
+        changes = new ChangeInfo(Messages.get(ChangesScene.class, "changes"), false, null);
+        changes.hardlight(CharSprite.WARNING);
+        changeInfos.add(changes);
+
+        changes.addButton(new ChangeButton(Icons.get(Icons.PREFS), ("杂项优化"),
+                ("_-_ 物品界面现在在超出高度后可以滚动\n" +
+                        "_-_ 部分UI迭代优化，部分素材迭代更新")));
+
+        changes.addButton(new ChangeButton(new Image(new PinkLingSprite()), ("多人联机 & 每日挑战"),
+                ("_-_ 客户端进入每日挑战前强制联网校验；个人主页/榜单详情展示可复制的 UUID\n" +
+                        "_-_ 现在可以根据UUID封禁违规玩家，并携带封禁原因")));
+
+        changes.addButton(new ChangeButton(new DogDogMusicSprite(), ("犬罗调整"),
+                ("犬罗部分对话调整并新增10条对话。")));
+
+        changes.addButton(new ChangeButton(new Image(Assets.Sprites.SPINNER, 144, 0, 16, 16), Messages.get(ChangesScene.class, "bugfixes"),
+                ("V0.9.9.0：\n\n" +
+                        "_-_ 修复了荆棘斗篷诅咒情况下的流血施加逻辑异常（任何非英雄来源的伤害都会造成英雄流血 但实际上应该是仅当英雄受到非英雄来源的伤害时会造成英雄流血）\n" +
+                        "_-_ 修复了卡戎的船桨、轻音铃铛、铲子、商人佩剑、树痕的文本导致未鉴定的武器等级可以被推出的问题\n" +
+                        "_-_ 修复了莫洛托夫鸡尾酒可被转化为炼金能量的问题\n" +
+                        "_-_ 修复了狂暴铠甲天赋导致嗜血荆棘伤害归零的问题\n" +
+                        "_-_ 修正药水癔症的文本错误\n" +
+                        "_-_ 修复核子可乐错误的不给予磷火审判buff的bug"),
+                (
+                        "_-_ 修复了Bzmdr的“礼物”的加移速效果对玩家生效的异常\n" +
+                        "_-_ 修复了烈阳法杖必定挂灵魂标记的异常\n" +
+                        "_-_ 修复磷焰，霜殇，惧风法杖挂灵魂标记的低概率异常\n" +
+                        "_-_ 现在在睡觉时玩家视野中出现怪物时也会自然醒来\n" +
+                        "_-_ 修复了抢劫时的双魔女，突变烟雾体会隔着生物也能攻击玩家的异常\n" +
+                        "_-_ 修复了巨型精英增益效果（英雄/敌人）均可以透过生物攻击敌人"),
+                (
+                "_-_ 修复了商店刷新戒指时发生的内部实例化某只戒指失败并触发空指针的崩溃\n" +
+                "_-_ 修复矮人将军剧情完成标记与地图粒子视觉效果共用配置键导致的设置页面修改粒子效果后 20-A 层让后续对话尚未完成的异常\n" +
+                "_-_ 修复“幽寂祝福-降神”存在时，玩家可以通过一些方式恢复生命值的异常\n" +
+                "_-_ 修复丛林毒刺的普攻错误的不叠加而是刷新中毒层数的异常\n" +
+                "_-_ 修复法师之手装备过的法杖卸下后在玩家背包不恢复充能的异常\n" +
+                "_-_ 修复拳击架势可以异常获取武器特效的异常\n" +
+                        "_-_ 修复索敌附魔铃铛最远攻击距离，不能触发铃铛特殊攻击")));
+
+        changes = new ChangeInfo(Messages.get(ChangesScene.class, "buffs"), false, null);
+        changes.hardlight(Window.G_COLOR);
+        changeInfos.add(changes);
+
+        changes.addButton(new ChangeButton( new Image(Assets.Interfaces.HERO_ICONS,48,0,16,16), ("噬魂少女-加强"),
+                ("新增天赋：\n\n" +
+                        "恶魔瘟疫：带有灵魂标记的单位死亡时，对3*3/5*5/7*7内的所有单位施加灵魂标记，并使你下一次触发标记时，效果变为原本的150/200/250%。这个效果至多存储两次。"), (
+                "灵魂分食（增强）\n" +
+                        "在原基础上，其他友军造成的伤害有（伤害值*0.33/0.66/1）%概率对受伤者施加灵魂标记。\n\n" +
+                        "怨灵爪牙（增强）\n" +
+                        "在原基础上，所有友军造成的伤害提高至原本的120/140/160%。")));
+
+        changes.addButton(new ChangeButton( new TalentIcon(Talent.ARCANE_CORRECTION), ("战斗巫女-加强"),
+                ("盈能屏障（增强）\n\n" +
+                        "战斗巫女在使用满充能的法杖时，其上的每级升级都会为战斗巫女提供1/2/3点奥术护盾（原0.67/1.33/2），老魔杖也可以触发这个效果并且在触发时获得双倍护盾值。"), (
+                "新增第3天赋：魔能矫正：\n\n" +
+                        "魔能矫正：\n使用法杖后，战斗巫女接下来4/6/8回合内就会获得+10/20/30精准，重复触发时刷新持续时间并叠加效果数值，最高叠加到20/40/60点。通过老魔杖施法时，可以额外叠加1次效果。")));
+
+        changes.addButton(new ChangeButton( new Image(Assets.Interfaces.HERO_ICONS,32,0,16,16), ("敕灵天女-加强"),
+                ("法师之手现在在没有战斗时就会像虹卫那样随时待命，当发生战斗时法师之手就会自主出现进行协同战斗。\n\n" +
+                        "协同施法由玩家指定目标改为本次施法命中的目标进行攻击。（如果一次施法命中多个目标，优先对最靠左且最靠上的目标进行施法，如果目标已死亡，则位置顺延一位）不消耗回合的施法行为和持续性法杖不会触发追加施法。\n\n" +
+                        "法师之手的法力护盾由只有法师之手受伤时触发改为你或法师之手受伤时都会触发，如果充能降为0则法师之手消散，进入(消散时装备的法杖最大充能数)回合冷却。\n" +
+                        "法师之手免疫来自敕灵天女自身的伤害。"), (
+                "灵能步伐（加强）\n" +
+                        "施加的极速回合由1/2/3提升至2/3/4，冷却由30/25/20降低至25/20/15\n\n"), (
+                "循环往复（增强）\n" +
+                        "法师之手每因施法或法力护盾消耗4点充能，为敕灵天女提供2/4/6回合法杖充能效果。\n\n" +
+                        "双重存在(增强)\n" +
+                        "+1:法师之手每次施法后你可以不消耗回合释放1次任意法杖。\n" +
+                        "+2:法师之手进入冷却时，为你身上所有的法杖回复(0.15*冷却时间)点充能，并为你提供(6*冷却时间)奥术护盾。\n" +
+                        "+3:法师之手免疫负面效果。\n\n" +
+                        "灵能加速（增强）\n" +
+                        "法师之手上的法杖获得额外50/100/150%充能速度。当法师之手对你进行掩护时，你的所有法杖视为拥有+0/1/2等级，直到你下一次施法结束。")));
+
+        changes.addButton(new ChangeButton(new ItemSprite(ItemSpriteSheet.SAD_MAGIC_BOOK), ("悲情法典"),
+                ("基础鉴定概率上调至20%")));
+
+        changes.addButton(new ChangeButton(new ItemSprite(ItemSpriteSheet.MORNING_STAR), ("晨星"),
+                ("晨星造成的debuff序列现在变为虚弱、易伤、失明、麻痹")));
+
+        changes.addButton(new ChangeButton(new ItemSprite(ItemSpriteSheet.VOID_SWORD), ("虚空剑/断生者"),
+                ("断生者、虚空剑伤害成长增加0-1")));
+
+        changes.addButton(new ChangeButton(new ItemSprite(ItemSpriteSheet.DIEDCROSSBOW), ("传说武器大调整"),
+                ("全局调整：\n\n" +
+                        "_-_ 为所有传说武器增加全局击杀计数\n" +
+                        "_-_ 小幅上调森林弩 2.8F提升至3.25F & 重型弩炮 1.5F提升至2.25F 的生成权重\n\n" +
+                        "重型弩炮：\n" +
+                        "_-_ 主动技能：战术扇形爆炸弩炮更名为战术爆破，效果改为对5*5内一次性造成与面板相符的必定伤害，随后击退爆炸范围内的目标lv格（上限8，最外圈的敌人距离减半)。战术爆破冷却时间固定为50,\n" +
+                        "新增被动：\n" +
+                        "_-_ 每次飞镖命中或落地时对3*3范围内的所有单位造成战术爆破20~40%的爆炸伤害。\n" +
+                        "_-_ 重型弩炮射出的飞镖可以贯穿敌人，无视50%防御。"),
+                ("红魔大剑：\n\n" +
+                        "进入新一层时召唤红魔守卫和火把红魔守卫各1个（仅限本层)，不装备红魔大剑时会被红魔守卫无差别攻击（而不是卸下时死亡)。\n" +
+                        "红魔大剑主动效果改为：回复场上红魔守卫所有生命值（如果数量不足则补齐缺的），并使自身获得魔幻效果持续10回合。\n" +
+                        "魔幻：持续期间所有红魔守卫的攻击变为真实伤害且必定命中，自身免疫所有物理伤害，直接造成的最终魔法伤害增加lv~2*Lv。持续期间场上每有1个单位死亡，持续时间增加5回合，冷却时间增加10回合，冷却时间初始10回合，持续时间结束后开始进入冷却。\n" +
+                        "红魔守卫调整：生命值23+（你的力量/2-16）+3*lv，攻击2+lv～10+2*lv（远程翻倍），防御1+0.5*lv～3+1.25*lv（远程减半），精准闪避均为13+2.25*lv（向上取整），近战守卫攻击会给予敌人1.2^（lv+1）回合狂乱（向上取整），远程守卫攻击会给予敌人相同时长的幻惑。"),
+                ("_-_ 森林弩：飞镖在命中时为视野内的所有盟友（不包含英雄）回复3+Iv点生命。\n\n" +
+                        "_-_ 肃杀：移除吸血，伏击修正改为85~115%。\n\n" +
+                        "_-_ 月刃：攻击延迟调整为0.5，成长提升至1~3.5，月刃获得25~100%伏击修正，月刃的攻击对携带冻伤的敌人总是触发伏击修正。招架附魔改为在攻击后一定提供（无论是否命中）不可叠加的6+1v点护盾\n\n" +
+                        "_-_ 清道夫：第二特效修改为生命值越高造成的伤害越高，最大33%，34%生命值及以下时失去该增幅。\n" +
+                        "_-_ 第三特效修改为可同时命中攻击范围内的所有敌人，对主目标以外的敌人仅造成75%伤害。\n\n" +
+                        "_-_ 糯米大剑：糯米大剑成长固定为 1-2，糯米大剑额外造成lv*当前饱腹值的1%（向下取整）伤害，拥有饱腹buff时变为lv*当前饱腹值的1.5%，轻度饥饿时变为lv*当前饱腹值的0.5%，极度饥饿时不生效。")));
+
+        changes = new ChangeInfo(Messages.get(ChangesScene.class, "nerfs"), false, null);
+        changes.hardlight(Window.R_COLOR);
+        changeInfos.add(changes);
+
+        changes.addButton(new ChangeButton(new Image(Assets.Interfaces.HERO_ICONS,32,16,16,16), ("片影惊鸿"),
+                ("片影惊鸿的伤害加成buff改成最高叠加3层叠加，满层后再触发则刷新持续时间")));
+    }
+
+    public static void add_V0980_Changes(ArrayList<ChangeInfo> changeInfos ) {
+
+        ChangeInfo changes = new ChangeInfo("v0.9.8.0-1", true, "");
         changes.hardlight(Window.TITLE_COLOR);
         changeInfos.add(changes);
 

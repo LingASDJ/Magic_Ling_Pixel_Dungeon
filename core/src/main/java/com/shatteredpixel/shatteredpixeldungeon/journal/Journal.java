@@ -61,6 +61,8 @@ public class Journal {
 	}
 
 	public static void saveGlobal(boolean force){
+		// 演示世界不写真实图鉴
+		if (com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene.demoMode) return;
 		if (!force && !saveNeeded){
 			return;
 		}

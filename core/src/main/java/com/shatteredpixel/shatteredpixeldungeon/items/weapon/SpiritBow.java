@@ -28,6 +28,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Regeneration;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.RevealedArea;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.StellarKill;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
@@ -145,9 +146,15 @@ public class SpiritBow extends Weapon {
 
 		}
 
-		return super.proc(attacker, defender, damage);
-	}
+		int dmg = super.proc(attacker, defender, damage);
 
+		// 群星契约：这一箭会把目标击杀时留下飞升标记，死亡时播放星空飞升特效
+		if (defender.HP <= dmg) {
+			Buff.affect(defender, StellarKill.class);
+		}
+
+		return dmg;
+	}
 	@Override
 	public String info() {
 		String info = super.info();

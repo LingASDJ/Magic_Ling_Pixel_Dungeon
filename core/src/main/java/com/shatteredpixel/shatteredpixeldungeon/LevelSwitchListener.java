@@ -1,6 +1,7 @@
 package com.shatteredpixel.shatteredpixeldungeon;
 
 import com.shatteredpixel.shatteredpixeldungeon.custom.ch.GameTracker;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.RedBloodMoon;
 
 public class LevelSwitchListener {
     public static void onLevelSwitch(){
@@ -8,5 +9,6 @@ public class LevelSwitchListener {
         if(gmt != null){
             gmt.onNewLevel();
         }
+        RedBloodMoon.onLevelSwitch();
     }
 }

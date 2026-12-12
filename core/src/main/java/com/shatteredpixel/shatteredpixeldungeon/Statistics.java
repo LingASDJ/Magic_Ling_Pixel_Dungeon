@@ -86,6 +86,7 @@ public class Statistics {
 	public static boolean CatFirst = false;
 
 	public static boolean PinkFox = false;
+	public static boolean egretDefeated = false;
 
 	public static int PinkFoxCount;
 
@@ -663,6 +664,8 @@ public class Statistics {
 				new Trash()
 		));
 
+		egretDefeated = false;
+
 		hiroAttempts = 0;
 
 		MustHardLevel = false;
@@ -1058,7 +1061,7 @@ public class Statistics {
 
 		bundle.put("NOTIME",NoTime);
 
-
+		bundle.put("EGRET_DEFEATED", egretDefeated);
 		bundle.put("PACMANSCORE",PacManScore);
 		bundle.put("MINIGAMELEVEL",miniGamesTotalLevel);
 		bundle.put("MOVEBOXSCOREMAX",moveBoxScoreMax);
@@ -1254,6 +1257,7 @@ public class Statistics {
 		moonlowgetAloneRoom = bundle.getBoolean("MJPORALROOM");
 		MustHardLevel = bundle.getBoolean("MustDFRT");
 		isSmallLeaf = bundle.getBoolean("DASDXEOGBCD");
+		egretDefeated = bundle.getBoolean("EGRET_DEFEATED");
 
 		propPositive0 = convertToPropList(bundle.getCollection("propPositive0"));
 		propPositive1 = convertToPropList(bundle.getCollection("propPositive1"));

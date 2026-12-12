@@ -23,15 +23,15 @@ public class ElixirOfNukeCole extends Elixir {
 
     @Override
     public void apply(Hero hero) {
-        if(Dungeon.hero.buff(UnlessFlower.UnlessFlowerTime.class) == null){
+        boolean flowerSuppressed = hero.buff(UnlessFlower.UnlessFlowerTime.class) != null;
+        if (!flowerSuppressed) {
             Buff.affect(hero, WellFed.class).resetload();
             Buff.affect(hero, Barrier.class).setShield((int) (0.3f * hero.HT + 10));
-            Buff.affect(hero, Healing.class).setHeal((int) (0.4f * hero.HT + 5), 0.2f, 0);
-        } else {
-            Buff.affect(hero, HaloFireImBlue.class).set(HaloFireImBlue.DURATION);
-            Buff.affect(hero, Haste.class, 10f);
-        }
-        Sample.INSTANCE.play( Assets.Sounds.BURNING );
+            Buff.affect(hero, Healing.class).setHeal((int) (0.4f * hero.HT + 5), 0.2f, 0);}
+        Buff.affect(hero, HaloFireImBlue.class).set(HaloFireImBlue.DURATION);
+        if (flowerSuppressed) {Buff.affect(hero, Haste.class, 10f);}
+
+        Sample.INSTANCE.play(Assets.Sounds.BURNING);
         hero.sprite.emitter().burst(FlameParticle.FACTORY, 10);
     }
 }

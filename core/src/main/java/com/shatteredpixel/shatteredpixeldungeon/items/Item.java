@@ -71,7 +71,11 @@ public class Item implements Bundlable {
 
 	public interface ThanksItem{}
 
-	public interface LengedsItem{}
+	public interface LengedsItem {
+		default String lengedsDesc() {
+			return Messages.get(this, "xdesc");
+		}
+	}
 
 	public boolean OnlyAllSearch = false;
 
@@ -720,6 +724,7 @@ public class Item implements Bundlable {
 	public String status() {
 		return quantity != 1 ? Integer.toString( quantity ) : null;
 	}
+	public String extraStatus() {return null;}
 
 	public static void updateQuickslot() {
 		GameScene.updateItemDisplays = true;

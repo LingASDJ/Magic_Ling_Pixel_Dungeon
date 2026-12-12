@@ -53,7 +53,7 @@ public class IconButton extends Button {
 	@Override
 	protected void onPointerDown() {
 		if (icon != null) icon.brightness( 1.5f );
-		Sample.INSTANCE.play( Assets.Sounds.CLICK );
+		Sample.INSTANCE.playUi( Assets.Sounds.CLICK );
 	}
 	
 	@Override

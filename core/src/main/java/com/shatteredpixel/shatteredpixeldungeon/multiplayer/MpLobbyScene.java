@@ -1,6 +1,7 @@
 package com.shatteredpixel.shatteredpixeldungeon.multiplayer;
 
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
+import com.shatteredpixel.shatteredpixeldungeon.scenes.demo.TitleDemoScene;
 import com.shatteredpixel.shatteredpixeldungeon.Chrome;
 import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
@@ -242,7 +243,7 @@ public class MpLobbyScene extends PixelScene {
         if (Mp.get().role != Mp.Role.NONE) {
             Mp.get().disconnect();
         }
-        ShatteredPixelDungeon.switchNoFade(TitleScene.class);
+        ShatteredPixelDungeon.switchNoFade(TitleDemoScene.class);
     }
 
     private void refreshName() {
