@@ -244,6 +244,9 @@ public class TitleDemoScene extends GameScene {
 	// 试玩换层过渡中，避免重复触发
 	private static boolean switchingLevel;
 
+	// 换层黑场（后台恢复时需要清理，避免残留黑屏）
+	private ColorBlock levelSwitchFade;
+
 	/**
 	 * 试玩换层/死亡重置：先淡出到黑，再重建演示场景，再让新场景自行淡入。
 	 * 这样上下楼不会瞬间整页切换（闪白/贴图错），观感更接近“背景切换”。
@@ -262,7 +265,7 @@ public class TitleDemoScene extends GameScene {
 	}
 
 	private void fadeOutAndSwitch() {
-		ColorBlock fade = new ColorBlock(PixelScene.uiCamera.width, PixelScene.uiCamera.height, 0xFF000000) {
+		levelSwitchFade = new ColorBlock(PixelScene.uiCamera.width, PixelScene.uiCamera.height, 0xFF000000) {
 			private float time;
 
 			@Override
@@ -273,15 +276,16 @@ public class TitleDemoScene extends GameScene {
 				am = t;
 				if (t >= 1f) {
 					killAndErase();
+					levelSwitchFade = null;
 					switchingLevel = false;
 					// 普通 switchScene：新场景创建后会自己 fadeIn（黑场淡入）
 					ShatteredPixelDungeon.switchScene(TitleDemoScene.class);
 				}
 			}
 		};
-		fade.camera = PixelScene.uiCamera;
-		fade.am = 0f;
-		addToFront(fade);
+		levelSwitchFade.camera = PixelScene.uiCamera;
+		levelSwitchFade.am = 0f;
+		addToFront(levelSwitchFade);
 	}
 
 	/**
@@ -517,6 +521,27 @@ public class TitleDemoScene extends GameScene {
 		// super.destroy() 内部已确认 Actor 线程停止，此时清空借用的 Dungeon 状态才安全
 		Dungeon.level = null;
 		Dungeon.depth = 0;
+	}
+
+	@Override
+	public void onResume() {
+		super.onResume();
+		// 后台恢复：清理可能残留的换层黑场、重置相机并淡入，避免回到主界面黑屏
+		try {
+			if (levelSwitchFade != null) {
+				levelSwitchFade.killAndErase();
+				levelSwitchFade = null;
+			}
+			switchingLevel = false;
+			if (Dungeon.hero != null && Dungeon.hero.sprite != null) {
+				orbitReady = false;
+				Camera.main.zoom(cameraFollowMode ? playerZoom : demoZoom);
+				Camera.main.panFollow(Dungeon.hero.sprite, 0f);
+				orbitCamera();
+			}
+			fadeIn();
+		} catch (Throwable ignored) {
+		}
 	}
 
 	/** 玩家首次介入后，演示世界恢复正常的游戏规则，AI 也不再接管。 */
