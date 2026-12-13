@@ -3,6 +3,7 @@ package com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Bleeding;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
+import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
 import com.watabou.utils.Random;
 
@@ -38,7 +39,7 @@ public class HuntingFlyBlade extends MagicFlyBlade {
     public int proc(Char attacker, Char defender, int damage) {
         damage = super.proc(attacker, defender, damage);
 
-        int lv = Math.max(0, level());
+        int lv = Math.max(0, buffedLvl());
         // (4*lv)% 概率施加 (2*lv) 点流血
         if (lv > 0 && Random.Int(100) < 4 * lv) {
             Buff.affect(defender, Bleeding.class).set(2f * lv);
@@ -50,11 +51,18 @@ public class HuntingFlyBlade extends MagicFlyBlade {
     @Override
     public int armorIgnore(Char enemy, Char.DamageType type) {
         // 无视目标 1~lv 点护甲，由 Char.attack 在护甲结算时扣除
-        int lv = Math.max(0, level());
+        int lv = Math.max(0, buffedLvl());
         if (lv <= 0 || enemy == null || type != Char.DamageType.PHYSICAL) {
             return 0;
         }
         return Random.Int(1, lv + 1);
+    }
+
+    @Override
+    public String desc() {
+        //穿透护甲 1~lv、概率 4*lv%、流血 2*lv
+        int lv = Math.max(0, buffedLvl());
+        return Messages.get( this, "desc", lv, 4 * lv, 2 * lv );
     }
 
     public static class Recipe extends com.shatteredpixel.shatteredpixeldungeon.items.Recipe.SimpleRecipe {
@@ -69,4 +77,5 @@ public class HuntingFlyBlade extends MagicFlyBlade {
             outQuantity = 1;
         }
     }
+
 }

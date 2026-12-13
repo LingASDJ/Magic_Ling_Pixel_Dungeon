@@ -1692,7 +1692,7 @@ public enum Talent {
 			MagicPower magicPower = hero.buff(MagicPower.class);
 			// 检查magicPower的存在性与检查职业是否为魔剑士及其衍生是等价的，并且事实上前者语义更精准
 			if (magicPower != null) {
-				magicPower.getCountMagic(2 * recycle, true);
+				magicPower.getCountMagic(2 * recycle, false);
 			} else {
 				for (Artifact artifact : hero.belongings.getAllItems(Artifact.class)) {
 					artifact.charge(hero, recycle);

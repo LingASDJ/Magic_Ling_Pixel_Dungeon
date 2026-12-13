@@ -12,7 +12,6 @@ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.MissileSprite;
-import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.watabou.noosa.tweeners.AlphaTweener;
 import com.watabou.utils.Bundle;
 import com.watabou.utils.Callback;
@@ -25,8 +24,6 @@ public class MagicFlyBlade extends MissileWeapon {
         image = ItemSpriteSheet.MAGIC_FLY_BLADE;
         unique = true;
     }
-
-    // TODO 额外力量伤害文本
 
     @Override
     public int STRReq(int lvl) {
@@ -50,31 +47,30 @@ public class MagicFlyBlade extends MissileWeapon {
     @Override
     protected void onThrow( int cell ) {
 
-        Hero hero = Dungeon.hero;
-        MagicPower magicPower = hero == null ? null : hero.buff(MagicPower.class);
-        if (magicPower == null) {
-            super.onThrow(cell);
-            return;
-        }
-        // 每次投掷消耗1点魔力，魔力不足时不能投掷
-        if (magicPower.getMagic() < 1f) {
-            GLog.w(Messages.get(this, "no_magic"));
-            return;
-        }
+        MagicPower magicPower = Dungeon.hero.buff(MagicPower.class);
+        if (magicPower != null) {
+            if (magicPower.getMagic() >= 1) {
+                Char enemy = Actor.findChar(cell);
+                if (enemy == null || enemy == curUser) {
+                    parent = null;
+                    Splash.at(cell, 0xCC99FFFF, 1);
+                } else {
+                    if (!curUser.shoot(enemy, this)) {
+                        Splash.at(cell, 0xCC99FFFF, 1);
+                    }
+                }
+                // 记录被命中的单位，回收时对它结算没骨倒钩（用 id 而不是格子，避免目标移动后打空）
+                MagicPowerReBack reBack = Buff.affect(Dungeon.hero, MagicPowerReBack.class);
+                reBack.setup(this, cell, Dungeon.hero.pos, Dungeon.depth, Dungeon.branch,
+                        enemy == null ? -1 : enemy.id());
+                magicPower.usedMagic(1, false);
 
-        Char enemy = Actor.findChar( cell );
-        if (enemy == null || enemy == curUser) {
-            parent = null;
-            Splash.at( cell, 0xCC99FFFF, 1 );
-        } else {
-            if (!curUser.shoot( enemy, this )) {
-                Splash.at(cell, 0xCC99FFFF, 1);
+            } else {
+                super.onThrow(cell);
             }
+        } else {
+            super.onThrow(cell);
         }
-        // 记录被命中的单位，回收时对它结算没骨倒钩（用 id 而不是格子，避免目标移动后打空）
-        MagicPowerReBack reBack = Buff.affect(hero, MagicPowerReBack.class);
-        reBack.setup(this, cell, hero.pos, Dungeon.depth, Dungeon.branch, enemy == null ? -1 : enemy.id());
-        magicPower.usedMagic(1,false);
     }
 
     @Override
@@ -105,7 +101,7 @@ public class MagicFlyBlade extends MissileWeapon {
     @Override
     public String info() {
 
-        String info = Messages.get(this,"desc");
+        String info = desc();
 
         info += "\n\n" + Messages.get( this, "stats",
                 Math.round(augment.damageFactor(min())),
@@ -200,17 +196,6 @@ public class MagicFlyBlade extends MissileWeapon {
             if (left > 0){
                 spend(0f);
                 return true;
-            }
-
-            // 召回同样要消耗1点魔力；魔力不足时飞刃留在原地
-            MagicPower mp = hero.buff(MagicPower.class);
-            if (mp != null) {
-                if (mp.getMagic() < 1f) {
-                    Dungeon.level.drop(boomerang, thrownPos).sprite.drop();
-                    detach();
-                    return false;
-                }
-                mp.usedMagic(1, false);
             }
 
             // 没骨倒钩：从被命中的单位身上回收时额外造成物理伤害

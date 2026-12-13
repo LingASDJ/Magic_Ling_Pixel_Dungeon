@@ -11,6 +11,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
+import com.shatteredpixel.shatteredpixeldungeon.ui.ActionIndicator;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndBag;
 import com.watabou.noosa.audio.Sample;
@@ -58,7 +59,7 @@ public class ImperialExorcism extends MeleeWeapon {
 
     /**
      * 目标处于冻伤或冻结状态时的额外伤害修正。
-     * 返回 0 表示不触发；等级取「当前挥动的武器」的等级。
+     * 返回 0 表示不触发；等级取当前挥动的武器的等级。
      */
     public static int coldBonusDamage( KindOfWeapon weapon, Char defender ){
         if (bladeOf(weapon) == null || defender == null) {
@@ -67,7 +68,7 @@ public class ImperialExorcism extends MeleeWeapon {
         if (defender.buff(Chill.class) == null && defender.buff(Frost.class) == null) {
             return 0;
         }
-        return Random.Int(1, 4 + Math.max(0, weapon.buffedLvl()));
+        return Random.Int(1, 3 + Math.max(0, weapon.buffedLvl()));
     }
 
     @Override
@@ -105,7 +106,8 @@ public class ImperialExorcism extends MeleeWeapon {
                 return Messages.get(ImperialExorcism.class, "ac_transfer_prompt");
             }
             @Override public boolean itemSelectable(Item item) {
-                return item instanceof Weapon
+                // 只接受近战武器
+                return item instanceof MeleeWeapon
                         && item != ImperialExorcism.this
                         && item.isIdentified()
                         && !((Weapon) item).hasImperialBlade();
@@ -125,30 +127,20 @@ public class ImperialExorcism extends MeleeWeapon {
     private void transfer( Hero hero, Weapon target ){
         boolean wasMain = hero.belongings.weapon == this;
         boolean wasSecond = hero.belongings.secondWep == this;
-        boolean targetWasMain = hero.belongings.weapon == target;
 
-        // 1. 附魔不再搬家：剑自带的那条留在剑上，宿主自己那条也不动，攻击时两条各结算一次
-
-        // 2. 参考破损纹章：剑本体收进目标武器体内，特效跟着走
-        target.embedImperialBlade(this);
-
-        // 3. 先把本体从装备槽/背包里摘干净，避免占格、掉地或存档重复
         if (wasMain) hero.belongings.weapon = null;
         if (wasSecond) hero.belongings.secondWep = null;
-        // 娉ㄦ剰锛氫笉瑕佸姩 target 鐨勮澶囨Ы浣嶏紝鍙湁榄斿墤鏈綋闇€瑕佹憳涓嬫潵
         detach(hero.belongings.backpack);
+
+        target.embedImperialBlade(this);
 
         GLog.p(Messages.get(ImperialExorcism.class, "ac_transfer_done"));
         hero.sprite.operate(hero.pos);
         Sample.INSTANCE.play(Assets.Sounds.EVOKE);
 
-        // 4. 原本握在手里的，就把宿主武器接到手上（doEquip 内部会结算回合）
-        if (wasMain && !targetWasMain) {
-            target.doEquip(hero);
-        } else {
-            hero.spend(1f);
-            hero.busy();
-        }
+        hero.spend(1f);
+        hero.busy();
+        ActionIndicator.refresh();
     }
 
 }
