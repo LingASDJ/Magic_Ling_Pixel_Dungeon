@@ -518,6 +518,14 @@ public class ItemSpriteSheet {
 
     public static final int	ENDDIED			= WEP_TIER6+6;
 
+    private static final int UR_ARMOR    =                               xy(1, 9);
+    public static final int   SPELLSWORD_ARMOR      = UR_ARMOR+0;
+
+    static {
+        assignItemRect(SPELLSWORD_ARMOR, 14, 15);
+    }
+
+
     //8 free slots
 
     private static final int MISSILE_WEP    =                               xy(1, 10);  //16 slots. 3 per tier + bow

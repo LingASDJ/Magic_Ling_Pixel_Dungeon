@@ -12,6 +12,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spellsoword.DemonicW
 import com.shatteredpixel.shatteredpixeldungeon.effects.Splash;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
+import com.shatteredpixel.shatteredpixeldungeon.ui.HeroIcon;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 
 /**
@@ -57,7 +58,7 @@ public class DemonicWill extends ArmorAbility {
 
     @Override
     public int icon() {
-        return 3;
+        return HeroIcon.ICELINGDEMON;
     }
 
     @Override

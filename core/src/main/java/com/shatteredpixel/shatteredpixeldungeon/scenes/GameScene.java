@@ -1061,6 +1061,11 @@ public class GameScene extends PixelScene {
 		if (scene != null) scene.effects.add( effect );
 	}
 
+	/** 把自定义的 Group（例如持续粒子发射器）挂到特效层，随场景一起销毁 */
+	public static void effectGroup( Group effect ) {
+		if (scene != null) scene.effects.add( effect );
+	}
+
 	public static void effectOverFog( Visual effect ) {
 		scene.overFogEffects.add( effect );
 	}

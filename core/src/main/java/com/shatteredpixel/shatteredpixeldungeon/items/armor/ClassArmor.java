@@ -117,6 +117,9 @@ abstract public class ClassArmor extends Armor {
 			case DUELIST:
 				classArmor = new DuelistArmor();
 				break;
+			case SPELLSWORD:
+				classArmor = new SpellSwordArmor();
+				break;
 		}
 
 		classArmor.level(armor.trueLevel());

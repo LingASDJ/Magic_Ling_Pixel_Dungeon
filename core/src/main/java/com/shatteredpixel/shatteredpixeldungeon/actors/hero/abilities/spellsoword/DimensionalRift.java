@@ -14,6 +14,7 @@ import com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.plants.Swiftthistle;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
+import com.shatteredpixel.shatteredpixeldungeon.ui.HeroIcon;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 
 /**
@@ -95,7 +96,7 @@ public class DimensionalRift extends ArmorAbility {
 
     @Override
     public int icon() {
-        return 21;
+        return HeroIcon.STORNGCHASMAIR;
     }
 
     @Override
