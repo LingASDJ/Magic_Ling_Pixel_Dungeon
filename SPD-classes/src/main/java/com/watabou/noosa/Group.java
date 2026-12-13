@@ -95,6 +95,25 @@ public class Group extends Gizmo {
 	public synchronized int indexOf( Gizmo g ) {
 		return members.indexOf( g );
 	}
+
+	/**
+	 * 把本组内所有 PointerArea 的指针监听按绘制顺序重新提升到事件队首。
+	 *
+	 * <p>PointerEvent 使用 stack 模式：越晚注册的监听越先收到事件。场景里动态
+	 * 重建的列表行会在弹窗之后注册 PointerArea，导致点击穿透弹窗、落到后面的
+	 * 行按钮上；这里让弹窗每次置顶时同步把内部监听也提到队首。</p>
+	 */
+	public synchronized void raisePointerPriority() {
+		if (members == null) return;
+		for (int i = 0; i < length; i++) {
+			Gizmo g = members.get( i );
+			if (g instanceof PointerArea) {
+				((PointerArea) g).givePointerPriority();
+			} else if (g instanceof Group) {
+				((Group) g).raisePointerPriority();
+			}
+		}
+	}
 	
 	public synchronized Gizmo add( Gizmo g ) {
 		
