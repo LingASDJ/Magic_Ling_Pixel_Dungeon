@@ -1,24 +1,29 @@
-name: Auto Sync Desktop to MDP Android
+name: Auto Sync Desktop and Shadow155 to MDP Android
 
-# 用途：每当 DesktopMaster 有新提交时，检查 MDP-Android 是否落后，
-# 若 core/src/main 有实际差异，则把 DesktopMaster 的核心代码同步到 MDP-Android，
-# 同时保留 Android 分支特有的代码（android 包、SeedFinder、CrashHandler 等）。
+# 用途：DesktopMaster 或 Multiplayer-Dev-Shadow155 有新提交时，自动更新 MDP-Android。
 #
-# 注意：MDP-Android 由 Android 分支克隆而来。如果以后把联机分支
-# （Multiplayer-Dev-*）的联机改动合并进 MDP-Android，请先调整本工作流，
-# 否则同步时 core/src/main 的覆盖会覆盖掉那些联机改动。
+# MDP-Android 由 Android 分支克隆而来，目标是同时包含：
+#   1. DesktopMaster 的最新核心代码（core/src/main）
+#   2. Multiplayer-Dev-Shadow155 的联机改动
+#   3. Android 分支特有的代码（android 包、SeedFinder、CrashHandler 等）
+#
+# 同步顺序：先取 DesktopMaster 的 core/src/main，再用 Shadow155 中与
+# DesktopMaster 不同的核心文件覆盖（这些文件承载联机功能），最后恢复
+# Android 专有代码。若 DesktopMaster 后续修改了某个联机文件，需要人工
+# 合并两者的冲突，工作流只保证每次都能拿到最新的 Desktop + 联机版本。
 
 on:
   push:
     branches:
       - DesktopMaster
+      - Multiplayer-Dev-Shadow155
   workflow_dispatch:
 
 permissions:
   contents: write
 
 concurrency:
-  group: sync-desktop-to-mdp-android
+  group: sync-desktop-and-shadow-to-mdp-android
   cancel-in-progress: false
 
 jobs:
@@ -60,50 +65,16 @@ jobs:
           git config --global user.name "GitHub Actions"
           git config --global user.email "actions@github.com"
 
-      - name: Check whether DesktopMaster has new commits for MDP-Android
-        id: check_new
+      - name: Checkout target branch (MDP-Android)
         if: steps.check_commit.outputs.skip_sync == 'false'
         run: |
-          git fetch origin DesktopMaster MDP-Android
-
-          if ! git rev-parse --verify --quiet origin/MDP-Android > /dev/null; then
-            echo "::error::MDP-Android branch does not exist; aborting."
-            echo "has_new=false" >> "$GITHUB_OUTPUT"
-            exit 1
-          fi
-
-          # MDP-Android 由 Android 分支克隆，保留了 Android 专有文件（android 包、
-          # SeedFinder、CrashHandler 等），而 DesktopMaster 没有这些文件。因此不能
-          # 直接对 core/src/main 做全量 diff，否则永远会判定为“有新提交”。
-          # 这里排除会被恢复的 Android 专有路径，并忽略只在 MDP-Android 中存在的
-          # 文件（D 状态），只统计 DesktopMaster 新增/修改的核心文件。
-          BASE="core/src/main/java/com/shatteredpixel/shatteredpixeldungeon"
-          DIFF_OUT=$(git diff --name-status origin/MDP-Android "${{ github.sha }}" -- core/src/main \
-            ":(exclude)$BASE/android" \
-            ":(exclude)$BASE/custom/seedfinder" \
-            ":(exclude)$BASE/custom/utils/CrashHandler.java" \
-            ":(exclude)$BASE/scenes/TexturePackScene.java" \
-            ":(exclude)$BASE/scenes/BackupSaveScene.java" \
-            ":(exclude)$BASE/editor/NativeTexturePackEditor.java" \
-            ":(exclude)$BASE/scenes/PackBuilderScene.java" \
-            ":(exclude)$BASE/utils/DesktopFilePicker.java" || true)
-          CHANGED=$(printf '%s' "$DIFF_OUT" | awk 'NF && !/^D[[:space:]]/' | wc -l)
-
-          if [ "$CHANGED" -eq 0 ]; then
-            echo "No new DesktopMaster changes for MDP-Android; skip."
-            echo "has_new=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "Detected $CHANGED changed path(s) from DesktopMaster for MDP-Android."
-            echo "has_new=true" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Checkout target branch (MDP-Android)
-        if: steps.check_commit.outputs.skip_sync == 'false' && steps.check_new.outputs.has_new == 'true'
-        run: |
+          git fetch origin DesktopMaster Multiplayer-Dev-Shadow155 MDP-Android
           git checkout -B MDP-Android origin/MDP-Android
+          echo "DesktopMaster: $(git rev-parse origin/DesktopMaster)"
+          echo "Shadow155:     $(git rev-parse origin/Multiplayer-Dev-Shadow155)"
 
       - name: Backup Android-specific code
-        if: steps.check_commit.outputs.skip_sync == 'false' && steps.check_new.outputs.has_new == 'true'
+        if: steps.check_commit.outputs.skip_sync == 'false'
         run: |
           rm -rf /tmp/android_backup /tmp/seed_backup
           mkdir -p /tmp/android_backup/scenes /tmp/android_backup/crashhandler
@@ -152,21 +123,35 @@ jobs:
             echo "DesktopFilePicker.java backed up"
           fi
 
-      - name: Merge folder from Desktop to MDP-Android
-        if: steps.check_commit.outputs.skip_sync == 'false' && steps.check_new.outputs.has_new == 'true'
+      - name: Merge DesktopMaster and Shadow155 code
+        if: steps.check_commit.outputs.skip_sync == 'false'
         run: |
-          # 如果你希望 DesktopMaster 删除的文件也同步删除，取消下一行注释
-          # git rm -r --ignore-unmatch core/src/main
+          # 1) 先取 DesktopMaster 的最新核心代码
+          git checkout origin/DesktopMaster -- core/src/main
+          echo "DesktopMaster core/src/main merged"
 
-          git checkout ${{ github.sha }} -- core/src/main
-          echo "Desktop code merged into MDP-Android"
+          # 2) 再用 Shadow155 中与 DesktopMaster 不同的核心文件覆盖，
+          #    这些文件承载联机功能（角色、场景、多玩家逻辑等）。
+          #    只在 Shadow155 中存在的文件（D 方向）保持 DesktopMaster 版本。
+          git diff --name-only -z origin/DesktopMaster origin/Multiplayer-Dev-Shadow155 -- core/src/main > /tmp/link_files.z || true
+
+          APPLIED=0
+          while IFS= read -r -d '' f; do
+            if git cat-file -e "origin/Multiplayer-Dev-Shadow155:$f" 2>/dev/null; then
+              git checkout origin/Multiplayer-Dev-Shadow155 -- "$f"
+              APPLIED=$((APPLIED + 1))
+            fi
+          done < /tmp/link_files.z
+
+          echo "Applied $APPLIED multiplayer file(s) from Shadow155"
+          echo "Desktop code + Shadow155 multiplayer changes merged"
 
       - name: Restore Android-specific code
-        if: steps.check_commit.outputs.skip_sync == 'false' && steps.check_new.outputs.has_new == 'true'
+        if: steps.check_commit.outputs.skip_sync == 'false'
         run: |
           BASE="core/src/main/java/com/shatteredpixel/shatteredpixeldungeon"
 
-          # 先删除 Desktop 可能带过来的 Android 特定路径
+          # 先删除 Desktop/Shadow 代码可能带过来的 Android 特定路径
           rm -rf "$BASE/android"
           rm -rf "$BASE/custom/seedfinder"
           rm -f "$BASE/custom/utils/CrashHandler.java"
@@ -226,7 +211,7 @@ jobs:
           fi
 
       - name: Commit and push changes
-        if: steps.check_commit.outputs.skip_sync == 'false' && steps.check_new.outputs.has_new == 'true'
+        if: steps.check_commit.outputs.skip_sync == 'false'
         run: |
           git add core/src/main
 
@@ -234,7 +219,7 @@ jobs:
             echo "No changes to commit"
           else
             {
-              echo "Sync from DesktopMaster (triggered by $(cat /tmp/commit_sha.txt))"
+              echo "Sync DesktopMaster + Shadow155 to MDP-Android (triggered by $(cat /tmp/commit_sha.txt))"
               echo
               echo "Original commit by $(cat /tmp/commit_author.txt):"
               cat /tmp/commit_msg.txt
