@@ -16,6 +16,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Notes;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
+import com.shatteredpixel.shatteredpixeldungeon.levels.RegularLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
 import com.watabou.utils.Random;
@@ -77,7 +78,7 @@ public class AutoShopRoom extends SpecialRoom {
         Painter.fill(level, this, 4);
         Painter.fill(level, this, 1, 14);
 
-        if(holiday == HWEENX || holiday == XMASX|| Dungeon.isChallenged(EXSG)) {
+        if(holiday == HWEENX || RegularLevel.holiday == RegularLevel.WestHoliday.XMAS || Dungeon.isChallenged(EXSG)) {
             placeShopkeeper(level);
         }
 
