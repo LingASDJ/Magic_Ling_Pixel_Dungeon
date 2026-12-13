@@ -31,6 +31,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.HellBurning;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Hunger;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Poison;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Regeneration;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ShadowSight;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Slow;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Speed;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Venom;
@@ -41,6 +42,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spellsoword.MagicPower;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.PlayerShadow;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.bosses.CrivusFruits;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.NPC;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Sheep;
@@ -57,6 +59,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.JAmulet;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.Stylus;
 import com.shatteredpixel.shatteredpixeldungeon.items.Waterskin;
+import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.ClothArmor;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.CloakOfShadows;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass;
@@ -84,15 +87,19 @@ import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfRage;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfRecharging;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfUpgrade;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.TrinketCatalyst;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfMagicMissile;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.SpiritBow;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Dagger;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Gloves;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.ImperialExorcism;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Rapier;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.WornShortsword;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.CrossReback;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MagicFlyBlade;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.ThrowingKnife;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.ThrowingSpike;
@@ -499,7 +506,7 @@ public class Mp {
      *      BOSS_STAIRS_REQ/STATE/CANCEL（联合对抗 Boss 楼梯等待，取消同意即传送）；
      *      共享回合判定改用自然视野（排除灵视/魔能透视误触发）。
      */
-    public static final int MP_PROTOCOL_VERSION = 154;
+    public static final int MP_PROTOCOL_VERSION = 155;
 
     /** 大同步线调试日志开关：-Dmlpd.sync.debug=true。默认关闭，避免正常联机刷屏。 */
     public static final boolean SYNC_DEBUG = Boolean.getBoolean("mlpd.sync.debug");
@@ -801,6 +808,39 @@ public class Mp {
         public int kind = DEATH_CAUSE_UNKNOWN;
         /** 死因名称（已本地化；不需要名称的类型为空串）。 */
         public String name = "";
+    }
+
+    /** 暗影装备快照中的一件（类名 + 等级 + 附魔/雕纹 + 数量）。 */
+    public static class ShadowGear {
+        public String cls = "";
+        public int level = 0;
+        public String extra = "";
+        public int quantity = 0;
+    }
+
+    /** SHADOW_EVENT 帧载荷：暗影出生/首次被看到/失败/被击败。 */
+    public static class ShadowEventPayload {
+        /** 子类型，见 {@code SHADOW_*}。 */
+        public int sub;
+        /** 死亡玩家 id（房主为 0）。 */
+        public int deadId = -1;
+        /** 暗影的 Actor id（出生后由权威端填写）。 */
+        public int mobId = -1;
+        /** 暗影所在层/分支/位置。 */
+        public int depth = Integer.MIN_VALUE;
+        public int branch = -1;
+        public int pos = -1;
+        /** 死亡玩家名（用于播报）。 */
+        public String name = "";
+        /** 死亡玩家职业序数、等级、血量上限。 */
+        public int heroClass = 0;
+        public int heroLevel = 1;
+        public int heroHT = 20;
+        /** 装备快照：武器/护甲/法杖/投掷武器。 */
+        public ShadowGear weapon = new ShadowGear();
+        public ShadowGear armor = new ShadowGear();
+        public ShadowGear wand = new ShadowGear();
+        public ShadowGear missile = new ShadowGear();
     }
 
     /** 房间内一名玩家的只读快照（开局前使用，不依赖 Dungeon.hero）。 */
@@ -1993,8 +2033,9 @@ public class Mp {
     private NinePatch spectateBarBg;
     private RenderedTextBlock spectateBarText;
     private StyledButton spectateExitBtn;
-    private StyledButton spectateZoomInBtn;
-    private StyledButton spectateZoomOutBtn;
+    /** 观战上一个/下一个玩家（替代原来的放大/缩小按钮）。 */
+    private StyledButton spectatePrevBtn;
+    private StyledButton spectateNextBtn;
     private GameScene spectateUiScene;
     private boolean spectateUiApplied = false;
     private float spectateReturnZoom = -1f;
@@ -2059,6 +2100,101 @@ public class Mp {
     private final java.util.Set<Integer> spectatingPeers = new java.util.HashSet<>();
     /** 每个访客正在观战的目标 id。 */
     private final java.util.HashMap<Integer, Integer> peerSpectateTargets = new java.util.HashMap<>();
+
+    // ---------------------------------------------------------------- 暗影复活（实验性，协议 155）
+    /** 暗影灵视/失败计时的检查间隔。 */
+    private static final long SHADOW_TICK_MS = 200L;
+    /** 暗影被击败后原地复活的倒计时。 */
+    public static final long SHADOW_REVIVE_DELAY_MS = 3000L;
+    /** SHADOW_EVENT 子类型。 */
+    public static final int SHADOW_SPAWN_REQ = 0;
+    public static final int SHADOW_SPAWN = 1;
+    public static final int SHADOW_FIRST_SEEN = 2;
+    public static final int SHADOW_FAILED = 3;
+    public static final int SHADOW_DEFEATED = 4;
+    /** 权威端无法生成暗影（死亡层没有存活模拟端），退回复活/重生界面。 */
+    public static final int SHADOW_SPAWN_FAILED = 5;
+
+    /** 本机英雄已真实死亡，等待暗影复活流程（联合对抗）。 */
+    private volatile boolean localShadowDeathPending = false;
+    /** 本机是否已经发送过暗影生成请求。 */
+    private boolean localShadowSpawnRequested = false;
+    /** 本机死亡位置（失败掉落与复活参考）。 */
+    private int localDeathDepth = Integer.MIN_VALUE;
+    private int localDeathBranch = -1;
+    private int localDeathPos = -1;
+    /** 本机是否正在以“死亡观战”模式观战（锁定，不可退出）。 */
+    private volatile boolean deadSpectating = false;
+    /** 复活失败后解除观战锁定（仍保持观战）。 */
+    private volatile boolean shadowReviveFailed = false;
+    /** 本机观战是否锁定（死亡复活前不可退出）。 */
+    private volatile boolean spectateLocked = false;
+    /** 暗影被击败后的复活倒计时。 */
+    private volatile long pendingShadowReviveAt = 0L;
+    private int pendingShadowReviveDepth = Integer.MIN_VALUE;
+    private int pendingShadowReviveBranch = -1;
+    private int pendingShadowRevivePos = -1;
+    private int pendingShadowReviveSecond = -1;
+    /** 本机已经处理过出生事件的暗影 mob id（防止重复加灵视）。 */
+    private final java.util.Set<Integer> knownShadowMobIds =
+            java.util.Collections.synchronizedSet(new java.util.HashSet<>());
+    /** 本机已经生成过暗影的死亡玩家 id（防止重复生成）。 */
+    private final java.util.Set<Integer> localShadowDeadIds =
+            java.util.Collections.synchronizedSet(new java.util.HashSet<>());
+    /** 任意客户端：暗影 mob id → 死亡玩家 id / 职业（镜像渲染用）。 */
+    private final java.util.Map<Integer, Integer> shadowOwnerByMobId =
+            java.util.Collections.synchronizedMap(new java.util.HashMap<>());
+    private final java.util.Map<Integer, String> shadowClassByMobId =
+            java.util.Collections.synchronizedMap(new java.util.HashMap<>());
+    /** 房主协调：暗影 mob id → 状态（首次被看到后广播计时开始）。 */
+    private final java.util.HashMap<Integer, ShadowState> activeShadows = new java.util.HashMap<>();
+    private static final class ShadowState {
+        int deadPlayerId;
+        String deadPlayerName = "";
+        int mobId;
+        int depth;
+        int branch;
+        int pos;
+        boolean timerStarted;
+        /** 首次被看到的广播时间/次数（重复 3 次，防止权威端切层时漏收）。 */
+        long firstSeenSentAt;
+        int firstSeenSends;
+    }
+    /** 首次被看到的提示只显示一次（重复广播用于兜底）。 */
+    private final java.util.Set<Integer> shadowFirstSeenLogged =
+            java.util.Collections.synchronizedSet(new java.util.HashSet<>());
+    private long lastShadowTickAt = 0L;
+    private long lastDeadSpectateTryAt = 0L;
+    /** 房主死亡后自由探索世界的心跳间隔（共享回合由访客代理行动驱动）。 */
+    private static final long DEAD_HOST_PULSE_MS = 1000L;
+    private long lastDeadHostPulseAt = 0L;
+    /**
+     * 房主死亡后的世界心跳 Actor：本身不推进时间，只把调度时间挪到 now+1，
+     * 为 Actor 线程提供正常的 wait/idle 窗口，避免死亡后全速空转。
+     */
+    private static final class DeadHostPulse extends Actor {
+        DeadHostPulse() {
+            actPriority = Integer.MIN_VALUE;   // 同时刻让怪物/代理先行动
+        }
+
+        @Override
+        protected boolean act() {
+            next();
+            return false;
+        }
+
+        void activate() {
+            timeToNow();
+            postpone(1f);
+            next();
+        }
+
+        void park() {
+            postpone(100000f);
+            next();
+        }
+    }
+    private DeadHostPulse deadHostPulse = null;
 
     /** 全屏大字广播（/title）。 */
     private RenderedTextBlock titleUiText;
@@ -4270,6 +4406,8 @@ public class Mp {
         if (!isHost() || !isInRoom()) return;
         hostInGame = false;
         resetCrossState();
+        if (spectating) stopSpectatingInternal();
+        resetShadowState();
         clearItemSyncQueues();
         unreadChat.set(0);
         systemNotice(Messages.get(Mp.class, "notice_returned_room", getMyName()));
@@ -4318,6 +4456,8 @@ public class Mp {
      */
     private void clientReturnToRoom(boolean announce) {
         resetCrossState();
+        if (spectating) stopSpectatingInternal();
+        resetShadowState();
         // 告诉房主自己已离开对局，避免 CROSS Boss 等待把房间里的玩家算作同层在线。
         if (myId >= 0) {
             try {
@@ -5300,6 +5440,7 @@ public class Mp {
         localAdmin = false;
         hostWorldKey = null;
         localDeathAnnounced = false;
+        resetShadowState();
         enteringNewWorld = false;
         synchronized (guestExplored) {
             guestExplored.clear();
@@ -6365,6 +6506,13 @@ public class Mp {
                             tp.remote.HT = tp.ht;
                             if (sp.tier >= 0) tp.remote.tierOverride = clampTier(sp.tier);
                         }
+                        // 楼层主控同样需要在访客复活后清除代理死亡标记，
+                        // 否则该访客在本层会一直被视为幽灵（不参与怪物索敌/共享回合）。
+                        if (tp.hp > 0 && tp.proxyDead
+                                && System.currentTimeMillis() - tp.proxyDeadAt > 3000L) {
+                            tp.proxyDead = false;
+                            tp.proxyDeadAt = 0L;
+                        }
                     }
                     break;
                 }
@@ -6414,6 +6562,10 @@ public class Mp {
                     if (isHost() && p.admin) {
                         handleAdminCommand(p, new String(data, "UTF-8"));
                     }
+                    break;
+                }
+                case Proto.SHADOW_EVENT: {
+                    handleShadowEventFrame(p, data);
                     break;
                 }
                 case Proto.DEATH: {
@@ -9599,20 +9751,35 @@ public class Mp {
         return spectateTargetName == null ? "" : spectateTargetName;
     }
 
-    /** 开始观战指定玩家。 */
+    /** 开始观战指定玩家（玩家主动操作，需要活着且不在战斗中）。 */
     public void startSpectating(int targetId) {
+        startSpectatingInternal(targetId, false, false);
+    }
+
+    /**
+     * 开始观战指定玩家。
+     *
+     * @param deadMode true=死亡后的自动观战：允许英雄已死亡，且不受战斗状态限制
+     * @param locked   true=复活前锁定观战，不可退出
+     */
+    private void startSpectatingInternal(int targetId, boolean deadMode, boolean locked) {
         if (!connected || !isMultiplayerActive() || Dungeon.hero == null) return;
-        if (!Dungeon.hero.isAlive()) {
-            addMpLogLine(Messages.get(Mp.class, "spectate_dead"), MPLOG_WARNING);
-            return;
-        }
-        if (isCombatShared() || isPvpCombatActive()) {
-            addMpLogLine(Messages.get(Mp.class, "spectate_in_combat"), MPLOG_WARNING);
-            return;
+        if (!deadMode) {
+            if (!Dungeon.hero.isAlive()) {
+                addMpLogLine(Messages.get(Mp.class, "spectate_dead"), MPLOG_WARNING);
+                return;
+            }
+            if (isCombatShared() || isPvpCombatActive()) {
+                addMpLogLine(Messages.get(Mp.class, "spectate_in_combat"), MPLOG_WARNING);
+                return;
+            }
         }
         int self = role == Role.HOST ? HOST_ID : myId;
         if (targetId == self) return;
-        if (spectating) stopSpectating();
+        if (spectating) {
+            // 切换观战目标时同步收尾，避免异步 finish 覆盖新的观战状态。
+            stopSpectatingInternal();
+        }
         String name = "";
         int tDepth = Integer.MIN_VALUE;
         int tBranch = 0;
@@ -9656,9 +9823,13 @@ public class Mp {
         spectateReturnHeroReady = Dungeon.hero.ready;
         spectateCameraSnapped = false;
         spectateStopRequested = false;
+        spectateLocked = locked;
+        deadSpectating = deadMode;
         spectating = true;
         pingSelecting = false;
         // 观战端不再向其他人报告自己的英雄位置，由房主把它排除出战斗。
+        // 死亡玩家的自动观战也必须走这个请求，让房主登记 spectatingPeers，
+        // 否则死者在观战层算出的自然视野会被误当成有效共见。
         try {
             if (role == Role.CLIENT) {
                 byte[] payload = encodeSpectateReq(targetId);
@@ -9687,11 +9858,21 @@ public class Mp {
                 setupSpectateUi((GameScene) Game.scene());
             }
         });
-        syncLog("spectate start target=%d name=%s", targetId, spectateTargetName);
+        syncLog("spectate start target=%d name=%s dead=%s locked=%s",
+                targetId, spectateTargetName, deadMode, locked);
     }
 
-    /** 退出观战：先恢复原层，再解除 UI/状态。 */
+    /** 退出观战：先恢复原层，再解除 UI/状态。死亡复活前锁定，忽略退出请求。 */
     public void stopSpectating() {
+        if (!spectating) return;
+        if (spectateLocked) {
+            return;
+        }
+        stopSpectatingInternal();
+    }
+
+    /** 强制结束观战（内部/复活/切换目标使用）。 */
+    private void stopSpectatingInternal() {
         if (!spectating) return;
         spectateStopRequested = true;
         try {
@@ -9700,8 +9881,8 @@ public class Mp {
             }
         } catch (Throwable ignored) {
         }
-        syncLog("spectate stop requested");
-        Game.runOnRenderThread(this::finishSpectateIfPossible);
+        syncLog("spectate stop requested locked=%s", spectateLocked);
+        finishSpectateIfPossible();
     }
 
     /** 结束观战（渲染线程）：回到原层后恢复 UI。 */
@@ -9722,6 +9903,8 @@ public class Mp {
         }
         spectating = false;
         spectateStopRequested = false;
+        spectateLocked = false;
+        deadSpectating = false;
         spectateTargetId = -1;
         spectateTargetDepth = Integer.MIN_VALUE;
         spectateTargetPos = -1;
@@ -9871,7 +10054,7 @@ public class Mp {
             if (spectating) {
                 SpectateState s = spectateStateOf(spectateTargetId);
                 if (s != null) applySpectateState(s);
-                else stopSpectating();
+                else stopSpectatingInternal();   // 目标死亡/离开：死亡观战会由 tick 重新选人
             }
             if (now - lastSpectateStateSentAt < 200L) return;
             lastSpectateStateSentAt = now;
@@ -9929,6 +10112,7 @@ public class Mp {
         }
         // 观战者不再作为战斗实体参与房主世界。
         p.proxyDead = true;
+        p.proxyDeadAt = System.currentTimeMillis();
         removeGuestProxy(p);
         p.sharedActions.clear();
         p.sharedProxyActive = false;
@@ -9943,8 +10127,9 @@ public class Mp {
     private void releaseSpectatePeer(int id) {
         Peer p = findPeerById(id);
         if (p == null) return;
-        p.proxyDead = false;
-        p.proxyDeadAt = 0L;
+        // 不在这里直接清除 proxyDead：死者退出观战仍要保持死亡标记，
+        // 由后续 hp>0 的 STATS（延迟 3 秒）统一恢复；否则死者可能在
+        // 空窗期被重新选为楼层主控。
         p.remotePos = -1;
         p.sharedActions.clear();
         p.sharedProxyActive = false;
@@ -9956,7 +10141,7 @@ public class Mp {
         SpectateState s = new SpectateState();
         s.targetId = targetId;
         if (targetId == HOST_ID) {
-            if (Dungeon.hero == null) return null;
+            if (Dungeon.hero == null || !Dungeon.hero.isAlive()) return null;
             s.depth = Dungeon.depth;
             s.branch = Dungeon.branch;
             s.pos = Dungeon.hero.pos;
@@ -9964,7 +10149,7 @@ public class Mp {
             return s;
         }
         Peer tp = findPeerById(targetId);
-        if (tp == null) return null;
+        if (tp == null || tp.hp <= 0 || tp.proxyDead) return null;
         s.depth = tp.remoteDepth;
         s.branch = Math.max(0, tp.remoteBranch);
         s.pos = tp.remotePos;
@@ -9982,6 +10167,12 @@ public class Mp {
         if (s.depth == Integer.MIN_VALUE) return;
         if (s.depth == Dungeon.depth && s.branch == Dungeon.branch) {
             spectateSnapshotPending = false;
+            return;
+        }
+        // 权威端（房主/楼层主控）绝不能切层观战：那会把本层 Actor 世界换成预览层，
+        // 全队本层模拟停摆。目标离开本层时直接结束观战，由死亡观战重新选同层目标。
+        if (role == Role.HOST || isLocalFloorMaster()) {
+            stopSpectatingInternal();
             return;
         }
         // 跨层：向房主/被观战者请求目标层快照（静态快照 + 联合对抗实时同步）。
@@ -10192,8 +10383,8 @@ public class Mp {
             spectateBarBg = null;
             spectateBarText = null;
             spectateExitBtn = null;
-            spectateZoomInBtn = null;
-            spectateZoomOutBtn = null;
+            spectatePrevBtn = null;
+            spectateNextBtn = null;
             spectateUiScene = gs;
         }
         if (!spectateUiApplied) {
@@ -10226,27 +10417,86 @@ public class Mp {
             spectateExitBtn.camera = PixelScene.uiCamera;
             gs.addToFront(spectateExitBtn);
         }
-        if (spectateZoomInBtn == null) {
-            spectateZoomInBtn = new StyledButton(Chrome.Type.GREY_BUTTON_TR, "+", MpUi.font(11)) {
+        if (spectatePrevBtn == null) {
+            spectatePrevBtn = new StyledButton(Chrome.Type.GREY_BUTTON_TR, "<", MpUi.font(11)) {
                 @Override
                 protected void onClick() {
-                    setSpectatorZoom(0.5f);
+                    switchSpectateTarget(-1);
                 }
             };
-            spectateZoomInBtn.camera = PixelScene.uiCamera;
-            gs.addToFront(spectateZoomInBtn);
+            spectatePrevBtn.camera = PixelScene.uiCamera;
+            gs.addToFront(spectatePrevBtn);
         }
-        if (spectateZoomOutBtn == null) {
-            spectateZoomOutBtn = new StyledButton(Chrome.Type.GREY_BUTTON_TR, "-", MpUi.font(11)) {
+        if (spectateNextBtn == null) {
+            spectateNextBtn = new StyledButton(Chrome.Type.GREY_BUTTON_TR, ">", MpUi.font(11)) {
                 @Override
                 protected void onClick() {
-                    setSpectatorZoom(-0.5f);
+                    switchSpectateTarget(1);
                 }
             };
-            spectateZoomOutBtn.camera = PixelScene.uiCamera;
-            gs.addToFront(spectateZoomOutBtn);
+            spectateNextBtn.camera = PixelScene.uiCamera;
+            gs.addToFront(spectateNextBtn);
         }
         layoutSpectateUi();
+    }
+
+    /** 死亡观战/普通观战：切换到上一个/下一个存活玩家。 */
+    private void switchSpectateTarget(int delta) {
+        if (!spectating || delta == 0) return;
+        ArrayList<Integer> ids = spectateCandidateIds(!Dungeon.hero.isAlive());
+        if (ids.isEmpty()) return;
+        int idx = ids.indexOf(spectateTargetId);
+        int nextIndex;
+        if (idx < 0) {
+            nextIndex = delta > 0 ? 0 : ids.size() - 1;
+        } else {
+            nextIndex = ((idx + delta) % ids.size() + ids.size()) % ids.size();
+        }
+        int next = ids.get(nextIndex);
+        if (next == spectateTargetId) return;
+        boolean deadMode = deadSpectating || (Dungeon.hero != null && !Dungeon.hero.isAlive());
+        boolean locked = spectateLocked;
+        startSpectatingInternal(next, deadMode, locked);
+    }
+
+    /** 本机缓存的被观战者是否仍存活（hp=-1 未知时视为存活，避免频繁重选）。 */
+    private boolean spectateTargetAliveLocally() {
+        if (spectateTargetId < 0) return false;
+        if (role == Role.HOST && spectateTargetId > 0) {
+            Peer p = findPeerById(spectateTargetId);
+            if (p != null && (p.proxyDead || p.hp == 0)) return false;
+        }
+        for (PlayerInfo info : getPlayerList()) {
+            if (info.id == spectateTargetId) {
+                return info.hp != 0;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * 可被观战的玩家 id 列表。死亡玩家/权威端（房主或楼层主控）只选当前层，
+     * 避免切换层导致权威世界暂停。
+     */
+    private ArrayList<Integer> spectateCandidateIds(boolean deathMode) {
+        int self = role == Role.HOST ? HOST_ID : myId;
+        boolean sameFloorOnly = role == Role.HOST || isLocalFloorMaster();
+        ArrayList<Integer> ids = new ArrayList<>();
+        for (PlayerInfo info : getPlayerList()) {
+            if (info.id == self) continue;
+            if (info.hp == 0) continue;
+            if (role == Role.HOST && info.id > 0) {
+                // 房主端用代理死亡标记过滤：STATS 可能比代理死亡晚到。
+                Peer p = findPeerById(info.id);
+                if (p == null || p.proxyDead || p.hp == 0) continue;
+            }
+            if (sameFloorOnly
+                    && (info.depth != Dungeon.depth || info.branch != Dungeon.branch)) {
+                continue;
+            }
+            ids.add(info.id);
+        }
+        return ids;
     }
 
     /** 每一帧确保观战 UI 仍在当前场景上（换层会重建 GameScene）。 */
@@ -10258,9 +10508,24 @@ public class Mp {
             setupSpectateUi(gs);
         }
         if (spectateBarText != null) {
-            String want = Messages.get(Mp.class, "spectate_watching",
-                    spectateTargetName == null ? "?" : spectateTargetName);
+            String want;
+            if (deadSpectating && shadowReviveFailed) {
+                want = Messages.get(Mp.class, "spectate_dead_failed",
+                        spectateTargetName == null ? "?" : spectateTargetName);
+            } else if (deadSpectating) {
+                want = Messages.get(Mp.class, "spectate_dead_watching",
+                        spectateTargetName == null ? "?" : spectateTargetName);
+            } else {
+                want = Messages.get(Mp.class, "spectate_watching",
+                        spectateTargetName == null ? "?" : spectateTargetName);
+            }
             if (!want.equals(spectateBarText.text())) spectateBarText.text(want);
+        }
+        // 死亡复活前锁定观战：隐藏退出按钮；复活失败后解锁。
+        if (spectateExitBtn != null) {
+            boolean show = !spectateLocked;
+            spectateExitBtn.visible = show;
+            spectateExitBtn.active = show;
         }
         // 观战只保留聊天/玩家按钮；联机菜单按钮隐藏（避免每帧被 updateChatButton 重新显示）。
         if (mpMenuButton != null) {
@@ -10272,7 +10537,8 @@ public class Mp {
 
     private void layoutSpectateUi() {
         if (spectateBarText == null || spectateBarBg == null
-                || spectateExitBtn == null) return;
+                || spectateExitBtn == null || spectatePrevBtn == null
+                || spectateNextBtn == null) return;
         float screenW = MpUi.screenWidth();
         float screenH = MpUi.screenHeight();
         float pad = MpUi.px(4f);
@@ -10288,34 +10554,12 @@ public class Mp {
         float btnH = MpUi.px(20f);
         float exitY = screenH - btnH - MpUi.px(8f);
         spectateExitBtn.setRect((screenW - btnW) / 2f, exitY, btnW, btnH);
-        float zoomW = MpUi.px(26f);
-        float zoomH = MpUi.px(20f);
-        spectateZoomOutBtn.setRect((screenW - btnW) / 2f - zoomW - MpUi.px(6f),
-                exitY, zoomW, zoomH);
-        spectateZoomInBtn.setRect((screenW + btnW) / 2f + MpUi.px(6f),
-                exitY, zoomW, zoomH);
-    }
-
-    /** 观战缩放：与 CellSelector 的双指/滚轮缩放共用 Camera.main。 */
-    private void setSpectatorZoom(float delta) {
-        if (Camera.main == null) return;
-        float target = GameMath.gate(PixelScene.minZoom,
-                Math.round((Camera.main.zoom + delta) * 10f) / 10f,
-                PixelScene.maxZoom);
-        Camera.main.zoom(target);
-        // 重新对齐精灵/物品位置，避免缩放后偏移。
-        for (Char c : Actor.chars()) {
-            if (c.sprite != null && !c.sprite.isMoving) {
-                c.sprite.point(c.sprite.worldToCamera(c.pos));
-            }
-        }
-        if (Dungeon.level != null) {
-            for (Heap heap : Dungeon.level.heaps.valueList()) {
-                if (heap.sprite != null) {
-                    heap.sprite.point(heap.sprite.worldToCamera(heap.pos));
-                }
-            }
-        }
+        float navW = MpUi.px(26f);
+        float navH = MpUi.px(20f);
+        spectatePrevBtn.setRect((screenW - btnW) / 2f - navW - MpUi.px(6f),
+                exitY, navW, navH);
+        spectateNextBtn.setRect((screenW + btnW) / 2f + MpUi.px(6f),
+                exitY, navW, navH);
     }
 
     /** 观战镜头：跟随被观战者；同层时直接取目标精灵/格中心。 */
@@ -10367,8 +10611,8 @@ public class Mp {
         if (spectateBarText != null) { spectateBarText.killAndErase(); spectateBarText = null; }
         if (spectateBarBg != null) { spectateBarBg.killAndErase(); spectateBarBg = null; }
         if (spectateExitBtn != null) { spectateExitBtn.killAndErase(); spectateExitBtn = null; }
-        if (spectateZoomInBtn != null) { spectateZoomInBtn.killAndErase(); spectateZoomInBtn = null; }
-        if (spectateZoomOutBtn != null) { spectateZoomOutBtn.killAndErase(); spectateZoomOutBtn = null; }
+        if (spectatePrevBtn != null) { spectatePrevBtn.killAndErase(); spectatePrevBtn = null; }
+        if (spectateNextBtn != null) { spectateNextBtn.killAndErase(); spectateNextBtn = null; }
         spectateUiScene = null;
         if (spectateReturnZoom > 0f && Camera.main != null) {
             Camera.main.zoom(spectateReturnZoom);
@@ -10380,6 +10624,940 @@ public class Mp {
             mpMenuButton.visible = true;
             mpMenuButton.active = true;
         }
+    }
+
+    // ---------------------------------------------------------------- 暗影复活（实验性，协议 155）
+
+    /** 清空本机暗影复活状态（断线/回房间/换世界）。 */
+    private void resetShadowState() {
+        localShadowDeathPending = false;
+        localShadowSpawnRequested = false;
+        shadowReviveFailed = false;
+        spectateLocked = false;
+        deadSpectating = false;
+        pendingShadowReviveAt = 0L;
+        pendingShadowReviveDepth = Integer.MIN_VALUE;
+        pendingShadowReviveBranch = -1;
+        pendingShadowRevivePos = -1;
+        pendingShadowReviveSecond = -1;
+        lastDeadHostPulseAt = 0L;
+        removeDeadHostPulse();
+        localDeathDepth = Integer.MIN_VALUE;
+        localDeathBranch = -1;
+        localDeathPos = -1;
+        synchronized (activeShadows) {
+            activeShadows.clear();
+        }
+        shadowOwnerByMobId.clear();
+        shadowClassByMobId.clear();
+        knownShadowMobIds.clear();
+        localShadowDeadIds.clear();
+        shadowFirstSeenLogged.clear();
+    }
+
+    /**
+     * 当前是否具备暗影复活条件：联合对抗 + 房间内 + 至少一条有效连接。
+     * 房主独自在房间（connected=false）时退回原第零层重生流程，避免无人可救导致卡死。
+     */
+    public boolean isShadowReviveAvailable() {
+        // 第 0 层（营地）完全隔离、不同步怪物，暗影无法被队友看到/攻击，
+        // 因此第 0 层死亡继续沿用原来的第零层重生流程。
+        return isInRoom() && !Dungeon.daily && isCoopMode() && connected
+                && !isIsolatedFloor();
+    }
+
+    /** 本机玩家 id（房主为 0）。 */
+    private int selfPlayerId() {
+        return role == Role.HOST ? HOST_ID : myId;
+    }
+
+    /** 本机是否当前层的权威模拟端（房主或楼层主控）。 */
+    private boolean isLocalAuthorityClient() {
+        return role == Role.HOST || isLocalFloorMaster();
+    }
+
+    /**
+     * 联合对抗中房主死亡时，Actor/Hero 仍需继续推进本层世界。
+     * 只在“房主 + 联合对抗 + 暗影复活流程中”成立，单机行为不变。
+     */
+    public boolean shouldKeepLocalWorldRunningWhileDead() {
+        return role == Role.HOST && isCoopMode() && connected && isInRoom()
+                && localShadowDeathPending
+                && Dungeon.hero != null && !Dungeon.hero.isAlive();
+    }
+
+    /** 本机英雄真实死亡（由 Hero.reallyDie 调用，仅联合对抗生效）。 */
+    public void onLocalHeroReallyDied() {
+        if (!isShadowReviveAvailable()) return;
+        localShadowDeathPending = true;
+        localShadowSpawnRequested = false;
+        shadowReviveFailed = false;
+        pendingShadowReviveAt = 0L;
+        lastDeadHostPulseAt = 0L;
+        localDeathDepth = Dungeon.depth;
+        localDeathBranch = Dungeon.branch;
+        localDeathPos = Dungeon.hero != null ? Dungeon.hero.pos : -1;
+        syncLog("local hero died -> shadow pending d=%d b=%d pos=%d",
+                localDeathDepth, localDeathBranch, localDeathPos);
+    }
+
+    /**
+     * 暗影灵视是否对本机生效。只影响精灵渲染，不写 heroFOV / visited，
+     * 因此不会参与共享回合的自然视野判定。
+     */
+    public boolean isPlayerShadowRevealedToLocalHero() {
+        return !spectating && Dungeon.hero != null
+                && Dungeon.hero.buff(ShadowSight.class) != null;
+    }
+
+    /** 本机是否是这只暗影的权威模拟端（会真正行动/计时）。 */
+    public boolean isLocalShadowAuthority(PlayerShadow shadow) {
+        if (shadow == null || !isCoopMode() || !connected || !isInRoom()) return false;
+        if (shadow.mpMirror || shadow.mpFrozen) return false;
+        // 能参与 Actor 调度的暗影必然在当前层；不遍历 level.mobs，避免与渲染线程并发修改冲突。
+        if (Dungeon.level == null || shadow.pos < 0 || shadow.pos >= Dungeon.level.length()) {
+            return false;
+        }
+        return isLocalAuthorityClient();
+    }
+
+    private PlayerShadow findPlayerShadow(int mobId) {
+        if (Dungeon.level == null) return null;
+        for (Mob m : Dungeon.level.mobs) {
+            if (m instanceof PlayerShadow
+                    && (m.id() == mobId || m.mpNetId == mobId)) {
+                return (PlayerShadow) m;
+            }
+        }
+        return null;
+    }
+
+    /** 房主读回层档时清掉没有对应死亡玩家状态的暗影，避免重启后残留。 */
+    private void cleanupStalePlayerShadows(Level level) {
+        if (level == null || !isHost()) return;
+        ArrayList<Mob> remove = new ArrayList<>();
+        synchronized (activeShadows) {
+            for (Mob m : level.mobs.toArray(new Mob[0])) {
+                if (!(m instanceof PlayerShadow)) continue;
+                PlayerShadow ps = (PlayerShadow) m;
+                boolean known = activeShadows.containsKey(ps.id());
+                if (!known) {
+                    for (ShadowState s : activeShadows.values()) {
+                        if (s.deadPlayerId == ps.ownerPlayerId) {
+                            known = true;
+                            break;
+                        }
+                    }
+                }
+                if (!known) remove.add(ps);
+            }
+        }
+        for (Mob m : remove) {
+            level.mobs.remove(m);
+            Actor.remove(m);
+            if (m.sprite != null) m.sprite.killAndErase();
+        }
+        if (!remove.isEmpty()) {
+            syncWarn("removed %d stale player shadows", remove.size());
+        }
+    }
+
+    private static HeroClass heroClassOf(int ordinal) {
+        HeroClass[] values = HeroClass.values();
+        if (ordinal < 0 || ordinal >= values.length) return HeroClass.WARRIOR;
+        return values[ordinal];
+    }
+
+    private static ShadowGear snapshotItem(Item item, Object extra) {
+        ShadowGear g = new ShadowGear();
+        if (item == null) return g;
+        g.cls = item.getClass().getName();
+        g.level = item.level();
+        g.quantity = item.quantity();
+        if (extra != null) g.extra = extra.getClass().getName();
+        return g;
+    }
+
+    /** 死亡瞬间从本机英雄身上构建暗影生成请求。 */
+    private ShadowEventPayload buildShadowSpawnRequest() {
+        ShadowEventPayload ev = new ShadowEventPayload();
+        ev.sub = SHADOW_SPAWN_REQ;
+        ev.deadId = selfPlayerId();
+        ev.depth = localDeathDepth;
+        ev.branch = localDeathBranch;
+        ev.pos = localDeathPos;
+        ev.name = getMyName();
+        Hero h = Dungeon.hero;
+        if (h == null) return ev;
+        ev.heroClass = h.heroClass.ordinal();
+        ev.heroLevel = h.lvl;
+        ev.heroHT = h.HT;
+        try {
+            if (h.belongings.weapon() instanceof MeleeWeapon) {
+                MeleeWeapon w = (MeleeWeapon) h.belongings.weapon();
+                ev.weapon = snapshotItem(w, w.enchantment);
+            }
+        } catch (Throwable ignored) {}
+        try {
+            Armor a = h.belongings.armor();
+            if (a != null) ev.armor = snapshotItem(a, a.glyph);
+        } catch (Throwable ignored) {}
+        try {
+            Wand best = null;
+            for (Wand w : h.belongings.getAllItems(Wand.class)) {
+                if (w == null) continue;
+                if (best == null || w.level() > best.level()) best = w;
+            }
+            if (best != null) ev.wand = snapshotItem(best, null);
+        } catch (Throwable ignored) {}
+        try {
+            MissileWeapon best = null;
+            for (MissileWeapon m : h.belongings.getAllItems(MissileWeapon.class)) {
+                if (m == null || m.quantity() <= 0) continue;
+                if (best == null || m.level() > best.level()) best = m;
+            }
+            if (best != null) ev.missile = snapshotItem(best, null);
+        } catch (Throwable ignored) {}
+        return ev;
+    }
+
+    /** 死亡帧发出后向房主请求生成暗影（每名玩家只发一次）。 */
+    private void requestLocalShadowSpawn() {
+        if (!isShadowReviveAvailable() || !localShadowDeathPending
+                || localShadowSpawnRequested) return;
+        if (Dungeon.hero == null || Dungeon.hero.isAlive()) return;
+        localShadowSpawnRequested = true;
+        ShadowEventPayload ev = buildShadowSpawnRequest();
+        if (isHost()) {
+            handleHostShadowSpawnRequest(ev, HOST_ID);
+        } else {
+            try {
+                sendToAll(Proto.SHADOW_EVENT, encodeShadowEvent(ev));
+            } catch (Throwable t) {
+                syncWarn("shadow spawn request failed: %s", t.getMessage());
+            }
+        }
+    }
+
+    /** 房主：决定由谁生成暗影（自己/楼层主控），找不到存活主控则放弃。 */
+    private void handleHostShadowSpawnRequest(ShadowEventPayload ev, int deadId) {
+        if (!isHost() || ev == null || !isCoopMode()) return;
+        if (ev.depth == Dungeon.depth && ev.branch == Dungeon.branch && Dungeon.level != null) {
+            spawnPlayerShadow(ev);
+            return;
+        }
+        int owner = floorOwnerOf(ev.depth, ev.branch);
+        if (owner > 0 && owner != deadId) {
+            Peer master = findPeerById(owner);
+            if (master != null && master.gotState && master.hp > 0 && !master.proxyDead) {
+                try {
+                    sendTo(master, Proto.SHADOW_EVENT, encodeShadowEvent(ev));
+                    syncLog("shadow spawn routed to floor master id=%d d=%d b=%d",
+                            owner, ev.depth, ev.branch);
+                    return;
+                } catch (Throwable ignored) {}
+            }
+        }
+        // 死亡层没有存活的模拟端：暗影无法出现（例如独自死在其他层）。
+        // 通知死者退回原死亡界面（之后仍可用“重生”从第 0 层重开）。
+        ShadowEventPayload fail = new ShadowEventPayload();
+        fail.sub = SHADOW_SPAWN_FAILED;
+        fail.deadId = deadId;
+        fail.name = ev.name == null ? "" : ev.name;
+        fail.depth = ev.depth;
+        fail.branch = ev.branch;
+        fail.pos = ev.pos;
+        Peer dead = findPeerById(deadId);
+        if (dead != null) {
+            try {
+                sendTo(dead, Proto.SHADOW_EVENT, encodeShadowEvent(fail));
+            } catch (Throwable ignored) {}
+        } else if (deadId == HOST_ID) {
+            applyShadowEventLocally(fail);
+        }
+        syncWarn("shadow spawn dropped: no living authority d=%d b=%d dead=%d",
+                ev.depth, ev.branch, deadId);
+    }
+
+    /**
+     * 复活落点：优先暗影死亡格，其次死亡格，再找相邻自由格，最后层入口。
+     * 所有候选都必须可站立且没有其他角色占用。
+     */
+    private int safeReviveCell(int preferred, int fallback) {
+        if (Dungeon.level == null) return -1;
+        int len = Dungeon.level.length();
+        if (isFreeReviveCell(preferred, len)) return preferred;
+        if (isFreeReviveCell(fallback, len)) return fallback;
+        int base = fallback >= 0 && fallback < len ? fallback
+                : (preferred >= 0 && preferred < len ? preferred : -1);
+        if (base >= 0) {
+            for (int ofs : PathFinder.NEIGHBOURS8) {
+                int c = base + ofs;
+                if (isFreeReviveCell(c, len)) return c;
+            }
+        }
+        int entrance = Dungeon.level.entrance();
+        return entrance >= 0 && entrance < len ? entrance : Math.max(0, base);
+    }
+
+    private boolean isFreeReviveCell(int cell, int len) {
+        return Dungeon.level != null && cell >= 0 && cell < len
+                && (Dungeon.level.passable[cell] || Dungeon.level.avoid[cell])
+                && Actor.findChar(cell) == null;
+    }
+
+    private int safeShadowCell(int preferred) {
+        if (Dungeon.level == null) return -1;
+        if (preferred >= 0 && preferred < Dungeon.level.length()
+                && (Dungeon.level.passable[preferred] || Dungeon.level.avoid[preferred])
+                && Actor.findChar(preferred) == null) {
+            return preferred;
+        }
+        if (preferred >= 0) {
+            for (int ofs : PathFinder.NEIGHBOURS8) {
+                int c = preferred + ofs;
+                if (c < 0 || c >= Dungeon.level.length()) continue;
+                if ((Dungeon.level.passable[c] || Dungeon.level.avoid[c])
+                        && Actor.findChar(c) == null) {
+                    return c;
+                }
+            }
+        }
+        return Dungeon.level.entrance();
+    }
+
+    private MeleeWeapon buildShadowWeapon(ShadowGear g) {
+        if (g == null || g.cls == null || g.cls.isEmpty()) return null;
+        try {
+            Object raw = Reflection.newInstance(Class.forName(g.cls));
+            if (!(raw instanceof MeleeWeapon)) return null;
+            MeleeWeapon w = (MeleeWeapon) raw;
+            w.level(Math.max(0, g.level));
+            if (g.extra != null && !g.extra.isEmpty()) {
+                Object e = Reflection.newInstance(Class.forName(g.extra));
+                if (e instanceof Weapon.Enchantment) {
+                    w.enchant((Weapon.Enchantment) e);
+                }
+            }
+            w.identify();
+            return w;
+        } catch (Throwable t) {
+            syncWarn("shadow weapon build failed %s: %s", g.cls, t.getMessage());
+            return null;
+        }
+    }
+
+    private Armor buildShadowArmor(ShadowGear g) {
+        if (g == null || g.cls == null || g.cls.isEmpty()) return null;
+        try {
+            Object raw = Reflection.newInstance(Class.forName(g.cls));
+            if (!(raw instanceof Armor)) return null;
+            Armor a = (Armor) raw;
+            a.level(Math.max(0, g.level));
+            if (g.extra != null && !g.extra.isEmpty()) {
+                Object e = Reflection.newInstance(Class.forName(g.extra));
+                if (e instanceof Armor.Glyph) {
+                    a.inscribe((Armor.Glyph) e);
+                }
+            }
+            a.identify();
+            return a;
+        } catch (Throwable t) {
+            syncWarn("shadow armor build failed %s: %s", g.cls, t.getMessage());
+            return null;
+        }
+    }
+
+    private Wand buildShadowWand(ShadowGear g) {
+        if (g == null || g.cls == null || g.cls.isEmpty()) return null;
+        try {
+            Object raw = Reflection.newInstance(Class.forName(g.cls));
+            if (!(raw instanceof Wand)) return null;
+            Wand w = (Wand) raw;
+            w.level(Math.max(0, g.level));
+            w.updateLevel();
+            w.curCharges = Math.min(10, w.maxCharges);
+            w.identify();
+            return w;
+        } catch (Throwable t) {
+            syncWarn("shadow wand build failed %s: %s", g.cls, t.getMessage());
+            return null;
+        }
+    }
+
+    private MissileWeapon buildShadowMissile(ShadowGear g) {
+        if (g == null || g.cls == null || g.cls.isEmpty()) return null;
+        try {
+            Object raw = Reflection.newInstance(Class.forName(g.cls));
+            if (!(raw instanceof MissileWeapon)) return null;
+            MissileWeapon m = (MissileWeapon) raw;
+            m.level(Math.max(0, g.level));
+            m.quantity(Math.max(1, g.quantity));
+            m.identify();
+            return m;
+        } catch (Throwable t) {
+            syncWarn("shadow missile build failed %s: %s", g.cls, t.getMessage());
+            return null;
+        }
+    }
+
+    /**
+     * 权威端：真正生成暗影并广播 SHADOW_SPAWN。
+     * 必须在渲染线程调用（GameScene.add / UI 日志）。
+     */
+    private void spawnPlayerShadow(ShadowEventPayload ev) {
+        if (ev == null || Dungeon.level == null || !isCoopMode()) return;
+        if (!Actor.idle()) {
+            // 不在 Actor 空闲窗口：下一帧重试，避免与 Actor 线程并发改 mobs/Actor。
+            final ShadowEventPayload retry = ev;
+            Game.runOnRenderThread(() -> spawnPlayerShadow(retry));
+            return;
+        }
+        if (ev.depth != Dungeon.depth || ev.branch != Dungeon.branch) return;
+        if (localShadowDeadIds.contains(ev.deadId)) return;
+        if (isHost()) {
+            synchronized (activeShadows) {
+                for (ShadowState s : activeShadows.values()) {
+                    if (s.deadPlayerId == ev.deadId) return;
+                }
+            }
+        }
+        PlayerShadow shadow = new PlayerShadow();
+        shadow.ownerPlayerId = ev.deadId;
+        shadow.ownerName = ev.name == null ? "" : ev.name;
+        shadow.deathDepth = ev.depth;
+        shadow.deathBranch = ev.branch;
+        shadow.deathPos = ev.pos;
+        shadow.heroClass = heroClassOf(ev.heroClass);
+        shadow.applySnapshot(buildShadowWeapon(ev.weapon), buildShadowArmor(ev.armor),
+                buildShadowWand(ev.wand), buildShadowMissile(ev.missile));
+        shadow.HP = shadow.HT = Math.max(20, ev.heroHT / 2);
+        shadow.pos = safeShadowCell(ev.pos);
+        if (shadow.pos < 0) return;
+        shadow.state = shadow.HUNTING;
+        // 新怪物的 time 必须保持默认 0，交给 GameScene.add → Actor.add 设为“当前时间”；
+        // 先 timeToNow() 会让 Actor.add 再加一次 now，导致暗影几十回合后才行动。
+        int mobId = shadow.id();
+
+        localShadowDeadIds.add(ev.deadId);
+        ev.sub = SHADOW_SPAWN;
+        ev.mobId = mobId;
+        ev.pos = shadow.pos;
+        ev.depth = Dungeon.depth;
+        ev.branch = Dungeon.branch;
+        ev.heroClass = shadow.heroClass.ordinal();
+
+        GameScene.add(shadow);
+        applyShadowEventLocally(ev);
+        if (isHost()) {
+            ShadowState s = new ShadowState();
+            s.deadPlayerId = ev.deadId;
+            s.deadPlayerName = shadow.ownerName;
+            s.mobId = mobId;
+            s.depth = ev.depth;
+            s.branch = ev.branch;
+            s.pos = ev.pos;
+            synchronized (activeShadows) {
+                activeShadows.put(mobId, s);
+            }
+        }
+        try {
+            sendToAll(Proto.SHADOW_EVENT, encodeShadowEvent(ev));
+        } catch (Throwable t) {
+            syncWarn("shadow spawn broadcast failed: %s", t.getMessage());
+        }
+        syncLog("player shadow spawned dead=%d mob=%d d=%d b=%d pos=%d autority=%s",
+                ev.deadId, mobId, ev.depth, ev.branch, ev.pos,
+                isHost() ? "host" : "floor-master");
+    }
+
+    /** 接收 SHADOW_EVENT：房主路由/转发，其他端应用。 */
+    private void handleShadowEventFrame(Peer from, byte[] data) {
+        ShadowEventPayload ev;
+        try {
+            ev = decodeShadowEvent(data);
+        } catch (Throwable t) {
+            return;
+        }
+        if (ev == null) return;
+
+        if (isHost()) {
+            if (ev.sub == SHADOW_SPAWN_REQ) {
+                if (from == null || from.id != ev.deadId) return;
+                // 只有已死亡的玩家才能请求生成暗影（DEATH 帧先把 proxyDead 置真）。
+                if (!from.proxyDead && from.hp > 0) {
+                    syncWarn("shadow spawn req rejected: sender id=%d is alive", from.id);
+                    return;
+                }
+                final ShadowEventPayload req = ev;
+                Game.runOnRenderThread(() -> handleHostShadowSpawnRequest(req, req.deadId));
+                return;
+            }
+            // 只接受该层权威端（楼层主控）发出的暗影事件；房主自己的层由
+            // 房主直接生成，不允许访客伪造出生/击杀/失败。
+            if (floorOwnerOf(ev.depth, ev.branch) != from.id) {
+                syncWarn("shadow event rejected from=%d d=%d b=%d owner=%d",
+                        from.id, ev.depth, ev.branch, floorOwnerOf(ev.depth, ev.branch));
+                return;
+            }
+            final ShadowEventPayload rev = ev;
+            synchronized (activeShadows) {
+                if (ev.sub == SHADOW_SPAWN) {
+                    if (!activeShadows.containsKey(ev.mobId)) {
+                        ShadowState s = new ShadowState();
+                        s.deadPlayerId = ev.deadId;
+                        s.deadPlayerName = ev.name == null ? "" : ev.name;
+                        s.mobId = ev.mobId;
+                        s.depth = ev.depth;
+                        s.branch = ev.branch;
+                        s.pos = ev.pos;
+                        s.timerStarted = false;
+                        activeShadows.put(ev.mobId, s);
+                    }
+                } else if (ev.sub == SHADOW_FIRST_SEEN) {
+                    ShadowState s = activeShadows.get(ev.mobId);
+                    if (s != null) s.timerStarted = true;
+                } else if (ev.sub == SHADOW_FAILED || ev.sub == SHADOW_DEFEATED) {
+                    activeShadows.remove(ev.mobId);
+                }
+            }
+            Game.runOnRenderThread(() -> applyShadowEventLocally(rev));
+            try {
+                if (from != null) {
+                    sendToOthers(from, Proto.SHADOW_EVENT, encodeShadowEvent(ev));
+                } else {
+                    sendToAll(Proto.SHADOW_EVENT, encodeShadowEvent(ev));
+                }
+            } catch (Throwable ignored) {}
+            return;
+        }
+
+        if (ev.sub == SHADOW_SPAWN_REQ) {
+            // 房主把生成请求转发给本楼层主控。
+            final ShadowEventPayload req = ev;
+            if (isLocalFloorMaster()
+                    && ev.depth == Dungeon.depth && ev.branch == Dungeon.branch) {
+                Game.runOnRenderThread(() -> spawnPlayerShadow(req));
+            } else {
+                // 本机不是该层主控/层已变化：明确回失败，避免死者永久锁定观战。
+                ShadowEventPayload fail = new ShadowEventPayload();
+                fail.sub = SHADOW_SPAWN_FAILED;
+                fail.deadId = ev.deadId;
+                fail.name = ev.name;
+                fail.depth = ev.depth;
+                fail.branch = ev.branch;
+                fail.pos = ev.pos;
+                try {
+                    sendToAll(Proto.SHADOW_EVENT, encodeShadowEvent(fail));
+                } catch (Throwable ignored) {}
+            }
+            return;
+        }
+        final ShadowEventPayload rev = ev;
+        Game.runOnRenderThread(() -> applyShadowEventLocally(rev));
+    }
+
+    /** 应用暗影事件到本机（渲染线程）：播报、灵视、复活倒计时/失败处理。 */
+    private void applyShadowEventLocally(ShadowEventPayload ev) {
+        if (ev == null) return;
+        if (!Actor.idle()) {
+            final ShadowEventPayload retry = ev;
+            Game.runOnRenderThread(() -> applyShadowEventLocally(retry));
+            return;
+        }
+        switch (ev.sub) {
+            case SHADOW_SPAWN: {
+                boolean first = knownShadowMobIds.add(ev.mobId);
+                shadowOwnerByMobId.put(ev.mobId, ev.deadId);
+                shadowClassByMobId.put(ev.mobId, heroClassOf(ev.heroClass).name());
+                if (!first) break;
+                String nm = displayName(ev.name);
+                if (ev.deadId == selfPlayerId()) {
+                    deathNotice(Messages.get(Mp.class, "shadow_player_died_self"));
+                } else {
+                    deathNotice(Messages.get(Mp.class, "shadow_player_died", nm));
+                    if (Dungeon.hero != null && Dungeon.hero.isAlive()) {
+                        Buff.affect(Dungeon.hero, ShadowSight.class, ShadowSight.DURATION);
+                        Dungeon.observe();
+                        GameScene.updateFog();
+                    }
+                }
+                // 镜像可能先于事件创建：立即补一次显形。
+                if (Dungeon.level != null) {
+                    for (Mob m : Dungeon.level.mobs) {
+                        if (m instanceof PlayerShadow
+                                && (m.id() == ev.mobId || m.mpNetId == ev.mobId)) {
+                            ((PlayerShadow) m).updateRevealVisibility();
+                        }
+                    }
+                }
+                break;
+            }
+            case SHADOW_FIRST_SEEN: {
+                if (shadowFirstSeenLogged.add(ev.mobId)) {
+                    addMpLogLine(Messages.get(Mp.class, "shadow_first_seen",
+                            displayName(ev.name), PlayerShadow.REVIVE_TURNS), MPLOG_WARNING);
+                }
+                PlayerShadow s = findPlayerShadow(ev.mobId);
+                if (s != null && isLocalShadowAuthority(s)) {
+                    s.startReviveTimer();
+                }
+                break;
+            }
+            case SHADOW_FAILED: {
+                addMpLogLine(Messages.get(Mp.class, "shadow_revive_failed",
+                        displayName(ev.name)), MPLOG_NEGATIVE);
+                shadowOwnerByMobId.remove(ev.mobId);
+                localShadowDeadIds.remove(ev.deadId);
+                if (ev.deadId == selfPlayerId()) {
+                    onLocalShadowReviveFailed(ev);
+                }
+                break;
+            }
+            case SHADOW_DEFEATED: {
+                addMpLogLine(Messages.get(Mp.class, "shadow_defeated",
+                        displayName(ev.name)), MPLOG_POSITIVE);
+                shadowOwnerByMobId.remove(ev.mobId);
+                localShadowDeadIds.remove(ev.deadId);
+                if (ev.deadId == selfPlayerId()) {
+                    scheduleLocalShadowRevive(ev);
+                }
+                break;
+            }
+            case SHADOW_SPAWN_FAILED: {
+                addMpLogLine(Messages.get(Mp.class, "shadow_spawn_failed"), MPLOG_NEGATIVE);
+                if (ev.deadId == selfPlayerId()) {
+                    onLocalShadowSpawnFailed();
+                }
+                break;
+            }
+            default:
+                break;
+        }
+    }
+
+    /** 权威端：暗影被击杀 → 广播 SHADOW_DEFEATED。 */
+    public void onPlayerShadowDefeated(PlayerShadow shadow) {
+        if (shadow == null || !isCoopMode() || !connected || !isInRoom()) return;
+        if (!isLocalShadowAuthority(shadow)) return;
+        ShadowEventPayload ev = new ShadowEventPayload();
+        ev.sub = SHADOW_DEFEATED;
+        ev.deadId = shadow.ownerPlayerId;
+        ev.mobId = shadow.id();
+        ev.depth = Dungeon.depth;
+        ev.branch = Dungeon.branch;
+        ev.pos = shadow.pos;
+        ev.name = shadow.ownerName;
+        if (isHost()) {
+            synchronized (activeShadows) {
+                activeShadows.remove(ev.mobId);
+            }
+        }
+        Game.runOnRenderThread(() -> applyShadowEventLocally(ev));
+        try {
+            sendToAll(Proto.SHADOW_EVENT, encodeShadowEvent(ev));
+        } catch (Throwable t) {
+            syncWarn("shadow defeated broadcast failed: %s", t.getMessage());
+        }
+        syncLog("player shadow defeated dead=%d mob=%d pos=%d",
+                ev.deadId, ev.mobId, ev.pos);
+    }
+
+    /** 权威端：暗影 50 回合内未被击败 → 广播 SHADOW_FAILED 并移除暗影。 */
+    public void onPlayerShadowTimedOut(PlayerShadow shadow) {
+        if (shadow == null || !isCoopMode() || !connected || !isInRoom()) return;
+        if (!isLocalShadowAuthority(shadow)) return;
+        if (!shadow.markResolved()) return;
+        ShadowEventPayload ev = new ShadowEventPayload();
+        ev.sub = SHADOW_FAILED;
+        ev.deadId = shadow.ownerPlayerId;
+        ev.mobId = shadow.id();
+        ev.depth = shadow.deathDepth;
+        ev.branch = shadow.deathBranch;
+        ev.pos = shadow.deathPos;
+        ev.name = shadow.ownerName;
+        if (isHost()) {
+            synchronized (activeShadows) {
+                activeShadows.remove(ev.mobId);
+            }
+        }
+        Game.runOnRenderThread(() -> applyShadowEventLocally(ev));
+        try {
+            sendToAll(Proto.SHADOW_EVENT, encodeShadowEvent(ev));
+        } catch (Throwable t) {
+            syncWarn("shadow failed broadcast failed: %s", t.getMessage());
+        }
+        shadow.die(null);
+        syncLog("player shadow timeout dead=%d mob=%d", ev.deadId, ev.mobId);
+    }
+
+    private ShadowEventPayload firstSeenPayload(ShadowState s) {
+        ShadowEventPayload ev = new ShadowEventPayload();
+        ev.sub = SHADOW_FIRST_SEEN;
+        ev.deadId = s.deadPlayerId;
+        ev.mobId = s.mobId;
+        ev.depth = s.depth;
+        ev.branch = s.branch;
+        ev.pos = s.pos;
+        ev.name = s.deadPlayerName;
+        return ev;
+    }
+
+    /** 房主：每 200ms 用自然视野/访客上报判断暗影是否首次被看到。 */
+    private void tickPlayerShadows() {
+        if (!isHost() || !isCoopMode() || !connected) return;
+        if (!Actor.idle()) return;
+        long now = System.currentTimeMillis();
+        if (now - lastShadowTickAt < SHADOW_TICK_MS) return;
+        lastShadowTickAt = now;
+        ArrayList<ShadowState> states;
+        synchronized (activeShadows) {
+            states = new ArrayList<>(activeShadows.values());
+        }
+        for (ShadowState s : states) {
+            if (s.timerStarted) {
+                // 首次看到重复广播 3 次：权威端切层/场景重建时可能漏收一次，
+                // 漏收会让 50 回合失败计时永远不启动。
+                if (s.firstSeenSends < 3 && now - s.firstSeenSentAt >= 2000L) {
+                    s.firstSeenSends++;
+                    s.firstSeenSentAt = now;
+                    ShadowEventPayload ev = firstSeenPayload(s);
+                    Game.runOnRenderThread(() -> applyShadowEventLocally(ev));
+                    try {
+                        sendToAll(Proto.SHADOW_EVENT, encodeShadowEvent(ev));
+                    } catch (Throwable t) {
+                        syncWarn("shadow first-seen resend failed: %s", t.getMessage());
+                    }
+                }
+                continue;
+            }
+            boolean seen = false;
+            // 房主自己的自然视野（灵视/暗影灵视不算）。
+            if (s.depth == Dungeon.depth && s.branch == Dungeon.branch
+                    && Dungeon.level != null && Dungeon.hero != null
+                    && Dungeon.hero.isAlive() && !spectating) {
+                PlayerShadow m = findPlayerShadow(s.mobId);
+                if (m != null && m.pos >= 0) {
+                    boolean[] nf = Dungeon.level.computeNaturalFov(Dungeon.hero, naturalFovCache);
+                    if (m.pos < nf.length && nf[m.pos]) seen = true;
+                }
+            }
+            // 访客上报的自然视野。
+            if (!seen) {
+                synchronized (peers) {
+                    for (Peer p : peers) {
+                        if (p.id <= 0 || spectatingPeers.contains(p.id)) continue;
+                        if (p.hp <= 0 || p.proxyDead) continue;
+                        if (p.visAt <= 0 || now - p.visAt > VIS_REPORT_STALE_MS) continue;
+                        if (p.visDepth != s.depth || p.visBranch != s.branch) continue;
+                        if (p.visIds == null) continue;
+                        for (int id : p.visIds) {
+                            if (id == s.mobId) {
+                                seen = true;
+                                break;
+                            }
+                        }
+                        if (seen) break;
+                    }
+                }
+            }
+            if (!seen) continue;
+            s.timerStarted = true;
+            s.firstSeenSends = 1;
+            s.firstSeenSentAt = now;
+            ShadowEventPayload ev = firstSeenPayload(s);
+            Game.runOnRenderThread(() -> applyShadowEventLocally(ev));
+            try {
+                sendToAll(Proto.SHADOW_EVENT, encodeShadowEvent(ev));
+            } catch (Throwable t) {
+                syncWarn("shadow first-seen broadcast failed: %s", t.getMessage());
+            }
+            syncLog("shadow first seen mob=%d dead=%d", s.mobId, s.deadPlayerId);
+        }
+    }
+
+    /**
+     * 房主死亡后的世界心跳：自由探索时每 1 秒把世界时间推进 1。
+     * 正常情况下由活着的英雄“等待输入时返回 false”提供节流；房主死亡后
+     * 英雄已被移出 Actor，如果没有心跳，Actor 线程会全速空转，怪物/暗影
+     * 的 50 回合会瞬间烧完，且 Actor.idle() 长期为 false 导致同步停摆。
+     */
+    private void tickDeadHostHeartbeat() {
+        if (!shouldKeepLocalWorldRunningWhileDead()) {
+            removeDeadHostPulse();
+            return;
+        }
+        // 共享回合由访客代理的行动/等待推进时间，心跳 Actor 先停到远期。
+        if (isCombatShared()) {
+            if (deadHostPulse != null) deadHostPulse.park();
+            return;
+        }
+        if (!Actor.idle()) return;
+        long now = System.currentTimeMillis();
+        if (now - lastDeadHostPulseAt < DEAD_HOST_PULSE_MS) return;
+        lastDeadHostPulseAt = now;
+        if (deadHostPulse == null) {
+            deadHostPulse = new DeadHostPulse();
+        }
+        // Actor.clear()（换层/读档）会移除心跳；Actor.add 是幂等的，补回即可。
+        Actor.add(deadHostPulse);
+        deadHostPulse.activate();
+    }
+
+    private void removeDeadHostPulse() {
+        if (deadHostPulse != null) {
+            Actor.remove(deadHostPulse);
+            deadHostPulse = null;
+        }
+    }
+
+    /** 死亡后自动进入观战（锁定），并处理复活倒计时。 */
+    private void tickLocalShadowDeath() {
+        if (!localShadowDeathPending) return;
+        long now = System.currentTimeMillis();
+        if (spectating && deadSpectating && now - lastDeadSpectateTryAt >= 1500L) {
+            // 被观战者死亡/房主拒绝了观战请求：退出后重新随机选人。
+            if (!spectateTargetAliveLocally()) {
+                lastDeadSpectateTryAt = now;
+                stopSpectatingInternal();
+            }
+        }
+        // 复活失败后不再自动把玩家拉回观战：失败时若被恢复到死亡层，会补一次观战，
+        // 之后玩家主动退出观战就允许离开（通过联机菜单回房间）。
+        if (!spectating && !shadowReviveFailed && connected && isCoopMode()) {
+            if (now - lastDeadSpectateTryAt >= 1500L) {
+                lastDeadSpectateTryAt = now;
+                ArrayList<Integer> ids = spectateCandidateIds(true);
+                if (!ids.isEmpty()) {
+                    int target = ids.get(Random.Int(ids.size()));
+                    startSpectatingInternal(target, true, !shadowReviveFailed);
+                }
+            }
+        }
+        if (pendingShadowReviveAt > 0L) {
+            long at = pendingShadowReviveAt;
+            now = System.currentTimeMillis();
+            if (now >= at) {
+                completeLocalShadowRevive();
+            } else {
+                int sec = (int) ((at - now + 999L) / 1000L);
+                if (sec != pendingShadowReviveSecond && sec > 0) {
+                    pendingShadowReviveSecond = sec;
+                    addMpLogLine(Messages.get(Mp.class, "shadow_revive_countdown",
+                            getMyName(), sec), MPLOG_EVENT);
+                }
+            }
+        }
+    }
+
+    private void scheduleLocalShadowRevive(ShadowEventPayload ev) {
+        if (!localShadowDeathPending) return;
+        // 已进入复活倒计时或已经判定失败：忽略重复/晚到的击败事件。
+        if (pendingShadowReviveAt > 0L || shadowReviveFailed) return;
+        pendingShadowReviveAt = System.currentTimeMillis() + SHADOW_REVIVE_DELAY_MS;
+        pendingShadowReviveDepth = ev.depth;
+        pendingShadowReviveBranch = ev.branch;
+        pendingShadowRevivePos = ev.pos;
+        pendingShadowReviveSecond = 3;
+        spectateLocked = true;
+        syncLog("local shadow defeated -> revive in %d ms pos=%d",
+                SHADOW_REVIVE_DELAY_MS, ev.pos);
+    }
+
+    /** 3 秒倒计时结束：清 buff、金币减半、在暗影位置复活。 */
+    private void completeLocalShadowRevive() {
+        if (pendingShadowReviveAt <= 0L) return;
+        // 复活会改英雄/Actor/精灵：等 Actor 线程空闲窗口执行。
+        if (!Actor.idle()) return;
+        pendingShadowReviveAt = 0L;
+        pendingShadowReviveSecond = -1;
+        if (Dungeon.hero == null) return;
+        if (spectating) stopSpectatingInternal();
+        if (Dungeon.level == null) return;
+
+        int cell = safeReviveCell(pendingShadowRevivePos, localDeathPos);
+        Dungeon.hero.pos = cell;
+        Dungeon.hero.HP = Math.max(1, Dungeon.hero.HT / 2);
+        Dungeon.hero.ready = true;
+        Dungeon.hero.timeToNow();
+        // 清空生前全部 buff（保留天赋计数器/default buff），再补默认 buff。
+        Dungeon.hero.live();
+        // 真正死亡时 Char.die → destroy 会把英雄移出 Actor 调度；
+        // 同一层复活不会经过 Dungeon.switchLevel，这里必须重新加入。
+        Actor.add(Dungeon.hero);
+        Dungeon.hero.timeToNow();
+        Dungeon.gold = Math.max(0, Dungeon.gold / 2);
+        if (Dungeon.hero.sprite != null) {
+            Dungeon.hero.sprite.place(cell);
+            // 必须清掉 die 动画状态，否则复活后第一次攻击/交互回调永不触发。
+            Dungeon.hero.sprite.reviveFromDeath();
+        }
+        localShadowDeathPending = false;
+        localShadowSpawnRequested = false;
+        deadSpectating = false;
+        shadowReviveFailed = false;
+        spectateLocked = false;
+        lastDeadHostPulseAt = 0L;
+        removeDeadHostPulse();
+        pendingShadowReviveDepth = Integer.MIN_VALUE;
+        pendingShadowReviveBranch = -1;
+        pendingShadowRevivePos = -1;
+        systemNotice(Messages.get(Mp.class, "shadow_revived_self"));
+        Dungeon.observe();
+        GameScene.updateFog();
+        GameScene.afterObserve();
+        syncLog("local hero revived by shadow at pos=%d gold=%d", cell, Dungeon.gold);
+    }
+
+    /**
+     * 暗影无法生成（死亡层没有存活模拟端）：退回原死亡界面，
+     * 玩家仍可用“重生”按钮从第 0 层重开。
+     */
+    private void onLocalShadowSpawnFailed() {
+        if (!localShadowDeathPending) return;
+        localShadowDeathPending = false;
+        localShadowSpawnRequested = false;
+        shadowReviveFailed = false;
+        spectateLocked = false;
+        pendingShadowReviveAt = 0L;
+        if (spectating) stopSpectatingInternal();
+        Hero.dropItemsOnFinalDeath(localDeathPos);
+        Dungeon.observe();
+        GameScene.updateFog();
+        // 延迟一帧，等观战退出触发的场景切换完成后再显示死亡界面。
+        Game.runOnRenderThread(GameScene::gameOver);
+        syncLog("local shadow spawn failed; fallback to game over");
+    }
+
+    /** 复活失败：解锁观战、把保留的物品掉在死亡位置，并继续保持观战。 */
+    private void onLocalShadowReviveFailed(ShadowEventPayload ev) {
+        if (!localShadowDeathPending || shadowReviveFailed) return;
+        // 已经进入 3 秒复活倒计时：晚到的失败事件不能把成功改判为失败。
+        if (pendingShadowReviveAt > 0L) return;
+        shadowReviveFailed = true;
+        spectateLocked = false;
+        pendingShadowReviveAt = 0L;
+        pendingShadowReviveSecond = -1;
+        boolean needRestore = spectating && Dungeon.level != null
+                && (Dungeon.depth != localDeathDepth || Dungeon.branch != localDeathBranch);
+        if (needRestore) {
+            stopSpectatingInternal();
+        }
+        Hero.dropItemsOnFinalDeath(localDeathPos);
+        deathNotice(Messages.get(Mp.class, "shadow_revive_failed_self"));
+        if (Dungeon.hero != null) {
+            Dungeon.observe();
+            GameScene.updateFog();
+            GameScene.afterObserve();
+        }
+        // 若失败时因跨层观战被恢复到死亡层，补一次观战（已解锁，可再退出）。
+        if (!spectating && connected && isCoopMode()) {
+            ArrayList<Integer> ids = spectateCandidateIds(true);
+            if (!ids.isEmpty()) {
+                startSpectatingInternal(ids.get(Random.Int(ids.size())), true, false);
+            }
+        }
+        syncLog("local shadow revive failed; items dropped pos=%d", localDeathPos);
     }
 
     /** 菜单「标点」：等待玩家点击地图。 */
@@ -10567,6 +11745,10 @@ public class Mp {
         pendingFreshDepth = -1;
         pendingFreshBranch = -1;
         if (level == null) return;
+        // 房主读回层档时清掉没有对应死亡玩家状态的暗影（重启/回房间后的残留）。
+        if (role == Role.HOST && Dungeon.level == level) {
+            cleanupStalePlayerShadows(level);
+        }
 
         if (isCoopMode()) {
             // 大同步线：房主每次换层完成后广播当前层快照。
@@ -12270,6 +13452,8 @@ public class Mp {
         synchronized (peers) {
             for (Peer p : peers) {
                 if (!p.versionOk || !p.gotState || !p.joinedGame || p.id <= 0) continue;
+                // 死亡/观战中的玩家不能担任楼层主控（否则该层世界会随着死者停下）。
+                if (p.proxyDead || p.hp == 0) continue;
                 if (p.remoteDepth < 0) continue;
                 if (isIsolatedDepth(p.remoteDepth, Math.max(0, p.remoteBranch))) continue;
                 int code = p.remoteDepth + 1000 * Math.max(0, p.remoteBranch);
@@ -15742,6 +16926,16 @@ public class Mp {
                 }
                 mirror.mpNetId = id;
                 mirror.mpOwner = owner;
+                if (mirror instanceof PlayerShadow) {
+                    String hc = shadowClassByMobId.get(id);
+                    if (hc != null) {
+                        try {
+                            ((PlayerShadow) mirror).heroClass = HeroClass.valueOf(hc);
+                        } catch (Throwable ignored) {}
+                    }
+                    Integer ownerId = shadowOwnerByMobId.get(id);
+                    if (ownerId != null) ((PlayerShadow) mirror).ownerPlayerId = ownerId;
+                }
                 mirror.alignment = alignmentFromOrdinal(ms.align == null ? 0 : ms.align[i]);
                 mirror.pos = ms.pos[i];
                 guestMobMirrors.put(id, mirror);
@@ -15803,6 +16997,9 @@ public class Mp {
                 if (ownerChanged) {
                     setMirrorOwnership(mirror, owner, false);
                 }
+            }
+            if (mirror instanceof PlayerShadow) {
+                ((PlayerShadow) mirror).updateRevealVisibility();
             }
             if (!(mirror.mpOwner == myId && myId > 0)
                     && (mirror.isAlive() == false || mirror.HP <= 0)) {
@@ -18065,6 +19262,18 @@ public class Mp {
                 ids.add(mirror.mpNetId);
             }
         }
+        // 楼层主控本地是真怪物（没有 mirrors）：额外上报自己自然视野内的暗影，
+        // 否则房主永远收不到“首次看到”，50 回合失败计时不会启动。
+        if (isLocalFloorMaster()) {
+            for (Mob mob : Dungeon.level.mobs) {
+                if (!(mob instanceof PlayerShadow) || !mob.isAlive()) continue;
+                int p = mob.pos;
+                if (p >= 0 && p < naturalFovCache.length && naturalFovCache[p]
+                        && !ids.contains(mob.id())) {
+                    ids.add(mob.id());
+                }
+            }
+        }
         int[] arr = new int[ids.size()];
         for (int i = 0; i < arr.length; i++) arr[i] = ids.get(i);
         myVisibleMobIds = arr;
@@ -18296,9 +19505,15 @@ public class Mp {
         HashMap<Integer, Integer> newOwners = new HashMap<>();
         for (Integer id : existing) {
             int owner = 0;
+            // 暗影固定由权威端（房主/楼层主控）模拟，不随“谁看见”转移所有权，
+            // 否则 50 回合计数会在不同客户端之间跳。
+            boolean shadow = false;
+            synchronized (activeShadows) {
+                shadow = activeShadows.containsKey(id);
+            }
             // Boss 层始终由房主模拟（Boss/召唤物不做访客本地所有权切换，
             // 避免房主与访客同时推进 Boss 行动）。
-            if (!boss && (!shared || !bMobs.contains(id))) {
+            if (!shadow && !boss && (!shared || !bMobs.contains(id))) {
                 HashSet<Integer> vs = viewers.get(id);
                 if (vs != null && vs.size() == 1) {
                     owner = vs.iterator().next();
@@ -22207,6 +23422,16 @@ public class Mp {
             }
         }
         if (!connected) {
+            // 连接断开时强制解除死亡观战锁定，避免房主/访客卡在观战界面。
+            boolean wasDeadPending = localShadowDeathPending;
+            if (spectating) stopSpectatingInternal();
+            if (wasDeadPending) {
+                resetShadowState();
+                if (role == Role.HOST && Dungeon.hero != null && !Dungeon.hero.isAlive()) {
+                    localDeathAnnounced = true;
+                    Game.runOnRenderThread(GameScene::gameOver);
+                }
+            }
             hideChatButton();
             hideMpLogPane();
             hideTurnPanel();
@@ -22587,23 +23812,31 @@ public class Mp {
                     try { sendToAll(Proto.DEATH, encodeDeath(dp.id, dp.kind, dp.name)); } catch (Throwable ignored) {}
                 }
                 deathNotice(deathNoticeText(dp, null, true));
+                // DEATH 发出后再请求生成暗影，保证房主已把死亡玩家移出战斗。
+                requestLocalShadowSpawn();
             }
             long now = System.currentTimeMillis();
-            if (role == Role.CLIENT && now - lastHeroSave > 30_000L) {
-                lastHeroSave = now;
-                saveGuestHero();     // 每 30 秒自动保存访客英雄（防直接关窗口丢档）
+            // 死亡/观战期间不上报 POS，也不保存英雄：观战会切换 Dungeon.depth/level，
+            // 误报会让房主以为死者还在目标层。
+            boolean canReportPos = Dungeon.hero.isAlive() && !spectating;
+            if (canReportPos) {
+                if (role == Role.CLIENT && now - lastHeroSave > 30_000L) {
+                    lastHeroSave = now;
+                    saveGuestHero();     // 每 30 秒自动保存访客英雄（防直接关窗口丢档）
+                }
+                boolean posHeartbeat = now - lastSendTime > POS_HEARTBEAT_MS;
+                if ((Dungeon.hero.pos != lastSentPos || posHeartbeat)
+                        && now - lastSendTime > POS_SEND_INTERVAL_MS) {
+                    try {
+                        int id = isHost() ? HOST_ID : myId;
+                        sendToAll(Proto.POS, encodePos(id, Dungeon.depth, Dungeon.branch, Dungeon.hero.pos));
+                        lastSentPos = Dungeon.hero.pos;
+                        lastSendTime = now;
+                    } catch (Throwable ignored) {}
+                }
             }
-            boolean posHeartbeat = now - lastSendTime > POS_HEARTBEAT_MS;
-            if ((Dungeon.hero.pos != lastSentPos || posHeartbeat)
-                    && now - lastSendTime > POS_SEND_INTERVAL_MS) {
-                try {
-                    int id = isHost() ? HOST_ID : myId;
-                    sendToAll(Proto.POS, encodePos(id, Dungeon.depth, Dungeon.branch, Dungeon.hero.pos));
-                    lastSentPos = Dungeon.hero.pos;
-                    lastSendTime = now;
-                } catch (Throwable ignored) {}
-            }
-            // 每秒同步一次血量/闪避/护甲快照（/list、幽灵血条与房主代理命中/减伤用）
+            // STATS 在死亡/观战期间也要继续发（HP=0）：否则房主/楼层主控会一直
+            // 保留死亡前的大于 0 的血量快照，可能把死者重新选为楼层主控。
             if (now - lastStatsTime > 1000L) {
                 lastStatsTime = now;
                 sendStatsNow();
@@ -22613,6 +23846,9 @@ public class Mp {
         }
 
         tickPing();
+        tickPlayerShadows();
+        tickDeadHostHeartbeat();
+        tickLocalShadowDeath();
 
         syncRemote(gs);
     }
@@ -22644,7 +23880,9 @@ public class Mp {
      * 避免代理按旧护甲/旧闪避多打或少打。</p>
      */
     public void sendStatsNow() {
-        if (!connected || Dungeon.hero == null || !Dungeon.hero.isAlive()) return;
+        // 死亡/观战期间也发送（HP=0），让房主/楼层主控的 p.hp 及时归零，
+        // 避免把仍死亡的玩家重新选为楼层主控。
+        if (!connected || Dungeon.hero == null) return;
         int sid = isHost() ? HOST_ID : myId;
         if (sid < 0) return;
         try {
@@ -26476,6 +27714,8 @@ public class Mp {
         public static final int SOUL_STOLEN = 17;
         /** SOUL_RETURN：击杀窃魂者 → 灵魂原主：恢复被偷走的最大生命值。 */
         public static final int SOUL_RETURN = 18;
+        /** SHADOW_EVENT：死亡玩家暗影的出生/计时/失败/被击败事件（房主转发）。 */
+        public static final int SHADOW_EVENT = 19;
     }
 
         /** HERO 帧载荷：id + 职业 + 皮肤。 */
@@ -26684,6 +27924,66 @@ public class Mp {
             out[i] = di.available() >= 4 ? di.readInt() : 0;
         }
         return out;
+    }
+
+    /** 编码 SHADOW_EVENT 帧。 */
+    public static byte[] encodeShadowEvent(ShadowEventPayload p) throws IOException {
+        ByteArrayOutputStream bos = new ByteArrayOutputStream(96);
+        DataOutputStream dos = new DataOutputStream(bos);
+        dos.writeByte(p.sub);
+        dos.writeInt(p.deadId);
+        dos.writeInt(p.mobId);
+        dos.writeInt(p.depth);
+        dos.writeInt(p.branch);
+        dos.writeInt(p.pos);
+        dos.writeUTF(p.name == null ? "" : p.name);
+        dos.writeByte(p.heroClass & 0x7F);
+        dos.writeInt(p.heroLevel);
+        dos.writeInt(p.heroHT);
+        writeShadowGear(dos, p.weapon);
+        writeShadowGear(dos, p.armor);
+        writeShadowGear(dos, p.wand);
+        writeShadowGear(dos, p.missile);
+        dos.flush();
+        return bos.toByteArray();
+    }
+
+    private static void writeShadowGear(DataOutputStream dos, ShadowGear g) throws IOException {
+        if (g == null) g = new ShadowGear();
+        dos.writeUTF(g.cls == null ? "" : g.cls);
+        dos.writeInt(g.level);
+        dos.writeUTF(g.extra == null ? "" : g.extra);
+        dos.writeInt(g.quantity);
+    }
+
+    private static ShadowGear readShadowGear(DataInputStream di) throws IOException {
+        ShadowGear g = new ShadowGear();
+        g.cls = di.readUTF();
+        g.level = di.readInt();
+        g.extra = di.readUTF();
+        g.quantity = di.readInt();
+        return g;
+    }
+
+    /** 解码 SHADOW_EVENT 帧。 */
+    public static ShadowEventPayload decodeShadowEvent(byte[] data) throws IOException {
+        DataInputStream di = new DataInputStream(new ByteArrayInputStream(data));
+        ShadowEventPayload p = new ShadowEventPayload();
+        p.sub = di.readByte();
+        p.deadId = di.readInt();
+        p.mobId = di.readInt();
+        p.depth = di.readInt();
+        p.branch = di.readInt();
+        p.pos = di.readInt();
+        p.name = di.readUTF();
+        p.heroClass = di.readByte();
+        p.heroLevel = di.readInt();
+        p.heroHT = di.readInt();
+        p.weapon = readShadowGear(di);
+        p.armor = readShadowGear(di);
+        p.wand = readShadowGear(di);
+        p.missile = readShadowGear(di);
+        return p;
     }
 
     /**

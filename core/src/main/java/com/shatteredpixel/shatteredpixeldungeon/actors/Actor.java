@@ -306,8 +306,13 @@ public abstract class Actor implements Bundlable {
 				} else {
 					doNext = acting.act();
 					if (doNext && (Dungeon.hero == null || !Dungeon.hero.isAlive())) {
-						doNext = false;
-						current = null;
+						// 联合对抗房主死亡：暗影复活流程期间继续模拟本层世界，
+						// 否则其他玩家的战斗会随着房主死亡而冻结。
+						if (!com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp.get()
+								.shouldKeepLocalWorldRunningWhileDead()) {
+							doNext = false;
+							current = null;
+						}
 					}
 				}
 			} else {

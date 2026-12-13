@@ -622,21 +622,103 @@ public class Hero extends Char {
 		Dungeon.observe();
 		GameScene.updateFog();
 
-		hero.belongings.identify();
-
 		int pos = hero.pos;
+
+		// 联机死亡只掉落“寻常物品”：升级卷轴/力量药水/背包扩展/神器/职业专属等
+		// 不掉；单人/每日挑战保持原版全部掉落。
+		boolean mpDeath = Mp.get().isInRoom() && !Dungeon.daily;
+		// 联合对抗：死亡后先由暗影复活流程接管。物品保留在背包里，
+		// 只有复活失败（暗影 50 回合内未被击败）才掉落。
+		boolean shadowRevive = mpDeath && Mp.get().isShadowReviveAvailable();
+		if (shadowRevive) {
+			Mp.get().onLocalHeroReallyDied();
+		} else {
+			hero.belongings.identify();
+			ArrayList<Integer> passable = new ArrayList<>();
+			for (Integer ofs : PathFinder.NEIGHBOURS8) {
+				int cell = pos + ofs;
+				if ((level.passable[cell] || level.avoid[cell]) && level.heaps.get( cell ) == null) {
+					passable.add( cell );
+				}
+			}
+			Collections.shuffle( passable );
+
+			ArrayList<Item> items = new ArrayList<>();
+			for (Item it : hero.belongings.backpack.items) {
+				if (it != null && (!mpDeath || Mp.isOrdinaryDeathDrop(it))) {
+					items.add(it);
+				}
+			}
+			for (Integer cell : passable) {
+				if (items.isEmpty()) {
+					break;
+				}
+
+				Item item = Random.element( items );
+				level.drop( item, cell ).sprite.drop( pos );
+
+				items.remove( item );
+			}
+		}
+
+		for (Char c : Actor.chars()){
+			if (c instanceof DriedRose.GhostHero){
+				((DriedRose.GhostHero) c).sayHeroKilled();
+			}
+		}
+
+		if (shadowRevive) {
+			// 暗影复活流程：不显示死亡/重生界面，由 Mp 负责锁定观战与复活。
+			Game.runOnRenderThread(new Callback() {
+				@Override
+				public void call() {
+					Sample.INSTANCE.play( Assets.Sounds.DEATH );
+				}
+			});
+		} else {
+			Game.runOnRenderThread(new Callback() {
+				@Override
+				public void call() {
+					GameScene.gameOver();
+					Sample.INSTANCE.play( Assets.Sounds.DEATH );
+				}
+			});
+		}
+
+		if (cause instanceof Doom) {
+			((Doom)cause).onDeath();
+		}
+
+		// 联机模式：死亡不删除存档。玩家可从死亡界面选择“重生”，
+		// 在同一存档槽/种子下从第 0 层重新开始（见 Mp.rebirthInCurrentWorld）。
+		// 每日挑战保持原规则（固定种子，不允许重生）。
+		if (!(Mp.get().isInRoom() && !Dungeon.daily)) {
+			Dungeon.deleteGame(GamesInProgress.curSlot, true);
+		}
+	}
+
+	/**
+	 * 联合对抗暗影复活失败：把死亡时保留在背包里的物品掉在死亡位置附近。
+	 * 掉落规则与原版联机死亡一致（只掉寻常物品）。
+	 *
+	 * @param dropPos 死亡位置（&lt;0 时退回英雄当前位置）
+	 */
+	public static void dropItemsOnFinalDeath( int dropPos ) {
+		if (hero == null || level == null || hero.belongings == null) return;
+		hero.belongings.identify();
+		int pos = dropPos >= 0 && dropPos < level.length() ? dropPos : hero.pos;
+		if (pos < 0 || pos >= level.length()) return;
 
 		ArrayList<Integer> passable = new ArrayList<>();
 		for (Integer ofs : PathFinder.NEIGHBOURS8) {
 			int cell = pos + ofs;
+			if (cell < 0 || cell >= level.length()) continue;
 			if ((level.passable[cell] || level.avoid[cell]) && level.heaps.get( cell ) == null) {
 				passable.add( cell );
 			}
 		}
 		Collections.shuffle( passable );
 
-		// 联机死亡只掉落“寻常物品”：升级卷轴/力量药水/背包扩展/神器/职业专属等
-		// 不掉；单人/每日挑战保持原版全部掉落。
 		boolean mpDeath = Mp.get().isInRoom() && !Dungeon.daily;
 		ArrayList<Item> items = new ArrayList<>();
 		for (Item it : hero.belongings.backpack.items) {
@@ -648,36 +730,9 @@ public class Hero extends Char {
 			if (items.isEmpty()) {
 				break;
 			}
-
 			Item item = Random.element( items );
 			level.drop( item, cell ).sprite.drop( pos );
-
 			items.remove( item );
-		}
-
-		for (Char c : Actor.chars()){
-			if (c instanceof DriedRose.GhostHero){
-				((DriedRose.GhostHero) c).sayHeroKilled();
-			}
-		}
-
-		Game.runOnRenderThread(new Callback() {
-			@Override
-			public void call() {
-				GameScene.gameOver();
-				Sample.INSTANCE.play( Assets.Sounds.DEATH );
-			}
-		});
-
-		if (cause instanceof Doom) {
-			((Doom)cause).onDeath();
-		}
-
-		// 联机模式：死亡不删除存档。玩家可从死亡界面选择“重生”，
-		// 在同一存档槽/种子下从第 0 层重新开始（见 Mp.rebirthInCurrentWorld）。
-		// 每日挑战保持原规则（固定种子，不允许重生）。
-		if (!(Mp.get().isInRoom() && !Dungeon.daily)) {
-			Dungeon.deleteGame(GamesInProgress.curSlot, true);
 		}
 	}
 
@@ -1554,6 +1609,16 @@ public class Hero extends Char {
 		// GameScene 等待 actor 线程超时就会卡死。
 		if (transforming) {
 			curAction = null;
+			next();
+			return false;
+		}
+
+		// 联合对抗房主死亡：世界必须继续模拟（其他玩家还在战斗）。
+		// 时间由 Mp 的 DeadHostPulse 每 1 秒推进；死亡英雄若被换层重新加入
+		// Actor，就把它推到很远的未来，避免它抢在怪物/心跳之前空转。
+		if (!isAlive() && Mp.get().shouldKeepLocalWorldRunningWhileDead()) {
+			curAction = null;
+			postpone(100000f);
 			next();
 			return false;
 		}

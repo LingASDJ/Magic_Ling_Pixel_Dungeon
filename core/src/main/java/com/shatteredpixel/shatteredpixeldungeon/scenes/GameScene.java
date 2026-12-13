@@ -708,7 +708,10 @@ public class GameScene extends PixelScene {
 
 		if (!Emitter.freezeEmitters) water.offset( 0, -5 * Game.elapsed );
 
-		if (!Actor.processing() && Dungeon.hero.isAlive()) {
+		// 联合对抗房主死亡：暗影复活流程期间也要继续驱动 Actor 线程，
+		// 否则房主死亡会让全队的本层世界停在 Actor 线程的 wait() 上。
+		if (!Actor.processing() && (Dungeon.hero.isAlive()
+				|| Mp.get().shouldKeepLocalWorldRunningWhileDead())) {
 			if (actorThread == null || !actorThread.isAlive()) {
 				actorThread = new Thread() {
 					@Override
@@ -1353,6 +1356,12 @@ public class GameScene extends PixelScene {
 						mob.sprite.visible = true;
 					} else {
 						mob.sprite.visible = Dungeon.level.heroFOV[mob.pos];
+					}
+					// 暗影灵视：只强制显示暗影精灵，不写 heroFOV/visited，
+					// 因此不会污染共享回合的自然视野判定。
+					if (mob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.PlayerShadow
+							&& Mp.get().isPlayerShadowRevealedToLocalHero()) {
+						mob.sprite.visible = true;
 					}
 				}
 				if (mob instanceof Ghoul){

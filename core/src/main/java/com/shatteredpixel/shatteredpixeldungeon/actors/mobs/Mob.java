@@ -833,7 +833,7 @@ public abstract class Mob extends Char {
 
                     if (enemies.isEmpty()) {
                         //try to find the hero third
-                        if (inFov(hero) && hero.invisible <= 0) {
+                        if (hero.isAlive() && inFov(hero) && hero.invisible <= 0) {
                             enemies.add(hero);
                         }
                     }
@@ -876,7 +876,7 @@ public abstract class Mob extends Char {
 							enemies.add(mob);
 
 					//and look for the hero
-					if (inFov(hero) && hero.invisible <= 0) {
+					if (hero.isAlive() && inFov(hero) && hero.invisible <= 0) {
 						enemies.add(hero);
 					}
 				}
@@ -886,7 +886,7 @@ public abstract class Mob extends Char {
 						enemies.add(mob);
 
 				//and look for the hero
-				if (inFov(hero) && hero.invisible <= 0) {
+				if (hero.isAlive() && inFov(hero) && hero.invisible <= 0) {
 					enemies.add(hero);
 				}
 
