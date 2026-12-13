@@ -129,7 +129,7 @@ public class Item implements Bundlable {
 	public int level = 0;
 
 	public boolean levelKnown = false;
-	
+	// 为真表示被诅咒，假则未被诅咒
 	public boolean cursed;
 
 	public boolean windowsBuy;
