@@ -170,6 +170,31 @@ abstract public class Weapon extends KindOfWeapon {
 		imperialBlade = null;
 		return blade;
 	}
+
+	/// 取下/转移：参考破损纹章，宿主武器可以把体内的剑体取回背包，再转移到别的武器
+	public static final String AC_DETACH_IMPERIAL = "DETACH_IMPERIAL";
+
+	@Override
+	public ArrayList<String> actions( Hero hero ) {
+		ArrayList<String> actions = super.actions( hero );
+		if (hasImperialBlade()) actions.add( AC_DETACH_IMPERIAL );
+		return actions;
+	}
+
+	@Override
+	public void execute( Hero hero, String action ) {
+		super.execute( hero, action );
+
+		if (action.equals( AC_DETACH_IMPERIAL ) && imperialBlade != null){
+			ImperialExorcism blade = removeImperialBlade();
+			GLog.i( Messages.get(Weapon.class, "imperial_detached") );
+			hero.sprite.operate( hero.pos );
+			if (!blade.collect()) {
+				Dungeon.level.drop( blade, hero.pos );
+			}
+			updateQuickslot();
+		}
+	}
 	
 	@Override
 	public int proc( Char attacker, Char defender, int damage ) {
@@ -216,7 +241,7 @@ abstract public class Weapon extends KindOfWeapon {
 	public String info() {
 		String info = super.info();
 		if (hasImperialBlade()) {
-			info += "\n\n" + Messages.get(Weapon.class, "imperial_attached");
+			info += "\n\n" + Messages.get(Weapon.class, "imperial_attached", buffedLvl());
 			if (imperialBlade.enchantment != null) {
 				info += "\n" + Messages.get(Weapon.class, "imperial_enchanted", imperialBlade.enchantment.name());
 			}
