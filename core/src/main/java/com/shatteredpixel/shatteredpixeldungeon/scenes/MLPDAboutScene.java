@@ -26,6 +26,9 @@ import com.shatteredpixel.shatteredpixeldungeon.scenes.demo.TitleDemoScene;
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Flare;
+import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
+import com.shatteredpixel.shatteredpixeldungeon.windows.WndMessage;
+import com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Archs;
 import com.shatteredpixel.shatteredpixeldungeon.ui.ExitButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Icons;
@@ -289,6 +292,7 @@ public class MLPDAboutScene extends PixelScene {
                 null,
                 null);
         code6.setRect(code3.x, code1.bottom()+10, colWidth/3f, 0);
+        code6.setOnAvatarClick(this::onKnoxAvatarClick);
         content.add(code6);
 
 
@@ -521,11 +525,23 @@ public class MLPDAboutScene extends PixelScene {
         content.add(line);
     }
 
+    /** 连点 knox 头像 5 次（每次间隔不超过 2.5 秒）解锁团建模式。 */
+    private void onKnoxAvatarClick() {
+        boolean unlocked = Mp.isTeamBuildUnlocked();
+        Mp.notifyKnoxAvatarClick();
+        if (!unlocked && Mp.isTeamBuildUnlocked()) {
+            // 只有完成隐藏序列的人能看到这条确认，不影响普通玩家。
+            ShatteredPixelDungeon.scene().addToFront(new WndMessage(
+                    Messages.get(MLPDAboutScene.class, "team_build_unlocked")));
+        }
+    }
+
     private static class CreditsBlock extends Component {
 
         boolean large;
         RenderedTextBlock title;
         Image avatar;
+        PointerArea avatarButton;
         public Flare flare;
         RenderedTextBlock body;
 
@@ -580,6 +596,20 @@ public class MLPDAboutScene extends PixelScene {
             }
         }
 
+        void setOnAvatarClick(Runnable action) {
+            if (avatar == null) return;
+            avatarButton = new PointerArea(0, 0, 0, 0) {
+                @Override
+                protected void onClick(PointerEvent event) {
+                    action.run();
+                }
+            };
+            add(avatarButton);
+            // 控件加入时可能已经完成过 layout；这里再布局一次，
+            // 把透明点击区放到头像的实际位置。
+            layout();
+        }
+
         @Override
         protected void layout() {
             super.layout();
@@ -630,6 +660,15 @@ public class MLPDAboutScene extends PixelScene {
                     body.setPos( x, topY);
                     topY += body.height()+2;
                 }
+            }
+
+            if (avatarButton != null && avatar != null) {
+                // 比 16×16 头像略大一点，方便连续点击；仍限制在该 Credit 块内。
+                float pad = 4f;
+                avatarButton.x = avatar.x - pad;
+                avatarButton.y = avatar.y - pad;
+                avatarButton.width = avatar.width + pad * 2;
+                avatarButton.height = avatar.height + pad * 2;
             }
 
             if (link != null){

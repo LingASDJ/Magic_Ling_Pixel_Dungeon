@@ -163,7 +163,7 @@ public class DwarfGeneralBossLevel extends Level {
         boss.notice();
         boss.state = boss.HUNTING;
         GameScene.add(boss);
-        ScrollOfTeleportation.appear(hero,493);
+        com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp.get().partyTeleportTo(493);
 
         DwarfGeneral.NoTeleGolem noTeleGolem = new DwarfGeneral.NoTeleGolem();
         noTeleGolem.pos = 471;

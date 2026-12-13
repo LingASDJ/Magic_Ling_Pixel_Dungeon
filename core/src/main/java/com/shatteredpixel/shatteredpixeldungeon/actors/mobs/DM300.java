@@ -25,6 +25,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Challenges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Boss;
@@ -164,6 +165,9 @@ public class DM300 extends Boss {
 		//ability logic only triggers if DM is not supercharged
 		if (!supercharged){
 			if (turnsSinceLastAbility >= 0) turnsSinceLastAbility++;
+			Char primary = Mp.get().nearestPartyTarget(this);
+			// 没有视野内玩家：不要透视或空指针，交给普通 AI。
+			if (primary == null) return super.act();
 
 			//in case DM-300 hasn't been able to act yet
 			if (fieldOfView == null || fieldOfView.length != Dungeon.level.length()){
@@ -174,10 +178,10 @@ public class DM300 extends Boss {
 			//determine if DM can reach its enemy
 			boolean canReach;
 			if (enemy == null || !enemy.isAlive()){
-				if (Dungeon.level.adjacent(pos, Dungeon.hero.pos)){
+				if (Dungeon.level.adjacent(pos, primary.pos)){
 					canReach = true;
 				} else {
-					canReach = (Dungeon.findStep(this, Dungeon.hero.pos, Dungeon.level.openSpace, fieldOfView, true) != -1);
+					canReach = (Dungeon.findStep(this, primary.pos, Dungeon.level.openSpace, fieldOfView, true) != -1);
 				}
 			} else {
 				if (Dungeon.level.adjacent(pos, enemy.pos)){
@@ -188,13 +192,13 @@ public class DM300 extends Boss {
 			}
 
 			if (state != HUNTING){
-				if (Dungeon.hero.invisible <= 0 && canReach){
-					beckon(Dungeon.hero.pos);
+				if (primary.invisible <= 0 && canReach){
+					beckon(primary.pos);
 				}
 			} else {
 
-				if ((enemy == null || !enemy.isAlive()) && Dungeon.hero.invisible <= 0) {
-					enemy = Dungeon.hero;
+				if ((enemy == null || !enemy.isAlive()) && primary.invisible <= 0) {
+					enemy = primary;
 				}
 
 				//more aggressive ability usage when DM can't reach its target
@@ -288,10 +292,11 @@ public class DM300 extends Boss {
 				chargeAnnounced = true;
 			}
 
-			if (Dungeon.hero.invisible <= 0){
-				beckon(Dungeon.hero.pos);
+			Char primary = Mp.get().nearestPartyTarget(this);
+			if (primary != null && primary.invisible <= 0){
+				beckon(primary.pos);
 				state = HUNTING;
-				enemy = Dungeon.hero;
+				enemy = primary;
 			}
 
 		}
@@ -301,7 +306,7 @@ public class DM300 extends Boss {
 
 	@Override
 	public boolean attack(Char enemy, float dmgMulti, float dmgBonus, float accMulti) {
-		if (enemy == Dungeon.hero && supercharged){
+		if (Mp.get().isPartyPlayerTarget(enemy) && supercharged){
 			Statistics.qualifiedForBossChallengeBadge = false;
 		}
 		return super.attack(enemy, dmgMulti, dmgBonus, accMulti);
@@ -311,7 +316,7 @@ public class DM300 extends Boss {
 	protected Char chooseEnemy() {
 		Char enemy = super.chooseEnemy();
 		if (supercharged && enemy == null){
-			enemy = Dungeon.hero;
+			enemy = Mp.get().nearestPartyTarget(this);
 		}
 		return enemy;
 	}
@@ -370,7 +375,7 @@ public class DM300 extends Boss {
 	}
 
 	public void ventGas( Char target ){
-		Dungeon.hero.interrupt();
+		Mp.get().interruptPartyTarget(target);
 
 		int gasVented = 0;
 
@@ -402,7 +407,7 @@ public class DM300 extends Boss {
 
 	public void dropRocks( Char target ) {
 
-		Dungeon.hero.interrupt();
+		Mp.get().interruptPartyTarget(target);
 		final int rockCenter;
 
 		//knock back 2 tiles if adjacent
@@ -410,8 +415,8 @@ public class DM300 extends Boss {
 			int oppositeAdjacent = target.pos + (target.pos - pos);
 			Ballistica trajectory = new Ballistica(target.pos, oppositeAdjacent, Ballistica.MAGIC_BOLT);
 			WandOfBlastWave.throwChar(target, trajectory, 2, false, false, this);
-			if (target == Dungeon.hero){
-				Dungeon.hero.interrupt();
+			if (Mp.get().isPartyPlayerTarget(target)){
+				Mp.get().interruptPartyTarget(target);
 			}
 			rockCenter = trajectory.path.get(Math.min(trajectory.dist, 2));
 
@@ -420,8 +425,8 @@ public class DM300 extends Boss {
 			int oppositeAdjacent = target.pos + (target.pos - pos);
 			Ballistica trajectory = new Ballistica(target.pos, oppositeAdjacent, Ballistica.MAGIC_BOLT);
 			WandOfBlastWave.throwChar(target, trajectory, 1, false, false, this);
-			if (target == Dungeon.hero){
-				Dungeon.hero.interrupt();
+			if (Mp.get().isPartyPlayerTarget(target)){
+				Mp.get().interruptPartyTarget(target);
 			}
 			rockCenter = trajectory.path.get(Math.min(trajectory.dist, 1));
 

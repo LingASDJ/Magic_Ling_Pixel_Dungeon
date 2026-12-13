@@ -174,6 +174,22 @@ public class CharSprite extends MovieClip implements Tweener.Listener, MovieClip
 		}
 	}
 
+	/**
+	 * 联机暗影复活：把已经播放/完成死亡动画的精灵恢复到正常状态。
+	 *
+	 * <p>{@link #play(Animation)} 默认永不打断 die 动画；如果复活后不清掉，
+	 * 第一次攻击/交互的动画回调（onAttackComplete 等）永远不会触发，
+	 * Actor 线程会永久停在英雄身上。</p>
+	 */
+	public void reviveFromDeath() {
+		if (curAnim == die) {
+			curAnim = null;
+		}
+		visible = true;
+		idle();
+		resetColor();
+	}
+
 	//intended to be used for placing a character in the game world
 	public void link( Char ch ) {
 		linkVisuals( ch );

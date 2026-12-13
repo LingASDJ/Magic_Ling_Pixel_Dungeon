@@ -31,6 +31,8 @@ import com.shatteredpixel.shatteredpixeldungeon.effects.CellEmitter;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
 import com.shatteredpixel.shatteredpixeldungeon.items.Gold;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
+import com.shatteredpixel.shatteredpixeldungeon.multiplayer.GuestHeroProxy;
+import com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ThiefSoulSprite;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.watabou.utils.Bundle;
@@ -59,15 +61,29 @@ public class ThiefSoul extends Mob {
     }
 
     public int mobUID;
+    /** 灵魂原主的玩家 id（房主 0 / 访客 id；-1=未知）。 */
+    public int soulOwnerId = -1;
+    /** 灵魂原主的稳定 UUID（跨端/重连恢复用）。 */
+    public String soulOwnerUuid = "";
 
     private static final String STOLEN_SOUL = "hasStolenSoul";
     private static final String MOB_UID = "mob_uid";
+    private static final String SOUL_OWNER_ID = "soul_owner_id";
+    private static final String SOUL_OWNER_UUID = "soul_owner_uuid";
+
+    @Override
+    protected void onAdd() {
+        super.onAdd();
+        if (mobUID <= 0 && id() > 0) mobUID = id();
+    }
 
     @Override
     public void storeInBundle(Bundle bundle) {
         super.storeInBundle(bundle);
         bundle.put(STOLEN_SOUL, hasStolenSoul);
         bundle.put(MOB_UID, mobUID);
+        bundle.put(SOUL_OWNER_ID, soulOwnerId);
+        bundle.put(SOUL_OWNER_UUID, soulOwnerUuid == null ? "" : soulOwnerUuid);
     }
 
     @Override
@@ -75,6 +91,9 @@ public class ThiefSoul extends Mob {
         super.restoreFromBundle(bundle);
         hasStolenSoul = bundle.getBoolean(STOLEN_SOUL);
         mobUID = bundle.getInt(MOB_UID);
+        soulOwnerId = bundle.contains(SOUL_OWNER_ID) ? bundle.getInt(SOUL_OWNER_ID) : -1;
+        String uuid = bundle.getString(SOUL_OWNER_UUID);
+        soulOwnerUuid = uuid == null ? "" : uuid;
     }
 
     @Override
@@ -109,9 +128,18 @@ public class ThiefSoul extends Mob {
     public int attackProc(Char enemy, int damage) {
         damage = super.attackProc(enemy, damage);
 
-        if (alignment == Alignment.ENEMY && !hasStolenSoul && enemy instanceof Hero) {
-            if (stealSoul((Hero) enemy)) {
-                state = FLEEING;
+        if (alignment == Alignment.ENEMY && !hasStolenSoul) {
+            if (enemy instanceof Hero) {
+                if (stealSoul((Hero) enemy)) {
+                    state = FLEEING;
+                }
+            } else if (enemy instanceof GuestHeroProxy) {
+                // 房主/楼层主控攻击的是访客代理：灵魂本体在访客客户端，
+                // 这里只负责通知访客并记住灵魂原主，供击杀时返还。
+                if (Mp.get().onThiefSoulStoleProxy(this, (GuestHeroProxy) enemy)) {
+                    hasStolenSoul = true;
+                    state = FLEEING;
+                }
             }
         }
 
@@ -127,10 +155,17 @@ public class ThiefSoul extends Mob {
     }
 
     protected boolean stealSoul(Hero hero) {
+        if (mobUID <= 0) {
+            mobUID = id() > 0 ? id() : (int) (System.nanoTime() & 0x7fffffff);
+        }
         LostSoul buff = Buff.append(hero, LostSoul.class);
         Buff.affect(hero, LostSoul.LostCount.class);
         buff.thiefSoulID = this.mobUID;
         hasStolenSoul = true;
+        if (hero == Dungeon.hero) {
+            soulOwnerId = Mp.get().myIdValue();
+            soulOwnerUuid = Mp.get().localOwnerKey();
+        }
         GLog.w(Messages.get(this, "soul_stolen"));
         return true;
     }
@@ -139,13 +174,22 @@ public class ThiefSoul extends Mob {
 
     @Override
     public void die(Object cause) {
-        if (hasStolenSoul && Dungeon.hero != null && cause != NoHero.class) {
-            for (LostSoul buff : Dungeon.hero.buffs(LostSoul.class)) {
-                if (buff.thiefSoulID == this.mobUID) {
-                    buff.detach();
-                    GLog.p(Messages.get(this, "soul_recovered"));
-                    break;
+        if (hasStolenSoul && cause != NoHero.class) {
+            boolean localOwner = soulOwnerUuid == null || soulOwnerUuid.isEmpty()
+                    || soulOwnerUuid.equals(Mp.get().localOwnerKey());
+            if (localOwner) {
+                if (Dungeon.hero != null) {
+                    for (LostSoul buff : Dungeon.hero.buffs(LostSoul.class)) {
+                        if (buff.thiefSoulID == this.mobUID) {
+                            buff.detach();
+                            GLog.p(Messages.get(this, "soul_recovered"));
+                            break;
+                        }
+                    }
                 }
+            } else {
+                // 灵魂原主在别的客户端（B 打死了 A 的窃魂者）：通知 A 恢复上限。
+                Mp.get().onThiefSoulKilled(this, mobUID, soulOwnerId, soulOwnerUuid);
             }
         }
         super.die(cause);

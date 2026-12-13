@@ -25,6 +25,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Challenges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Boss;
@@ -248,6 +249,7 @@ public class Tengu extends Boss {
 		if (enemy == null) return;
 
 		int newPos;
+		final int oldPos = pos;
 		if (Dungeon.level instanceof PrisonBossLevel){
 			PrisonBossLevel level = (PrisonBossLevel) Dungeon.level;
 
@@ -261,7 +263,6 @@ public class Tengu extends Boss {
 					newPos = ((PrisonBossLevel)Dungeon.level).randomTenguCellPos();
 					tries--;
 				} while ( tries > 0 && (level.trueDistance(newPos, enemy.pos) <= 3.5f
-						|| level.trueDistance(newPos, Dungeon.hero.pos) <= 3.5f
 						|| Actor.findChar(newPos) != null));
 
 				if (tries <= 0) newPos = pos;
@@ -273,6 +274,7 @@ public class Tengu extends Boss {
 
 				if (level.heroFOV[newPos]) CellEmitter.get( newPos ).burst( Speck.factory( Speck.WOOL ), 6 );
 				Sample.INSTANCE.play( Assets.Sounds.PUFF );
+				Mp.get().onLocalFxMobBurst(oldPos, newPos, 7);
 
 				float fill = 0.9f - 0.5f*((HP-(HT/2f))/(HT/2f));
 				level.placeTrapsInTenguCell(fill);
@@ -288,8 +290,8 @@ public class Tengu extends Boss {
 						(level.solid[newPos] ||
 								level.distance(newPos, enemy.pos) < 5 ||
 								level.distance(newPos, enemy.pos) > 7 ||
-								level.distance(newPos, Dungeon.hero.pos) < 5 ||
-								level.distance(newPos, Dungeon.hero.pos) > 7 ||
+								level.distance(newPos, enemy.pos) < 5 ||
+								level.distance(newPos, enemy.pos) > 7 ||
 								level.distance(newPos, pos) < 5 ||
 								Actor.findChar(newPos) != null ||
 								Dungeon.level.heaps.get(newPos) != null));
@@ -305,6 +307,7 @@ public class Tengu extends Boss {
 
 				if (level.heroFOV[newPos]) CellEmitter.get( newPos ).burst( Speck.factory( Speck.WOOL ), 6 );
 				Sample.INSTANCE.play( Assets.Sounds.PUFF );
+				Mp.get().onLocalFxMobBurst(oldPos, newPos, 7);
 
 			}
 
@@ -406,10 +409,11 @@ public class Tengu extends Boss {
 				} else {
 					chooseEnemy();
 					if (enemy == null){
-						//if nothing else can be targeted, target hero
-						enemy = Dungeon.hero;
+						//if nothing else can be targeted, use the nearest party player
+						Char party = Mp.get().nearestPartyTarget(Tengu.this);
+						if (party != null) enemy = party;
 					}
-					target = enemy.pos;
+					target = enemy != null ? enemy.pos : pos;
 				}
 
 				//if not charmed, attempt to use an ability, even if the enemy can't be seen
@@ -675,6 +679,8 @@ public class Tengu extends Boss {
 						smokeEmitters.add(e);
 					}
 				}
+				// 远端没有该 Buff/计时器，用一次性烟雾事件提示技能范围。
+				Mp.get().onLocalFxMobBurst(bombPos, bombPos, 9);
 			} else if (!on) {
 				for (Emitter e : smokeEmitters){
 					e.burst(BlastParticle.FACTORY, 2);
@@ -971,6 +977,8 @@ public class Tengu extends Boss {
 
 				target.sprite.parent.add(new Lightning(shockerPos - 1 - Dungeon.level.width(), shockerPos + 1 + Dungeon.level.width(), null));
 				target.sprite.parent.add(new Lightning(shockerPos - 1 + Dungeon.level.width(), shockerPos + 1 - Dungeon.level.width(), null));
+				Mp.get().onLocalFxLightningBolt(shockerPos - 1 - Dungeon.level.width(), shockerPos + 1 + Dungeon.level.width());
+				Mp.get().onLocalFxLightningBolt(shockerPos - 1 + Dungeon.level.width(), shockerPos + 1 - Dungeon.level.width());
 
 				if (Dungeon.level.distance(Dungeon.hero.pos, shockerPos) <= 1){
 					Sample.INSTANCE.play( Assets.Sounds.LIGHTNING );
@@ -982,6 +990,8 @@ public class Tengu extends Boss {
 
 				target.sprite.parent.add(new Lightning(shockerPos - Dungeon.level.width(), shockerPos + Dungeon.level.width(), null));
 				target.sprite.parent.add(new Lightning(shockerPos - 1, shockerPos + 1, null));
+				Mp.get().onLocalFxLightningBolt(shockerPos - Dungeon.level.width(), shockerPos + Dungeon.level.width());
+				Mp.get().onLocalFxLightningBolt(shockerPos - 1, shockerPos + 1);
 
 				if (Dungeon.level.distance(Dungeon.hero.pos, shockerPos) <= 1){
 					Sample.INSTANCE.play( Assets.Sounds.LIGHTNING );

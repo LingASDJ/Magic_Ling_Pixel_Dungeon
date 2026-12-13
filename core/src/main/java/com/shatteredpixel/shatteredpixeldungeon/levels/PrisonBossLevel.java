@@ -46,6 +46,7 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.TenguDartTrap;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
+import com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp;
 import com.shatteredpixel.shatteredpixeldungeon.plants.Plant;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.tiles.CustomTilemap;
@@ -394,6 +395,14 @@ public class PrisonBossLevel extends Level {
 	}
 
 	public void progress(){
+		// 联机：Boss 层脚本由房主权威执行，访客本地只负责把“已到达触发点”
+		// 转告房主；若房主的同类 Boss 镜像已经到达，本地不再生成第二只。
+		if (Mp.get().isGuestMirrorMode()) {
+			Mp.get().requestBossProgress(Dungeon.depth, Dungeon.branch);
+			if (Mp.get().hasMirroredBoss(Tengu.class)) {
+				return;
+			}
+		}
 		switch (state){
 			case START:
 

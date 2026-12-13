@@ -85,6 +85,12 @@ abstract public class Boss extends Mob {
         }
 
     public void die( Object cause ) {
+        // 异界同战：共享 Boss 血量未归零前不允许本地提前死亡。
+        if (com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp.get()
+                .shouldBlockCrossBossDeath(this)) {
+            HP = Math.max(1, HP);
+            return;
+        }
         super.die(cause);
 
         if(Statistics.NightDreamLoop){

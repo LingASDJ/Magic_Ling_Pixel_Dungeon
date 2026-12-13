@@ -81,7 +81,13 @@ public abstract class Plant implements Bundlable {
 		}
 
 		wither();
-		activate( ch );
+		// 联机：踩到植物的可能是房主端的访客代理（GuestHeroProxy），
+		// 这时效果必须回到访客本机由真实英雄结算（时间气泡/治疗等 Buff
+		// 施加在代理上没有意义）。Mp 返回 true 表示已转发，跳过本地效果。
+		if (!com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp.get()
+				.onPlantTriggered(this, ch)) {
+			activate( ch );
+		}
 		Bestiary.setSeen(getClass());
 		Bestiary.countEncounter(getClass());
 	}

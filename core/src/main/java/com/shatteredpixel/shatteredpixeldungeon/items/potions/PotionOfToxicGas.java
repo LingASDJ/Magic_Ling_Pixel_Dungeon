@@ -38,6 +38,9 @@ public class PotionOfToxicGas extends Potion {
 	@Override
 	public void shatter( int cell ) {
 
+		if (Dungeon.level == null || cell < 0 || cell >= Dungeon.level.length()) {
+			return;
+		}
 		splash( cell );
 		if (Dungeon.level.heroFOV[cell]) {
 			identify();

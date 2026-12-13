@@ -330,7 +330,8 @@ public class MoveBoxHollowActorLevel extends Level {
                 Buff.detach(hero, LostInventory.class);
 
                 Dungeon.level.drop(new ThreeLet_go(), heroCellRules());
-                ScrollOfTeleportation.appear(hero, heroCellRules());
+                com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp.get()
+                        .partyTeleportTo(heroCellRules());
 
                 int count = 0;
                 for (Mob mob : Dungeon.level.mobs) {
