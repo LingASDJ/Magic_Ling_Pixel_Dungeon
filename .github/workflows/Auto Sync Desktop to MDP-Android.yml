@@ -1,0 +1,239 @@
+name: Auto Sync Desktop to MDP Android
+
+# 用途：每当 DesktopMaster 有新提交时，检查 MDP-Android 是否落后，
+# 若 core/src/main 有实际差异，则把 DesktopMaster 的核心代码同步到 MDP-Android，
+# 同时保留 Android 分支特有的代码（android 包、SeedFinder、CrashHandler 等）。
+#
+# 注意：MDP-Android 由 Android 分支克隆而来。如果以后把联机分支
+# （Multiplayer-Dev-*）的联机改动合并进 MDP-Android，请先调整本工作流，
+# 否则同步时 core/src/main 的覆盖会覆盖掉那些联机改动。
+
+on:
+  push:
+    branches:
+      - DesktopMaster
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-desktop-to-mdp-android
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check for nosync in commit messages
+        id: check_commit
+        run: |
+          COMMIT_MSG=$(git log -1 --pretty=%B)
+          COMMIT_SHA=$(git rev-parse HEAD)
+          COMMIT_AUTHOR=$(git log -1 --pretty=%an)
+
+          printf '%s\n' "$COMMIT_MSG" > /tmp/commit_msg.txt
+          printf '%s\n' "$COMMIT_SHA" > /tmp/commit_sha.txt
+          printf '%s\n' "$COMMIT_AUTHOR" > /tmp/commit_author.txt
+
+          echo "Triggered by commit: $COMMIT_SHA"
+          echo "Author: $COMMIT_AUTHOR"
+          echo "Message: $COMMIT_MSG"
+
+          if grep -qi "nosync" /tmp/commit_msg.txt; then
+            echo "::warning::Skipping sync due to 'nosync' in commit message"
+            echo "skip_sync=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No 'nosync' found, proceeding with sync"
+            echo "skip_sync=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Set up Git user info
+        if: steps.check_commit.outputs.skip_sync == 'false'
+        run: |
+          git config --global user.name "GitHub Actions"
+          git config --global user.email "actions@github.com"
+
+      - name: Check whether DesktopMaster has new commits for MDP-Android
+        id: check_new
+        if: steps.check_commit.outputs.skip_sync == 'false'
+        run: |
+          git fetch origin DesktopMaster MDP-Android
+
+          if ! git rev-parse --verify --quiet origin/MDP-Android > /dev/null; then
+            echo "::error::MDP-Android branch does not exist; aborting."
+            echo "has_new=false" >> "$GITHUB_OUTPUT"
+            exit 1
+          fi
+
+          # 直接比较 core/src/main 的实际内容，避免 MDP-Android 与 DesktopMaster
+          # 历史分叉（同步提交不是 merge）导致“永远存在新提交”的误判。
+          if git diff --quiet origin/MDP-Android "${{ github.sha }}" -- core/src/main; then
+            echo "No new DesktopMaster changes for MDP-Android; skip."
+            echo "has_new=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "Detected new DesktopMaster changes for MDP-Android."
+            echo "has_new=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout target branch (MDP-Android)
+        if: steps.check_commit.outputs.skip_sync == 'false' && steps.check_new.outputs.has_new == 'true'
+        run: |
+          git checkout -B MDP-Android origin/MDP-Android
+
+      - name: Backup Android-specific code
+        if: steps.check_commit.outputs.skip_sync == 'false' && steps.check_new.outputs.has_new == 'true'
+        run: |
+          rm -rf /tmp/android_backup /tmp/seed_backup
+          mkdir -p /tmp/android_backup/scenes /tmp/android_backup/crashhandler
+          mkdir -p /tmp/android_backup/editor /tmp/android_backup/utils
+          mkdir -p /tmp/seed_backup/custom
+
+          BASE="core/src/main/java/com/shatteredpixel/shatteredpixeldungeon"
+
+          if [ -d "$BASE/android" ]; then
+            cp -r "$BASE/android" /tmp/android_backup/
+            echo "Android-specific code backed up"
+          fi
+
+          if [ -d "$BASE/custom/seedfinder" ]; then
+            cp -r "$BASE/custom/seedfinder" /tmp/seed_backup/custom/
+            echo "SeedFinder code backed up"
+          fi
+
+          if [ -f "$BASE/custom/utils/CrashHandler.java" ]; then
+            cp "$BASE/custom/utils/CrashHandler.java" /tmp/android_backup/crashhandler/
+            echo "CrashHandler.java backed up"
+          fi
+
+          if [ -f "$BASE/scenes/TexturePackScene.java" ]; then
+            cp "$BASE/scenes/TexturePackScene.java" /tmp/android_backup/scenes/
+            echo "TexturePackScene.java backed up"
+          fi
+
+          if [ -f "$BASE/scenes/BackupSaveScene.java" ]; then
+            cp "$BASE/scenes/BackupSaveScene.java" /tmp/android_backup/scenes/
+            echo "BackupSaveScene.java backed up"
+          fi
+
+          if [ -f "$BASE/editor/NativeTexturePackEditor.java" ]; then
+            cp "$BASE/editor/NativeTexturePackEditor.java" /tmp/android_backup/editor/
+            echo "NativeTexturePackEditor.java backed up"
+          fi
+
+          if [ -f "$BASE/scenes/PackBuilderScene.java" ]; then
+            cp "$BASE/scenes/PackBuilderScene.java" /tmp/android_backup/scenes/
+            echo "PackBuilderScene.java backed up"
+          fi
+
+          if [ -f "$BASE/utils/DesktopFilePicker.java" ]; then
+            cp "$BASE/utils/DesktopFilePicker.java" /tmp/android_backup/utils/
+            echo "DesktopFilePicker.java backed up"
+          fi
+
+      - name: Merge folder from Desktop to MDP-Android
+        if: steps.check_commit.outputs.skip_sync == 'false' && steps.check_new.outputs.has_new == 'true'
+        run: |
+          # 如果你希望 DesktopMaster 删除的文件也同步删除，取消下一行注释
+          # git rm -r --ignore-unmatch core/src/main
+
+          git checkout ${{ github.sha }} -- core/src/main
+          echo "Desktop code merged into MDP-Android"
+
+      - name: Restore Android-specific code
+        if: steps.check_commit.outputs.skip_sync == 'false' && steps.check_new.outputs.has_new == 'true'
+        run: |
+          BASE="core/src/main/java/com/shatteredpixel/shatteredpixeldungeon"
+
+          # 先删除 Desktop 可能带过来的 Android 特定路径
+          rm -rf "$BASE/android"
+          rm -rf "$BASE/custom/seedfinder"
+          rm -f "$BASE/custom/utils/CrashHandler.java"
+          rm -f "$BASE/scenes/TexturePackScene.java"
+          rm -f "$BASE/scenes/BackupSaveScene.java"
+          rm -f "$BASE/editor/NativeTexturePackEditor.java"
+          rm -f "$BASE/scenes/PackBuilderScene.java"
+          rm -f "$BASE/utils/DesktopFilePicker.java"
+
+          # 再按备份恢复 MDP-Android 原有内容
+          if [ -d "/tmp/android_backup/android" ]; then
+            mkdir -p "$BASE"
+            cp -r /tmp/android_backup/android "$BASE/"
+            echo "Android-specific code restored"
+          fi
+
+          if [ -d "/tmp/seed_backup/custom/seedfinder" ]; then
+            mkdir -p "$BASE/custom"
+            cp -r /tmp/seed_backup/custom/seedfinder "$BASE/custom/"
+            echo "Android-Seedfinder-specific code restored"
+          fi
+
+          if [ -f "/tmp/android_backup/crashhandler/CrashHandler.java" ]; then
+            mkdir -p "$BASE/custom/utils"
+            cp /tmp/android_backup/crashhandler/CrashHandler.java "$BASE/custom/utils/"
+            echo "CrashHandler.java restored"
+          fi
+
+          if [ -f "/tmp/android_backup/scenes/TexturePackScene.java" ]; then
+            mkdir -p "$BASE/scenes"
+            cp /tmp/android_backup/scenes/TexturePackScene.java "$BASE/scenes/"
+            echo "TexturePackScene.java restored"
+          fi
+
+          if [ -f "/tmp/android_backup/scenes/BackupSaveScene.java" ]; then
+            mkdir -p "$BASE/scenes"
+            cp /tmp/android_backup/scenes/BackupSaveScene.java "$BASE/scenes/"
+            echo "BackupSaveScene.java restored"
+          fi
+
+          if [ -f "/tmp/android_backup/editor/NativeTexturePackEditor.java" ]; then
+            mkdir -p "$BASE/editor"
+            cp /tmp/android_backup/editor/NativeTexturePackEditor.java "$BASE/editor/"
+            echo "NativeTexturePackEditor.java restored"
+          fi
+
+          if [ -f "/tmp/android_backup/scenes/PackBuilderScene.java" ]; then
+            mkdir -p "$BASE/scenes"
+            cp /tmp/android_backup/scenes/PackBuilderScene.java "$BASE/scenes/"
+            echo "PackBuilderScene.java restored"
+          fi
+
+          if [ -f "/tmp/android_backup/utils/DesktopFilePicker.java" ]; then
+            mkdir -p "$BASE/utils"
+            cp /tmp/android_backup/utils/DesktopFilePicker.java "$BASE/utils/"
+            echo "DesktopFilePicker.java restored"
+          fi
+
+      - name: Commit and push changes
+        if: steps.check_commit.outputs.skip_sync == 'false' && steps.check_new.outputs.has_new == 'true'
+        run: |
+          git add core/src/main
+
+          if git diff --staged --quiet; then
+            echo "No changes to commit"
+          else
+            {
+              echo "Sync from DesktopMaster (triggered by $(cat /tmp/commit_sha.txt))"
+              echo
+              echo "Original commit by $(cat /tmp/commit_author.txt):"
+              cat /tmp/commit_msg.txt
+            } > /tmp/final_commit_msg.txt
+
+            git commit -F /tmp/final_commit_msg.txt
+
+            git fetch origin
+            git rebase origin/MDP-Android
+            git push origin MDP-Android
+          fi
+
+      - name: Skip sync notification
+        if: steps.check_commit.outputs.skip_sync == 'true'
+        run: |
+          echo "Sync skipped due to 'nosync' in commit message:"
+          cat /tmp/commit_msg.txt
