@@ -51,12 +51,15 @@ public class TragicCode extends MeleeWeapon {
 
             @Override
             protected boolean act() {
-                if (!def.isAlive()) {
+                //攻击者不一定是 Hero：例如干枯玫瑰的 GhostHero 也会走武器 proc，
+                //这里必须先判断类型，否则强转会抛 ClassCastException
+                if (!def.isAlive() && atk instanceof Hero && atk.sprite != null) {
+                    Hero hero = (Hero) atk;
                     float identifyChance = 0.20f + (0.05f * buffedLvl());
 
                     if (Random.Float() < identifyChance) {
                         ArrayList<Item> unidentified = new ArrayList<>();
-                        for (Item item : ((Hero) atk).belongings) {
+                        for (Item item : hero.belongings) {
                             if (!item.isIdentified()) {
                                 unidentified.add(item);
                             }
@@ -67,7 +70,7 @@ public class TragicCode extends MeleeWeapon {
                             if (toIdentify != null) {
                                 toIdentify.identify();
                                 GLog.pink(Messages.get(TragicCode.this, "identify", toIdentify.name()));
-                                atk.sprite.emitter().burst(Speck.factory(Speck.QUESTION), 6);
+                                hero.sprite.emitter().burst(Speck.factory(Speck.QUESTION), 6);
                                 Sample.INSTANCE.play(Assets.Sounds.READ);
                             }
                         }

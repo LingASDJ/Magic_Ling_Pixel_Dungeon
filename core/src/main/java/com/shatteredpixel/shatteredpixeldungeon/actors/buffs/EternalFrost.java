@@ -3,7 +3,9 @@ package com.shatteredpixel.shatteredpixeldungeon.actors.buffs;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.effects.FrostShell;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
+import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.CharSprite;
 import com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator;
 import com.watabou.noosa.Image;
@@ -24,6 +26,22 @@ public class EternalFrost extends Buff {
     public static final float BOSS_IMMUNE = 9f;
 
     private int lastHP = -1;
+
+    /** 包在目标身上的冰晶外壳，不参与存档，读档后会在 act() 里重新挂上 */
+    private transient FrostShell shell;
+    /** 外壳是挂在哪个场景上的，场景被重建后要重新挂 */
+    private transient GameScene shellScene;
+
+    /** 保证冰晶外壳一直存在（读档、场景重建后会自动补回） */
+    public void ensureShell() {
+        if (GameScene.scene == null) return;
+        if (target == null || target.sprite == null) return;
+        if (shell == null || shell.parent == null || shellScene != GameScene.scene) {
+            shell = new FrostShell(target.sprite);
+            shellScene = GameScene.scene;
+            GameScene.effect(shell);
+        }
+    }
 
     @Override
     public boolean attachTo(Char target) {
@@ -60,6 +78,7 @@ public class EternalFrost extends Buff {
             }
         }
         lastHP = target.HP;
+        ensureShell();
         spend(TICK);
         return true;
     }
@@ -84,9 +103,14 @@ public class EternalFrost extends Buff {
         if (on) {
             target.sprite.add(CharSprite.State.FROZEN);
             target.sprite.add(CharSprite.State.PARALYSED);
+            ensureShell();
         } else {
             target.sprite.remove(CharSprite.State.FROZEN);
             if (target.paralysed <= 1) target.sprite.remove(CharSprite.State.PARALYSED);
+            if (shell != null) {
+                shell.killAndErase();
+                shell = null;
+            }
         }
     }
 

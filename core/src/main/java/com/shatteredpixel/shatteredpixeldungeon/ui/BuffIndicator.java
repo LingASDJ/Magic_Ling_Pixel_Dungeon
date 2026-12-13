@@ -194,6 +194,9 @@ public class BuffIndicator extends Component {
 
 	public static final int MARIGOLD = 170;
 
+	public static final int BLOOD = 171;
+	public static final int MAGICPOWER = 172;
+
 	public static final int SIZE_SMALL = 7;
 	public static final int SIZE_LARGE = 16;
 	private static BuffIndicator bossInstance;

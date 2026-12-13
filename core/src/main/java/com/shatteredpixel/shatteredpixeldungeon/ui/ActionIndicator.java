@@ -34,6 +34,10 @@ public class ActionIndicator extends Tag {
 
 	Visual primaryVis;
 	Visual secondVis;
+	/** 副视觉是否为文本、且要显示在图标正下方 */
+	private boolean secondAtBottom = false;
+	/** 上一次的副文本宽度，用于检测数值位数变化 */
+	private float lastSecondWidth = -1f;
 
 	public static Action action;
 	public static ActionIndicator instance;
@@ -65,18 +69,32 @@ public class ActionIndicator extends Tag {
 		if (primaryVis != null){
 			if (!flipped)   primaryVis.x = x + (SIZE - primaryVis.width()) / 2f + 1;
 			else            primaryVis.x = x + width - (SIZE + primaryVis.width()) / 2f - 1;
-			primaryVis.y = y + (height - primaryVis.height()) / 2f;
-			PixelScene.align(primaryVis);
-			if (secondVis != null){
-				if (secondVis.width() > 16) secondVis.x = primaryVis.center().x - secondVis.width()/2f;
-				else                        secondVis.x = primaryVis.center().x + 8 - secondVis.width();
-				if (secondVis instanceof BitmapText){
-					//need a special case here for text unfortunately
-					secondVis.y = primaryVis.center().y + 8 - ((BitmapText) secondVis).baseLine();
-				} else {
-					secondVis.y = primaryVis.center().y + 8 - secondVis.height();
-				}
+
+			if (secondVis != null && secondAtBottom && secondVis instanceof BitmapText) {
+				//图标上移、文本放到图标正下方的按钮底边
+				primaryVis.y = y;
+				PixelScene.align(primaryVis);
+
+				BitmapText text = (BitmapText) secondVis;
+				//先重新测量，避免文本还没刷新时 width/height 为 0 导致错位
+				text.measure();
+				secondVis.x = primaryVis.center().x - secondVis.width() / 2f;
+				secondVis.y = y + height - text.baseLine() - 1;
 				PixelScene.align(secondVis);
+			} else {
+				primaryVis.y = y + (height - primaryVis.height()) / 2f;
+				PixelScene.align(primaryVis);
+				if (secondVis != null){
+					if (secondVis.width() > 16) secondVis.x = primaryVis.center().x - secondVis.width()/2f;
+					else                        secondVis.x = primaryVis.center().x + 8 - secondVis.width();
+					if (secondVis instanceof BitmapText){
+						//need a special case here for text unfortunately
+						secondVis.y = primaryVis.center().y + 8 - ((BitmapText) secondVis).baseLine();
+					} else {
+						secondVis.y = primaryVis.center().y + 8 - secondVis.height();
+					}
+					PixelScene.align(secondVis);
+				}
 			}
 		}
 	}
@@ -112,6 +130,7 @@ public class ActionIndicator extends Tag {
 					add(primaryVis);
 
 					secondVis = action.secondaryVisual();
+					secondAtBottom = secondVis != null && action.secondaryAtBottom();
 					if (secondVis != null) {
 						add(secondVis);
 					}
@@ -129,6 +148,15 @@ public class ActionIndicator extends Tag {
 			} else {
 				if (primaryVis != null) primaryVis.alpha(1f);
 				if (secondVis != null) secondVis.alpha(1f);
+			}
+
+			//底部文本的宽度会随数值变化（9/10 -> 10/10），变了就重新居中
+			if (secondVis instanceof BitmapText && secondAtBottom) {
+				((BitmapText) secondVis).measure();
+				if (secondVis.width() != lastSecondWidth) {
+					lastSecondWidth = secondVis.width();
+					layout();
+				}
 			}
 		}
 
@@ -200,6 +228,11 @@ public class ActionIndicator extends Tag {
 		//a smaller visual on the bottom-right, usually a tiny icon or bitmap text
 		default Visual secondaryVisual(){
 			return null; //no second visual by default
+		}
+
+		/** 副视觉是否显示在图标正下方（而不是默认的右下角） */
+		default boolean secondaryAtBottom(){
+			return false;
 		}
 
 		int indicatorColor();

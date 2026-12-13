@@ -5,8 +5,10 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
+import com.shatteredpixel.shatteredpixeldungeon.effects.BlizzardEmitter;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Splash;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
+import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator;
 import com.watabou.utils.Bundle;
 
@@ -26,12 +28,36 @@ public class Blizzard extends Buff {
     public int left = 8;
     public int depth;
 
+    /** 持续飘雪的特效，不参与存档，读档后会在 act() 里重新挂上 */
+    private transient BlizzardEmitter fx;
+    /** fx 是挂在哪个场景上的，场景被重建后要重新挂 */
+    private transient GameScene fxScene;
+
     public void setup(int center, int rectW, int rectH, int duration) {
         this.center = center;
         this.rectW = rectW;
         this.rectH = rectH;
         this.left = duration;
         this.depth = Dungeon.depth;
+    }
+
+    /** 保证暴风雪特效一直存在（换层、场景重建后会自动补回） */
+    public void spawnFx() {
+        if (GameScene.scene == null) return;
+        if (fx == null || fx.parent == null || fxScene != GameScene.scene) {
+            fx = new BlizzardEmitter(this);
+            fxScene = GameScene.scene;
+            GameScene.effectGroup(fx);
+        }
+    }
+
+    @Override
+    public void detach() {
+        //发射器会自己发现 buff 已经移除，停止补充雪花后自然收尾，这里只要断开引用
+        fx = null;
+        if (target != null) {
+            super.detach();
+        }
     }
 
     public int coldTalentLevel() {
@@ -45,6 +71,9 @@ public class Blizzard extends Buff {
             detach();
             return true;
         }
+
+        //飘雪是一直在下的，不等每回合结算
+        spawnFx();
 
         int w = Dungeon.level.width();
         int h = Dungeon.level.height();
@@ -74,12 +103,12 @@ public class Blizzard extends Buff {
                         && ch.buff(EternalFrost.FrostImmunity.class) == null) {
                     Buff.affect(ch, EternalFrost.class);
                     left -= 2;
-                    Splash.at(cell, 0xBBE9FF, 5);
+                    Splash.at(cell, 0x9CC6EA, 5);
                 }
             }
         }
 
-        Splash.at(center, 0xCFEDFF, 3);
+        Splash.at(center, 0xA9CFEF, 3);
         left--;
         spend(TICK);
         if (left <= 0) detach();

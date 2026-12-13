@@ -68,6 +68,7 @@ import com.shatteredpixel.shatteredpixeldungeon.windows.WndTitledMessage;
 import com.watabou.noosa.Image;
 import com.watabou.noosa.audio.Sample;
 import com.watabou.utils.Bundle;
+import com.watabou.utils.DeviceCompat;
 import com.watabou.utils.GameMath;
 import com.watabou.utils.PathFinder;
 import com.watabou.utils.Random;
@@ -1933,7 +1934,9 @@ public enum Talent {
 				Collections.addAll(tierTalents, STRENGTHENING_MEAL, ADVENTURERS_INTUITION, PATIENT_STRIKE, AGGRESSIVE_BARRIER);
 				break;
 			case SPELLSWORD:
-				Collections.addAll(tierTalents,	MAGIC_COMPRESSION,MAGICDAMAGE_MELEE,ICE_LIBERATION,COLD_HARDY_CONSTITUTION,MALICIOUS_SPECULATION);
+				if(DeviceCompat.isDebug()) {
+					Collections.addAll(tierTalents, MAGIC_COMPRESSION, MAGICDAMAGE_MELEE, ICE_LIBERATION, COLD_HARDY_CONSTITUTION, MALICIOUS_SPECULATION);
+				}
 				break;
 		}
 		for (Talent talent : tierTalents){
@@ -1962,7 +1965,9 @@ public enum Talent {
 				Collections.addAll(tierTalents, FOCUSED_MEAL, LIQUID_AGILITY, WEAPON_RECHARGING, LETHAL_HASTE, SWIFT_EQUIP);
 				break;
 			case SPELLSWORD:
-				Collections.addAll(tierTalents,	MAGICPOWER_FOOD,BONELESS_BARB,HIGHMAGIC_ANKH,BLOOD_RIVER,SHIELD_POWER);
+				if(DeviceCompat.isDebug()) {
+					Collections.addAll(tierTalents, MAGICPOWER_FOOD, BONELESS_BARB, HIGHMAGIC_ANKH, BLOOD_RIVER, SHIELD_POWER);
+				}
 				break;
 		}
 		for (Talent talent : tierTalents){
@@ -1991,7 +1996,10 @@ public enum Talent {
 				Collections.addAll(tierTalents, PRECISE_ASSAULT, DEADLY_FOLLOWUP);
 				break;
 			case SPELLSWORD:
-				Collections.addAll(tierTalents, MANA_NUTRITION, MANA_RECYCLE);
+				if(DeviceCompat.isDebug()) {
+					Collections.addAll(tierTalents, MANA_NUTRITION, MANA_RECYCLE);
+				}
+
 				break;
 		}
 		for (Talent talent : tierTalents){
@@ -2058,10 +2066,14 @@ public enum Talent {
 				Collections.addAll(tierTalents, UNENCUMBERED_SPIRIT, MONASTIC_VIGOR, COMBINED_ENERGY);
 				break;
 			case ARCANE_SWORD_SAINT:
-				Collections.addAll(tierTalents, SWORD_MOMENTUM, SWORD_MIND, SWORD_WILL_ASCENSION);
+				if(DeviceCompat.isDebug()) {
+					Collections.addAll(tierTalents, SWORD_MOMENTUM, SWORD_MIND, SWORD_WILL_ASCENSION);
+				}
 				break;
 			case OVERLIMIT_MAGIC_WARRIOR:
-				Collections.addAll(tierTalents, ENCHANTED_BODY, MAGIC_POWER_BURST, SPIRIT_TOUCH);
+				if(DeviceCompat.isDebug()) {
+					Collections.addAll(tierTalents, ENCHANTED_BODY, MAGIC_POWER_BURST, SPIRIT_TOUCH);
+				}
 				break;
 		}
 		for (Talent talent : tierTalents){
