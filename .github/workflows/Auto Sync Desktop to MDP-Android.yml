@@ -1,13 +1,13 @@
-name: Auto Sync Desktop and Shadow155 to MDP Android
+name: Auto Sync Desktop and Multiplayer-Dev to MDP Android
 
-# 用途：DesktopMaster 或 Multiplayer-Dev-Shadow155 有新提交时，自动更新 MDP-Android。
+# 用途：DesktopMaster 或 Multiplayer-Dev 有新提交时，自动更新 MDP-Android。
 #
 # MDP-Android 由 Android 分支克隆而来，目标是同时包含：
 #   1. DesktopMaster 的最新核心代码（core/src/main）
-#   2. Multiplayer-Dev-Shadow155 的联机改动
+#   2. Multiplayer-Dev 的联机改动
 #   3. Android 分支特有的代码（android 包、SeedFinder、CrashHandler 等）
 #
-# 同步顺序：先取 DesktopMaster 的 core/src/main，再用 Shadow155 中与
+# 同步顺序：先取 DesktopMaster 的 core/src/main，再用 Multiplayer-Dev 中与
 # DesktopMaster 不同的核心文件覆盖（这些文件承载联机功能），最后恢复
 # Android 专有代码。若 DesktopMaster 后续修改了某个联机文件，需要人工
 # 合并两者的冲突，工作流只保证每次都能拿到最新的 Desktop + 联机版本。
@@ -16,7 +16,7 @@ on:
   push:
     branches:
       - DesktopMaster
-      - Multiplayer-Dev-Shadow155
+      - Multiplayer-Dev
   workflow_dispatch:
 
 permissions:
@@ -68,10 +68,10 @@ jobs:
       - name: Checkout target branch (MDP-Android)
         if: steps.check_commit.outputs.skip_sync == 'false'
         run: |
-          git fetch origin DesktopMaster Multiplayer-Dev-Shadow155 MDP-Android
+          git fetch origin DesktopMaster Multiplayer-Dev MDP-Android
           git checkout -B MDP-Android origin/MDP-Android
           echo "DesktopMaster: $(git rev-parse origin/DesktopMaster)"
-          echo "Shadow155:     $(git rev-parse origin/Multiplayer-Dev-Shadow155)"
+          echo "Multiplayer-Dev:     $(git rev-parse origin/Multiplayer-Dev)"
 
       - name: Backup Android-specific code
         if: steps.check_commit.outputs.skip_sync == 'false'
@@ -123,28 +123,28 @@ jobs:
             echo "DesktopFilePicker.java backed up"
           fi
 
-      - name: Merge DesktopMaster and Shadow155 code
+      - name: Merge DesktopMaster and Multiplayer-Dev code
         if: steps.check_commit.outputs.skip_sync == 'false'
         run: |
           # 1) 先取 DesktopMaster 的最新核心代码
           git checkout origin/DesktopMaster -- core/src/main
           echo "DesktopMaster core/src/main merged"
 
-          # 2) 再用 Shadow155 中与 DesktopMaster 不同的核心文件覆盖，
+          # 2) 再用 Multiplayer-Dev 中与 DesktopMaster 不同的核心文件覆盖，
           #    这些文件承载联机功能（角色、场景、多玩家逻辑等）。
-          #    只在 Shadow155 中存在的文件（D 方向）保持 DesktopMaster 版本。
-          git diff --name-only -z origin/DesktopMaster origin/Multiplayer-Dev-Shadow155 -- core/src/main > /tmp/link_files.z || true
+          #    只在 Multiplayer-Dev 中存在的文件（D 方向）保持 DesktopMaster 版本。
+          git diff --name-only -z origin/DesktopMaster origin/Multiplayer-Dev -- core/src/main > /tmp/link_files.z || true
 
           APPLIED=0
           while IFS= read -r -d '' f; do
-            if git cat-file -e "origin/Multiplayer-Dev-Shadow155:$f" 2>/dev/null; then
-              git checkout origin/Multiplayer-Dev-Shadow155 -- "$f"
+            if git cat-file -e "origin/Multiplayer-Dev:$f" 2>/dev/null; then
+              git checkout origin/Multiplayer-Dev -- "$f"
               APPLIED=$((APPLIED + 1))
             fi
           done < /tmp/link_files.z
 
-          echo "Applied $APPLIED multiplayer file(s) from Shadow155"
-          echo "Desktop code + Shadow155 multiplayer changes merged"
+          echo "Applied $APPLIED multiplayer file(s) from Multiplayer-Dev"
+          echo "Desktop code + Multiplayer-Dev multiplayer changes merged"
 
       - name: Restore Android-specific code
         if: steps.check_commit.outputs.skip_sync == 'false'
@@ -219,7 +219,7 @@ jobs:
             echo "No changes to commit"
           else
             {
-              echo "Sync DesktopMaster + Shadow155 to MDP-Android (triggered by $(cat /tmp/commit_sha.txt))"
+              echo "Sync DesktopMaster + Multiplayer-Dev to MDP-Android (triggered by $(cat /tmp/commit_sha.txt))"
               echo
               echo "Original commit by $(cat /tmp/commit_author.txt):"
               cat /tmp/commit_msg.txt
