@@ -72,13 +72,28 @@ jobs:
             exit 1
           fi
 
-          # 直接比较 core/src/main 的实际内容，避免 MDP-Android 与 DesktopMaster
-          # 历史分叉（同步提交不是 merge）导致“永远存在新提交”的误判。
-          if git diff --quiet origin/MDP-Android "${{ github.sha }}" -- core/src/main; then
+          # MDP-Android 由 Android 分支克隆，保留了 Android 专有文件（android 包、
+          # SeedFinder、CrashHandler 等），而 DesktopMaster 没有这些文件。因此不能
+          # 直接对 core/src/main 做全量 diff，否则永远会判定为“有新提交”。
+          # 这里排除会被恢复的 Android 专有路径，并忽略只在 MDP-Android 中存在的
+          # 文件（D 状态），只统计 DesktopMaster 新增/修改的核心文件。
+          BASE="core/src/main/java/com/shatteredpixel/shatteredpixeldungeon"
+          DIFF_OUT=$(git diff --name-status origin/MDP-Android "${{ github.sha }}" -- core/src/main \
+            ":(exclude)$BASE/android" \
+            ":(exclude)$BASE/custom/seedfinder" \
+            ":(exclude)$BASE/custom/utils/CrashHandler.java" \
+            ":(exclude)$BASE/scenes/TexturePackScene.java" \
+            ":(exclude)$BASE/scenes/BackupSaveScene.java" \
+            ":(exclude)$BASE/editor/NativeTexturePackEditor.java" \
+            ":(exclude)$BASE/scenes/PackBuilderScene.java" \
+            ":(exclude)$BASE/utils/DesktopFilePicker.java" || true)
+          CHANGED=$(printf '%s' "$DIFF_OUT" | awk 'NF && !/^D[[:space:]]/' | wc -l)
+
+          if [ "$CHANGED" -eq 0 ]; then
             echo "No new DesktopMaster changes for MDP-Android; skip."
             echo "has_new=false" >> "$GITHUB_OUTPUT"
           else
-            echo "Detected new DesktopMaster changes for MDP-Android."
+            echo "Detected $CHANGED changed path(s) from DesktopMaster for MDP-Android."
             echo "has_new=true" >> "$GITHUB_OUTPUT"
           fi
 
