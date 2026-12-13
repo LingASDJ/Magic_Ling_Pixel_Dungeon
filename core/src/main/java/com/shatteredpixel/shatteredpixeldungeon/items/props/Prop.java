@@ -65,6 +65,59 @@ public class Prop extends Item {
         return true;
     }
 
+    // 嬗变：在同稀有度、同倾向的池子里换一件藏品（仅开发者模式下的嬗变卷轴路径使用）
+    // 池子已经抽空时返回 null，由调用方决定“卷轴照常消耗但不发生嬗变”
+    public static Prop randomPropLike( Prop source ) {
+        if (source == null) {
+            return null;
+        }
+
+        int rare = Math.max(0, Math.min(2, source.rareness));
+        Prop result;
+        switch (source.kind) {
+            case 0:  // 积极
+                result = randomPropA(rare, true);
+                break;
+            case 2: { // 混沌：两侧池子随机，一侧抽空时换另一侧
+                boolean useA = Random.Float() < 0.5f;
+                result = useA ? randomPropA(rare, false) : randomPropB(rare, false);
+                if (result instanceof Trash) {
+                    result = useA ? randomPropB(rare, false) : randomPropA(rare, false);
+                }
+                break;
+            }
+            default: // 消极
+                result = randomPropB(rare, true);
+                break;
+        }
+        return (result == null || result instanceof Trash) ? null : result;
+    }
+
+    // 与 randomPropLike 的抽取范围保持一致：判定是否还有可能抽到藏品（不会消耗池子）
+    public static boolean hasPropLike( Prop source ) {
+        if (source == null) {
+            return false;
+        }
+        boolean positive = !Statistics.propPositive0.isEmpty()
+                || !Statistics.propPositive1.isEmpty()
+                || !Statistics.propPositive2.isEmpty();
+        boolean negative = !Statistics.propNegative0.isEmpty()
+                || !Statistics.propNegative1.isEmpty()
+                || !Statistics.propNegative2.isEmpty();
+        boolean chaotic = !Statistics.propChaotic0.isEmpty()
+                || !Statistics.propChaotic1.isEmpty()
+                || !Statistics.propChaotic2.isEmpty();
+
+        switch (source.kind) {
+            case 0:  // 积极：只从积极池抽取
+                return positive;
+            case 2:  // 混沌：积极/消极/混沌池都可能被抽到
+                return positive || negative || chaotic;
+            default: // 消极：只从消极池抽取
+                return negative;
+        }
+    }
+
     // 抽积极+混沌藏品（A类）
     public static Prop randomPropA(boolean noChaotic) {
         return randomPropA(0, noChaotic);

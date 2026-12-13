@@ -206,6 +206,12 @@ public class GameLog extends Component implements Signal.Listener<String> {
 		super.destroy();
 	}
 
+	/** 清空日志缓存（试玩界面退出/进入正式游戏前调用，避免演示日志残留）。 */
+	public static void clearAll() {
+		entries.clear();
+		textsToAdd.clear();
+	}
+
 	private static class Entry {
 		public String text;
 		public int color;

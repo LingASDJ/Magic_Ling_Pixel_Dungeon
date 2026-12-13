@@ -8,6 +8,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
+import com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.watabou.utils.Bundle;
 
@@ -107,6 +108,11 @@ public class BloodDagger extends MeleeWeapon {
 
         public int stacks() {
             return Math.min(MAX_STACKS, count);
+        }
+
+        @Override
+        public int icon() {
+            return BuffIndicator.BLOOD;
         }
 
         public void gainStack() {

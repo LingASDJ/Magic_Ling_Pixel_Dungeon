@@ -36,6 +36,7 @@ import static com.shatteredpixel.shatteredpixeldungeon.Statistics.seedCustom;
 import static com.shatteredpixel.shatteredpixeldungeon.Statistics.youNoItem;
 import static com.shatteredpixel.shatteredpixeldungeon.Statistics.zeroItemLevel;
 import static com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.FIEND_CHOKE;
+import static com.shatteredpixel.shatteredpixeldungeon.actors.hero.spellsoword.OverlimitForm.magicDamageMultiplier;
 import static com.shatteredpixel.shatteredpixeldungeon.levels.RegularLevel.holiday;
 import static java.lang.Math.min;
 
@@ -94,6 +95,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ElementalBuff.Damag
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ElementalBuff.Immunities.ScaryImmunitiesBuff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.FlavourBuff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Foresight;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.FrostBite;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.FrostImbueEX;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.GreaterHaste;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.HalomethaneBurning;
@@ -147,7 +149,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.duelist.Ch
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.duelist.ElementalStrike;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.huntress.NaturesPower;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.warrior.Endure;
-import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spellsoword.MagicPower;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spellsoword.*;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.BloodBat;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.DM100;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.MagicGirlDead;
@@ -285,6 +287,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.EndingBlade;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagicTorch;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.RedBloodMoon;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.ImperialExorcism;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.RoundShield;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Sai;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Scimitar;
@@ -477,6 +480,16 @@ public class Hero extends Char {
 		HT = 20 + 5*(lvl-1) + HTBoost;
 		float multiplier = RingOfMight.HTMultiplier(this);
 		HT = Math.round(multiplier * HT);
+
+		// 魔力精通（被其他职业获得）：最大生命值 +10/15
+		if (heroClass != HeroClass.SPELLSWORD) {
+			int compression = pointsInTalent(Talent.MAGIC_COMPRESSION);
+			if (compression >= 2) {
+				HT += 15;
+			} else if (compression == 1) {
+				HT += 10;
+			}
+		}
 
 		if (buff(ElixirOfMight.HTBoost.class) != null){
 			HT += buff(ElixirOfMight.HTBoost.class).boost();
@@ -974,6 +987,18 @@ public class Hero extends Char {
 
 		float accuracy = 1;
 
+		// 剑心通明：每点剑意提供精准
+		if (subClass == HeroSubClass.ARCANE_SWORD_SAINT) {
+			int mind = pointsInTalent(Talent.SWORD_MIND);
+			if (mind > 0) {
+				SwordWill will =
+						buff(SwordWill.class);
+				if (will != null) {
+					flatAccuracyBonus += will.getWill() * (mind >= 3 ? 3 : 2);
+				}
+			}
+		}
+
 		if( Dungeon.isDLC(Conducts.Conduct.DEV) && CustomPlayer.overrideGame && !CustomPlayer.shouldOverride ){
 			accuracy = CustomPlayer.baseAccuracy;
 		}
@@ -1019,6 +1044,14 @@ public class Hero extends Char {
 		}
 
 		if (buff(Scimitar.SwordDance.class) != null){
+			accuracy *= 1.50f;
+		}
+
+		// 灵触延伸+2：超魔武装期间远程攻击获得+50%额外精准
+		if (wep instanceof MissileWeapon
+				&& subClass == HeroSubClass.OVERLIMIT_MAGIC_WARRIOR
+				&& buff(OverlimitForm.class) != null
+				&& pointsInTalent(Talent.SPIRIT_TOUCH) >= 2){
 			accuracy *= 1.50f;
 		}
 
@@ -1112,6 +1145,18 @@ public class Hero extends Char {
 
         if( belongings.getItem(HeartOfCrystalFractal.class)!=null){
 			evasion *= 0.85f;
+		}
+
+		// 剑心通明：每点剑意提供闪避
+		if (subClass == HeroSubClass.ARCANE_SWORD_SAINT) {
+			int mind = pointsInTalent(Talent.SWORD_MIND);
+			if (mind > 0) {
+				SwordWill will =
+						buff(SwordWill.class);
+				if (will != null) {
+					evasion += will.getWill() * (mind >= 3 ? 3 : 2);
+				}
+			}
 		}
 
 		return Math.round(evasion);
@@ -1272,6 +1317,12 @@ public class Hero extends Char {
 			if (STR() < belongings.armor().STRReq()){
 				armDr -= 2*(belongings.armor().STRReq() - STR());
 			}
+			// 附魔身躯+1：超魔武装期间额外获得30%护甲防御力
+			if (armDr > 0
+					&& buff(OverlimitForm.class) != null
+					&& pointsInTalent(Talent.ENCHANTED_BODY) >= 1){
+				armDr = Math.round(armDr * 1.30f);
+			}
 			if (armDr > 0) dr += armDr;
 		}
 		if (belongings.weapon() != null && !RingOfForce.fightingUnarmed(this))  {
@@ -1389,6 +1440,15 @@ public class Hero extends Char {
 				dmg -= 15;
 			}else{
 				dmg -= (int) (getZone()-1) *3;
+			}
+		}
+
+		// 剑意：近战攻击基础伤害提高（每点剑意 1~2 起，受剑意凌霄影响）
+		if (subClass == HeroSubClass.ARCANE_SWORD_SAINT && !(wep instanceof MissileWeapon)) {
+			SwordWill will =
+					buff(SwordWill.class);
+			if (will != null) {
+				dmg += will.damageBonus();
 			}
 		}
 
@@ -1822,11 +1882,20 @@ public class Hero extends Char {
 			immunities.remove(HellBurning.class);
 		}
 
+		// 灵触延伸+1：超魔武装期间视野+2
+		int spiritVision = 0;
+		if (subClass == HeroSubClass.OVERLIMIT_MAGIC_WARRIOR
+				&& buff(OverlimitForm.class) != null
+				&& pointsInTalent(Talent.SPIRIT_TOUCH) >= 1){
+			spiritVision = 2;
+			viewDistance = level.viewDistance + spiritVision;
+		}
+
 		BzmdrNewYears.BzmdrGift bzmdrGift = hero.belongings.getItem(BzmdrNewYears.BzmdrGift.class);
 		if(bzmdrGift != null && buff(LighS.class) == null){
-			viewDistance = level.viewDistance + Statistics.BzmdrCJHeroViewDistance;
+			viewDistance = level.viewDistance + Statistics.BzmdrCJHeroViewDistance + spiritVision;
 		} else if (buff(LighS.class) != null){
-			viewDistance = level.viewDistance + Statistics.BzmdrCJHeroViewDistance + LighS.DISTANCE;
+			viewDistance = level.viewDistance + Statistics.BzmdrCJHeroViewDistance + LighS.DISTANCE + spiritVision;
 		}
 
 		MageHand.MageHandControl m = hero.belongings.getItem(MageHand.MageHandControl.class);
@@ -2827,15 +2896,62 @@ public class Hero extends Char {
 		} else {
 			wep = belongings.attackingWeapon();
 			if(buff(MagicPower.MagicPowerIceMagic.class) != null){
-				int dmg;
-				dmg = (new Chilling()).proc((Weapon) wep, this, enemy, 0);
-				enemy.damage(dmg,this);
+				// 冰澪附魔：35% 概率施加 5 回合冻伤
+				if (Random.Float() < 0.35f) {
+					Buff.affect(enemy, Chill.class, 5f);
+				}
 			}
 		}
 
-		if(hasTalent(Talent.MAGICDAMAGE_MELEE)){
-			// 法尔塔娅：+1=6%，+2=12% 额外魔法伤害
-			enemy.damage((int) (damage * 0.06f * hero.pointsInTalent(Talent.MAGICDAMAGE_MELEE)), this, DamageType.MAGIC);
+		// 耀魔利刃只对近战攻击生效：投掷武器（含魔法飞刃）属于远程攻击，不吃这个加成
+		KindOfWeapon attackingWith = belongings.attackingWeapon();
+		if(hasTalent(Talent.MAGICDAMAGE_MELEE) && !(attackingWith instanceof MissileWeapon)){
+			// 耀魔利刃：附带当前魔力 6%/12% 的魔法伤害（其他职业为固定 2/3 点魔法伤害）
+			int points = pointsInTalent(Talent.MAGICDAMAGE_MELEE);
+			int bonus = 0;
+			if (heroClass == HeroClass.SPELLSWORD) {
+				MagicPower mp = buff(MagicPower.class);
+				if (mp != null) {
+					bonus = Math.round(mp.getMagic() * 0.06f * points
+							* magicDamageMultiplier(this));
+				}
+			} else {
+				bonus = points + 1;
+			}
+			if (bonus > 0) {
+				enemy.damage(bonus, this, DamageType.MAGIC);
+			}
+		}
+
+		// 剑意：近战攻击会消耗全部剑意（伤害加成已在 damageRoll 中结算）
+		if (subClass == HeroSubClass.ARCANE_SWORD_SAINT && wep != null
+				&& !(wep instanceof MissileWeapon)) {
+			SwordWill will = buff(SwordWill.class);
+			if (will != null && will.getWill() > 0) {
+				float spent = will.spendAll();
+				// 剑势连绵：返还本次消耗的 10%/20%/30% 剑意
+				int momentum = pointsInTalent(Talent.SWORD_MOMENTUM);
+				if (spent > 0 && momentum > 0) {
+					will.addWill(spent * 0.1f * momentum);
+				}
+			}
+		}
+
+		// 超限魔武：超魔武装期间用御前除魔攻击后额外回复0.1魔力
+		if (subClass == HeroSubClass.OVERLIMIT_MAGIC_WARRIOR
+				&& buff(OverlimitForm.class) != null
+				&& ImperialExorcism.isImperial(wep)) {
+			MagicPower mp = buff(MagicPower.class);
+			if (mp != null) {
+				mp.getCountMagic(0.1f, false);
+			}
+		}
+
+		// 蚀骨寒意：暴风雪中的目标受到的伤害提高
+		FrostBite bite =
+				enemy.buff(FrostBite.class);
+		if (bite != null) {
+			damage = Math.round(damage * (1f + bite.bonusDamage()));
 		}
 
 		if (hero.belongings.weapon() instanceof Break) {
@@ -2899,7 +3015,75 @@ public class Hero extends Char {
 	}
 
 	@Override
+	public boolean attack( Char enemy, float dmgMulti, float dmgBonus, float accMulti, DamageType type ) {
+		// 武器可以声明本次攻击无视目标护甲的点数
+		int armorIgnore = 0;
+		KindOfWeapon wep = belongings == null ? null : belongings.attackingWeapon();
+		if (wep instanceof Weapon) {
+			armorIgnore = ((Weapon) wep).armorIgnore( enemy, type );
+		}
+		return attack( enemy, dmgMulti, dmgBonus, accMulti, type, armorIgnore );
+	}
+
+	@Override
+	public boolean attack( Char enemy, float dmgMulti, float dmgBonus, float accMulti, DamageType type, int armorIgnore ) {
+		// 超限魔武：超魔武装期间物理近战/投掷伤害转变为魔法伤害
+		if (type == DamageType.PHYSICAL
+				&& buff(OverlimitForm.class) != null) {
+			type = DamageType.MAGIC;
+		}
+		return super.attack( enemy, dmgMulti, dmgBonus, accMulti, type, armorIgnore );
+	}
+
+	@Override
 	public int defenseProc( Char enemy, int damage ) {
+
+		// 识破：闪避下一次攻击，并让世界短暂停滞
+		if (damage > 0
+				&& buff(SwordInsight.class) != null) {
+			Buff.detach(this, SwordInsight.class);
+			int stop = buff(ArcaneSwordSaintUltimate.class) != null ? 4 : 2;
+			Buff.affect(this, Swiftthistle.TimeBubble.class).reset(stop);
+			GLog.i(Messages.get(this, "insight_dodge"));
+			return 0;
+		}
+
+		// 振刀：格挡回合，免疫近战伤害并反击
+		SwordParry parry = buff(SwordParry.class);
+		if (parry != null && damage > 0 && enemy != null && enemy != this) {
+			boolean ultimate = buff(ArcaneSwordSaintUltimate.class) != null;
+			boolean melee = Dungeon.level.adjacent(enemy.pos, pos);
+
+			if (melee || ultimate) {
+				int counter = Random.NormalIntRange(STR, STR * 2);
+				if (ultimate) counter *= 2;
+				enemy.damage(counter, this, DamageType.PHYSICAL);
+				if (!ultimate) {
+					Buff.affect(enemy, Paralysis.class, 3f);
+				} else if (!melee) {
+					Buff.affect(enemy, Vertigo.class, 3f);
+				}
+				Buff.detach(this,
+						SwordParry.class);
+				damage = 0;
+			}
+		}
+
+		// 精神集中：格挡下一次物理攻击（与怪物的 Focus 效果一致，同时只存在一层）
+		OverlimitFocus focus = buff(OverlimitFocus.class);
+		if (focus != null && damage > 0) {
+			focus.detach();
+			OverlimitForm focusForm = buff(OverlimitForm.class);
+			if (focusForm != null) {
+				focusForm.resetFocusTimer();
+			}
+			if (sprite != null && sprite.visible) {
+				Sample.INSTANCE.play(Assets.Sounds.HIT_PARRY, 1, Random.Float(0.96f, 1.05f));
+			}
+			GLog.i(Messages.get(OverlimitFocus.class, "parried"));
+			BuffIndicator.refreshHero();
+			return 0;
+		}
 
 		if (belongings.armor() != null) {
 			damage = belongings.armor().proc( enemy, this, damage );
@@ -2980,8 +3164,8 @@ public class Hero extends Char {
 		}
 
 		if(hasTalent(Talent.BLOOD_RIVER)){
-			// 血河天赋：+1=10%最大生命，+2=15%最大生命
-			float threshold = 0.05f + 0.05f * pointsInTalent(Talent.BLOOD_RIVER);
+			// 血液涌动：单次受伤 ≥15%/10% 最大生命时，3回合后获得魔力
+			float threshold = pointsInTalent(Talent.BLOOD_RIVER) >= 2 ? 0.10f : 0.15f;
 			if(dmg >= HT * threshold){
 				if(buff(Talent.BloodRiverDealy.class) == null){
 					Buff.affect(hero,Talent.BloodRiverDealy.class,3f);
@@ -3095,6 +3279,31 @@ public class Hero extends Char {
 			}
 		}
 
+		// 高魔护体：每 18/12 点当前魔力使最终受到的任意非真实伤害 -1
+		if (hasTalent(Talent.HIGHMAGIC_ANKH) && type != DamageType.REAL) {
+			MagicPower mp = buff(MagicPower.class);
+			if (mp != null) {
+				int per = pointsInTalent(Talent.HIGHMAGIC_ANKH) >= 2 ? 12 : 18;
+				int reduce = (int) (mp.getMagic() / per);
+				dmg = Math.max(0, dmg - reduce);
+			}
+		}
+		// 高魔护体（被其他职业获得）：受到的物理伤害 -1/-2
+		if (hasTalent(Talent.HIGHMAGIC_ANKH) && heroClass != HeroClass.SPELLSWORD
+				&& type == DamageType.PHYSICAL) {
+			dmg = Math.max(0, dmg - pointsInTalent(Talent.HIGHMAGIC_ANKH));
+		}
+
+		// 附魔身躯：超魔武装期间受到的物理伤害 -10%，魔法伤害 -20%
+		if (buff(OverlimitForm.class) != null
+				&& pointsInTalent(Talent.ENCHANTED_BODY) >= 3) {
+			if (type == DamageType.PHYSICAL) {
+				dmg = (int) Math.ceil(dmg * 0.90f);
+			} else if (type == DamageType.MAGIC || type == DamageType.Element) {
+				dmg = (int) Math.ceil(dmg * 0.80f);
+			}
+		}
+
 		int preHP = HP + shielding();
 
 		int preTrueHP = HP;
@@ -3114,6 +3323,17 @@ public class Hero extends Char {
 		if(belongings.getItem(ArmorScalesOfBzmdr.class)!=null) effectiveDamage -= (int) getZone();
 
 		if (effectiveDamage <= 0) return;
+
+		// 废能利用（被其他职业获得）：失去生命时获得 15%/25% 奥术护盾
+		if (hasTalent(Talent.SHIELD_POWER) && heroClass != HeroClass.SPELLSWORD
+				&& buff(Talent.ArcaneWasteCooldown.class) == null) {
+			int points = pointsInTalent(Talent.SHIELD_POWER);
+			int shield = Math.round(effectiveDamage * (points >= 2 ? 0.25f : 0.15f));
+			if (shield > 0) {
+				Buff.affect(this, Barrier.class).incShield(shield);
+			}
+			Buff.affect(this, Talent.ArcaneWasteCooldown.class, points >= 2 ? 15f : 20f);
+		}
 
 		//盛怒反击的承受伤害计算
 		if (type == DamageType.PHYSICAL
@@ -4261,6 +4481,11 @@ public class Hero extends Char {
 			((MoveListener) belongings.weapon()).onHeroMove(this, oldPos, pos);
 		}
 
+		// 动力蓄能：每移动若干格额外回复1%护甲技能充能
+		if (pos == step && hasTalent(Talent.KINETIC_CHARGE)) {
+			KineticCharge.onMove(this);
+		}
+
 		if (!flying && travelling) {
 			if (level.water[pos]) {
 				Sample.INSTANCE.play( Assets.Sounds.WATER, 1, Random.Float( 0.8f, 1.25f ) );
@@ -4293,12 +4518,21 @@ public class Hero extends Char {
 		boolean wasEnemy = enemy.alignment == Alignment.ENEMY
 				|| (enemy instanceof Mimic && enemy.alignment == Alignment.NEUTRAL);
 
+		//御前除魔：记录攻击前的剑意，用于判断本次攻击是否"消耗了剑意"
+		SwordWill swordWill = buff(SwordWill.class);
+		float willBefore = swordWill == null ? 0f : swordWill.getWill();
+
 		boolean hit = attack( enemy );
 
 		Invisibility.dispel();
 
 		//本次普攻是否有"免回合标记"
 		boolean freeAction = false;
+
+		//冰澪附魔期间，御前除魔消耗剑意的近战攻击不消耗回合（奥法剑圣转职能力）
+		if (willBefore > 0f && swordWill.getWill() < willBefore && SwordMoves.freeAttackTurn(this)) {
+			freeAction = true;
+		}
 
 		if (buff(Talent.LethalMomentumTracker.class) != null){
 			buff(Talent.LethalMomentumTracker.class).detach();

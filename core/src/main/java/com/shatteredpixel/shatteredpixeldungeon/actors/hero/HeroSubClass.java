@@ -43,7 +43,10 @@ public enum HeroSubClass {
 	WARDEN(HeroIcon.WARDEN),
 
 	CHAMPION(HeroIcon.CHAMPION),
-	MONK(HeroIcon.MONK);
+	MONK(HeroIcon.MONK),
+
+	ARCANE_SWORD_SAINT(HeroIcon.ARCANASWORD),
+	OVERLIMIT_MAGIC_WARRIOR(HeroIcon.SUPERMAGIC);
 
 	int icon;
 

@@ -105,11 +105,17 @@ public class ArcaneResin extends Item {
 
 		@Override
 		public boolean itemSelectable(Item item) {
-			return item instanceof Wand && item.isIdentified();
+			Item target = ItemContainer.resolve(item);
+			return target instanceof Wand && target.isIdentified();
 		}
 
 		@Override
 		public void onSelect( Item item ) {
+
+			if (item instanceof ItemContainer) {
+				onSelect( ItemContainer.resolve( item ) );
+				return;
+			}
 			if (item != null && item instanceof Wand) {
 				Wand w = (Wand)item;
 

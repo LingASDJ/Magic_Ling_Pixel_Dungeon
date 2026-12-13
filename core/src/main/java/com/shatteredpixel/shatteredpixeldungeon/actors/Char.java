@@ -60,6 +60,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Doom;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Dread;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ElementalBuff.BaseBuff.ScaryBuff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ElementalBuff.DamageBuff.ScaryDamageBuff;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.EternalFrost;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.FireImbue;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Frost;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.FrostBurning;
@@ -454,8 +455,14 @@ public abstract class Char extends Actor {
 	public boolean attack( Char enemy, float dmgMulti, float dmgBonus, float accMulti){
 		return attack(enemy, dmgMulti, dmgBonus, accMulti , DamageType.PHYSICAL);
 	}
-	// 参数:攻击目标,伤害倍率,伤害加值,命中倍率,伤害类型
 	public boolean attack( Char enemy, float dmgMulti, float dmgBonus, float accMulti , DamageType type) {
+		return attack(enemy, dmgMulti, dmgBonus, accMulti, type, 0);
+	}
+
+	// 参数:攻击目标,伤害倍率,伤害加值,命中倍率,伤害类型,无视护甲点数(绝对值, 0 表示不无视)
+	public boolean attack( Char enemy, float dmgMulti, float dmgBonus, float accMulti , DamageType type, int armorIgnore) {
+		// 只允许非负值: 负数会让护甲变高(变相减伤)
+		armorIgnore = Math.max(0, armorIgnore);
 		// 秒杀标记
 		boolean kill = false;
 		// 空保护
@@ -654,7 +661,8 @@ public abstract class Char extends Actor {
 				// 浮空目标防御忽略buff 的 忽略防御效果（默认值为50%）
 				if (buff(FloatingTargetDefenseIgnore.class) != null && enemy.flying) dr *= buff(FloatingTargetDefenseIgnore.class).DefenseIgnoreRate;
 				if (type == DamageType.PHYSICAL) {
-					effectiveDamage = Math.max(effectiveDamage - dr, 0);
+					// 无视护甲点数: armorIgnore=0 原样结算, 大于目标护甲时等同于完全穿甲
+					effectiveDamage = Math.max(effectiveDamage - Math.max(0, dr - armorIgnore), 0);
 				}
 				// 受击方 处于 易伤 物理伤害1.33倍
 				if (enemy.buff(Vulnerable.class) != null && type == DamageType.PHYSICAL) effectiveDamage *= 1.33f;
@@ -1942,6 +1950,13 @@ public abstract class Char extends Actor {
 				new HashSet<Class>( Arrays.asList(Burning.class, Blazing.class))),
 		ICY ( new HashSet<Class>( Arrays.asList(WandOfFrost.class, Elemental.FrostElemental.class)),
 				new HashSet<Class>( Arrays.asList(Frost.class, Chill.class))),
+		/**
+		 * 永冻魔力：比普通冰属性更高阶的诅咒。
+		 * 普通的冰属性（{@link #ICY} 的 Frost/Chill 免疫）挡不住永冻，
+		 * 只有拥有这个属性的存在才免疫 {@link EternalFrost}。
+		 */
+		ETERNALFROST ( new HashSet<Class>(),
+				new HashSet<Class>( Arrays.asList(EternalFrost.class, EternalFrost.FrostImmunity.class))),
 		ACIDIC ( new HashSet<Class>( Arrays.asList(Corrosion.class)),
 				new HashSet<Class>( Arrays.asList(Ooze.class))),
 		ELECTRIC ( new HashSet<Class>( Arrays.asList(WandOfLightning.class, Shocking.class, Potential.class,

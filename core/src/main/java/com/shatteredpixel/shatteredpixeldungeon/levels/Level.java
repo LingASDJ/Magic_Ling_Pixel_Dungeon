@@ -143,6 +143,7 @@ import com.watabou.utils.Random;
 import com.watabou.utils.Reflection;
 import com.watabou.utils.SparseArray;
 
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spellsoword.OverlimitForm;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -1835,6 +1836,20 @@ public abstract class Level implements Bundlable {
 			}
 
 
+
+			// 灵触延伸：超魔武装期间视野可以越过任何墙壁和障碍物
+			if (c instanceof Hero) {
+				Hero h = (Hero) c;
+				if (h.subClass == HeroSubClass.OVERLIMIT_MAGIC_WARRIOR
+						&& h.buff(OverlimitForm.class) != null
+						&& h.pointsInTalent(Talent.SPIRIT_TOUCH) >= 3) {
+					if (blocking == Dungeon.level.losBlocking) {
+						blocking = new boolean[fieldOfView.length];
+					} else {
+						BArray.setFalse(blocking);
+					}
+				}
+			}
 
 			ShadowCaster.castShadow( cx, cy, width(), fieldOfView, blocking, Math.round(viewDist) );
 		} else {
