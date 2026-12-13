@@ -125,8 +125,8 @@ public class TitleScene extends PixelScene {
 						} else if (Badges.isUnlocked(Badges.Badge.VICTORY) && Random.Int(10) == 1 && !Reusable) {
 							Reusable = true;
 						}
-						/**农历计算*/
-						Gregorian.LunarCheckDate();
+						/**农历计算（网络校验通过后确保节日数据为当天）*/
+						Gregorian.refreshIfNeeded();
 					} else if (!NTP_ERROR_VEFY) {
 						noInter();
 
@@ -191,6 +191,9 @@ public class TitleScene extends PixelScene {
 		// 玩家无法关闭）。必须在 Badges.loadGlobal() 之后判断解锁状态。
 		Challenges.repairLockedSettings();
 		boolean whiteDaymode = currentHour > 7 && currentHour < 22;
+
+		// 节日/活动检测与网络无关：先按本地时间初始化，NTP 校验只用于时间篡改提示
+		Gregorian.refreshIfNeeded();
 
 		checkNTP(whiteDaymode);
 

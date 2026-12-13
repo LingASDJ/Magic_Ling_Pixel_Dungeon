@@ -72,6 +72,8 @@ public class HolidayWindows extends Window {
 
     public HolidayWindows(){
         resize(WIDTH, 100);
+        // 跨天后重新打开活动板时按当天日期重算，避免显示启动当天的旧节日数据
+        Gregorian.refreshIfNeeded();
         refreshHolidayList();
 
         titleText = PixelScene.renderTextBlock("", TTL_HEIGHT - GAP);

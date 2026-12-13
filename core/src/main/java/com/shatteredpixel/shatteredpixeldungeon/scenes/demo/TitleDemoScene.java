@@ -335,6 +335,9 @@ public class TitleDemoScene extends GameScene {
 		// 联机缓存清理、每日挑战恢复、挑战锁定修复、昼夜模式与 NTP 联网时间校验
 		// （Gift 礼包码与英雄选择页都依赖 TitleScene 的 NTP 校验结果）
 		try {
+			// 节日/活动检测只依赖本地时间，先于任何联网校验初始化，
+			// 避免离线或 NTP 校验失败时活动板/节日内容一直为空
+			Gregorian.refreshIfNeeded();
 			Mp.get().cleanupMultiplayerStorageOnStartup();
 			DailyConfig.restoreIfNeeded();
 			Dungeon.clearNextInitRules();
@@ -651,7 +654,8 @@ public class TitleDemoScene extends GameScene {
 							} else if (Badges.isUnlocked(Badges.Badge.VICTORY) && Random.Int(10) == 1 && !Reusable) {
 								Reusable = true;
 							}
-							Gregorian.LunarCheckDate();
+							/**农历计算（网络校验通过后确保节日数据为当天）*/
+							Gregorian.refreshIfNeeded();
 						} else if (!NTP_ERROR) {
 							NTP_ERROR = true;
 						}

@@ -102,7 +102,7 @@ public class SacrificeRoom extends SpecialRoom {
 		prize.cursed = prize.cursedKnown = true;
 		level.sacrificialFireItem = prize;
 
-		if(RegularLevel.holiday == RegularLevel.WestHoliday.EASTER || RegularLevel.chinaHoliday == RegularLevel.ChinaHoliday.MSJ){
+		if(RegularLevel.holiday == RegularLevel.WestHoliday.EASTER || RegularLevel.holiday == RegularLevel.WestHoliday.XMAS){
 			prize.upgrade();
 		}
 

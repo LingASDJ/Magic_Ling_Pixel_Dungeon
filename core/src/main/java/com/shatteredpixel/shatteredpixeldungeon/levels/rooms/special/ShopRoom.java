@@ -354,7 +354,7 @@ public class ShopRoom extends SpecialRoom {
 			itemsToSpawn.add(new PotionOfNoWater());
 		}
 
-		if(RegularLevel.holiday == RegularLevel.WestHoliday.EASTER){
+		if(RegularLevel.holiday == RegularLevel.WestHoliday.EASTER|| RegularLevel.holiday == RegularLevel.WestHoliday.XMAS){
 			itemsToSpawn.add(new EasterEgg());
 		}
 
