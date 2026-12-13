@@ -22,7 +22,6 @@
 package com.shatteredpixel.shatteredpixeldungeon.scenes;
 
 import static com.shatteredpixel.shatteredpixeldungeon.Challenges.CHAMPION_ENEMIES;
-import com.shatteredpixel.shatteredpixeldungeon.scenes.demo.TitleDemoScene;
 import static com.shatteredpixel.shatteredpixeldungeon.Challenges.CS;
 import static com.shatteredpixel.shatteredpixeldungeon.Challenges.SBSG;
 import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.branch;
@@ -106,9 +105,7 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.AncientMysteryCityBossLev
 import com.shatteredpixel.shatteredpixeldungeon.levels.ColdChestBossLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.DwarfGeneralBossLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.ForestPoisonBossLevel;
-import com.shatteredpixel.shatteredpixeldungeon.levels.tomb.PalePalaceBossLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.LaveCavesBossLevel;
-import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.PrisonBossLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.RegularLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
@@ -122,11 +119,13 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.nosync.SkyGooBossLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.SpecialRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.spical.GalaxyKeyBossLevel;
+import com.shatteredpixel.shatteredpixeldungeon.levels.tomb.PalePalaceBossLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.CursingTrap;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
-import com.shatteredpixel.shatteredpixeldungeon.plants.Plant;
 import com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp;
+import com.shatteredpixel.shatteredpixeldungeon.plants.Plant;
+import com.shatteredpixel.shatteredpixeldungeon.scenes.demo.TitleDemoScene;
 import com.shatteredpixel.shatteredpixeldungeon.services.daily.DailyUtils;
 import com.shatteredpixel.shatteredpixeldungeon.services.multiplayer.MultiplayerImpl;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.CharSprite;
@@ -154,6 +153,7 @@ import com.shatteredpixel.shatteredpixeldungeon.ui.GameLog;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Icons;
 import com.shatteredpixel.shatteredpixeldungeon.ui.InventoryPane;
 import com.shatteredpixel.shatteredpixeldungeon.ui.LootIndicator;
+import com.shatteredpixel.shatteredpixeldungeon.ui.ManaPane;
 import com.shatteredpixel.shatteredpixeldungeon.ui.MenuPane;
 import com.shatteredpixel.shatteredpixeldungeon.ui.QuickSlotButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.ResumeIndicator;
@@ -371,6 +371,7 @@ public class GameScene extends PixelScene {
 
 	private MenuPane menu;
 	private StatusPane status;
+	private ManaPane manaPane;
 
 	private BossHealthBar boss;
 
@@ -1648,6 +1649,15 @@ if (!demoMode) Dungeon.level.playLevelMusic();
 		status.camera = uiCamera;
 		status.setRect(0, uiSize > 0 ? PixelScene.uiCamera.height-39 : 0, PixelScene.uiCamera.width, 0 );
 		add(status);
+
+		manaPane = new ManaPane();
+		manaPane.camera = uiCamera;
+		//放在屏幕左侧线圈出的竖直区域里，垂直居中
+		float paneRegionTop = PixelScene.uiCamera.height * 0.30f;
+		float paneRegionHeight = PixelScene.uiCamera.height * 0.29f;
+		manaPane.setPos(0, PixelScene.align(
+				paneRegionTop + (paneRegionHeight - ManaPane.PANE_H) / (Dungeon.depth == 0 ? 0.85f : 2f)) );
+		add(manaPane);
 
 		boss = new BossHealthBar();
 		boss.camera = uiCamera;

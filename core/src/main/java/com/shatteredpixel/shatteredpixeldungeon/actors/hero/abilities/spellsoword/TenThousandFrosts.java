@@ -8,9 +8,12 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Invisibility;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ArmorAbility;
+import com.shatteredpixel.shatteredpixeldungeon.effects.CellEmitter;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Splash;
+import com.shatteredpixel.shatteredpixeldungeon.effects.particles.BlizzardSnowParticle;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
+import com.shatteredpixel.shatteredpixeldungeon.ui.HeroIcon;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 
 /**
@@ -49,8 +52,21 @@ public class TenThousandFrosts extends ArmorAbility {
 
         Blizzard blizzard = Buff.affect(hero, Blizzard.class);
         blizzard.setup(target, w, h, duration);
+        //立刻开始飘雪，不等这个回合结算
+        blizzard.spawnFx();
 
-        Splash.at(target, 0xDDEEFF, 10);
+        //开场先爆一圈雪花，让暴风雪瞬间成型（数量控制得保守一些，照顾移动端）
+        int lw = Dungeon.level.width();
+        int lh = Dungeon.level.height();
+        int cx = target % lw;
+        int cy = target / lw;
+        for (int y = Math.max(0, cy - h / 2); y <= Math.min(lh - 1, cy + h / 2); y++) {
+            for (int x = Math.max(0, cx - w / 2); x <= Math.min(lw - 1, cx + w / 2); x++) {
+                CellEmitter.get(x + y * lw).burst(BlizzardSnowParticle.FACTORY, 3);
+            }
+        }
+
+        Splash.at(target, BlizzardSnowParticle.COLOR, 14);
         Invisibility.dispel();
         armor.charge -= chargeUse(hero);
         armor.updateQuickslot();
@@ -59,7 +75,7 @@ public class TenThousandFrosts extends ArmorAbility {
 
     @Override
     public int icon() {
-        return 48;
+        return HeroIcon.CROSSFROST;
     }
 
     @Override

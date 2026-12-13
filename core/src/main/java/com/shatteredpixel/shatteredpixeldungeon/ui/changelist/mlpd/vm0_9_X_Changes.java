@@ -160,6 +160,9 @@ public class vm0_9_X_Changes {
         changes.addButton(new ChangeButton(Icons.get(Icons.LANGS), ("语言更新：英文"),
                 ("英文翻译更新，目前覆盖率为99.08%，感谢英文翻译组团队。")));
 
+        changes.addButton(new ChangeButton(Icons.get(Icons.LANGS), ("语言更新：繁体中文"),
+                ("来自Sotis的繁体中文已经更新\n\n当前繁体中文语言包版本：2026/12/13")));
+
         changes.addButton(new ChangeButton(Icons.get(Icons.DISPLAY_PORT), ("主界面大迭代"),
                 ("_-_ 主界面变为可实时试玩的演示世界：AI 自动演示，长按屏幕即可接管\n\n" +
                         "_-_ 试玩中可上下楼、跳楼，死亡自动换新地图，全程不写入真实存档\n\n" +
@@ -238,7 +241,10 @@ public class vm0_9_X_Changes {
 
         changes.addButton(new ChangeButton(Icons.get(Icons.PREFS), ("杂项优化"),
                 ("_-_ 物品界面现在在超出高度后可以滚动\n" +
-                        "_-_ 部分UI迭代优化，部分素材迭代更新")));
+                        "_-_ 部分UI迭代优化，部分素材迭代更新\n" +
+                        "_-_ 左方侧边栏现在仅在0层显示\n" +
+                        "_-_ 部分材质包迭代优化")));
+
 
         changes.addButton(new ChangeButton(new Image(new PinkLingSprite()), ("多人联机 & 每日挑战"),
                 ("_-_ 客户端进入每日挑战前强制联网校验；个人主页/榜单详情展示可复制的 UUID\n" +

@@ -11,11 +11,13 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
+import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
 import com.shatteredpixel.shatteredpixeldungeon.ui.ActionIndicator;
 import com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator;
 import com.shatteredpixel.shatteredpixeldungeon.ui.HeroIcon;
-import com.shatteredpixel.shatteredpixeldungeon.ui.Window;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
+import com.watabou.noosa.BitmapText;
+import com.watabou.noosa.Visual;
 import com.watabou.utils.Bundle;
 
 /**
@@ -99,7 +101,6 @@ public class MagicPower extends Buff implements ActionIndicator.Action {
         // 奥法剑圣：每消耗 3 点魔力获得 1 点剑意
         SwordWill.gainFromMagicSpent(value);
         if (!forBeyondLimit) spendMagic(value);
-        if (hero != null && hero.sprite != null) hero.sprite.showStatus(Window.SKYBULE_COLOR, "-"+ value);
         refreshAction();
         return enough;
     }
@@ -136,10 +137,6 @@ public class MagicPower extends Buff implements ActionIndicator.Action {
         magicPower += add;
         // 奥法剑圣：每获得 1 点魔力获得 1 点剑意
         SwordWill.gainFromMagicGained(add);
-        // 爆数字
-        if (value >= 1f && hero != null && hero.sprite != null) {
-            hero.sprite.showStatus(Window.SKYBULE_COLOR, "+"+ (int)value);
-        }
         refreshAction();
         BuffIndicator.refreshHero();
     }
@@ -223,7 +220,7 @@ public class MagicPower extends Buff implements ActionIndicator.Action {
 
     @Override
     public int icon() {
-        return BuffIndicator.BARKSKIN;
+        return BuffIndicator.MAGICPOWER;
     }
 
     @Override
@@ -278,6 +275,43 @@ public class MagicPower extends Buff implements ActionIndicator.Action {
             return HeroIcon.SUPERMAGIC;
         }
         return HeroIcon.ICEMAGIC;
+    }
+
+    /**
+     * 魔力图标右下角同步显示剑意，方便奥法剑圣直接看到「剑意/上限」。
+     * 文本每帧跟随 SwordWill 刷新，颜色沿用魔力条数字的浅青。
+     */
+    @Override
+    public Visual secondaryVisual() {
+        if (hero == null || hero.subClass != HeroSubClass.ARCANE_SWORD_SAINT) {
+            return null;
+        }
+
+        BitmapText label = new BitmapText(PixelScene.pixelFont) {
+            @Override
+            public void update() {
+                super.update();
+
+                SwordWill will = hero == null ? null : hero.buff(SwordWill.class);
+                String s = will == null
+                        ? "0/" + SwordWill.BASE_MAX
+                        : (int)will.getWill() + "/" + will.maxWill();
+
+                if (!s.equals(text())) {
+                    text(s);
+                    measure();
+                }
+            }
+        };
+        label.hardlight(0xECFAFF);
+        label.alpha(0.95f);
+        return label;
+    }
+
+    /** 剑意文本显示在魔力图标正下方，而不是右下角 */
+    @Override
+    public boolean secondaryAtBottom() {
+        return true;
     }
 
     @Override
