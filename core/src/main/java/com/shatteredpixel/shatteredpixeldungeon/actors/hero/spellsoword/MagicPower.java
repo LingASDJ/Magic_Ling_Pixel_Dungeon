@@ -2,7 +2,6 @@ package com.shatteredpixel.shatteredpixeldungeon.actors.hero.spellsoword;
 
 import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
 
-import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ArtifactRecharge;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Barrier;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
@@ -11,13 +10,13 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Recharging;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
+import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.ui.ActionIndicator;
 import com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator;
 import com.shatteredpixel.shatteredpixeldungeon.ui.HeroIcon;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Window;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.watabou.utils.Bundle;
-import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 
 /**
  * <h3>魔力：法尔塔娅专属资源，每11回合回复1点，初始持有上限20点。获得充能或神器充能效果时，每2回合额外回复1点魔力。 </h3>
@@ -276,7 +275,7 @@ public class MagicPower extends Buff implements ActionIndicator.Action {
     @Override
     public int actionIcon() {
         if (hero != null && hero.subClass == HeroSubClass.OVERLIMIT_MAGIC_WARRIOR) {
-            return 38;
+            return HeroIcon.SUPERMAGIC;
         }
         return HeroIcon.ICEMAGIC;
     }

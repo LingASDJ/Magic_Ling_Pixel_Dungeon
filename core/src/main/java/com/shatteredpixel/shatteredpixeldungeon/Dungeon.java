@@ -1033,8 +1033,6 @@ public class Dungeon {
 		branch = 0;
 		generatedLevels.clear();
 
-		GameScene.demoMode = false;
-
 		anCityQuestLevel = 18;
 
 		anCityQuestProgress = false;
