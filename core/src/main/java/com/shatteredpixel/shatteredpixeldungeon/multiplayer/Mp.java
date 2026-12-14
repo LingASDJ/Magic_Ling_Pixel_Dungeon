@@ -515,8 +515,11 @@ public class Mp {
      *      KEY_EVENT（钥匙全队共享）；SHOP_CLOSED（商人离开清库存）；
      *      BOSS_STAIRS_REQ/STATE/CANCEL（联合对抗 Boss 楼梯等待，取消同意即传送）；
      *      共享回合判定改用自然视野（排除灵视/魔能透视误触发）。
+     * 156：ALTAR_EVENT（魂火祭坛复活等）。
+     * 157：GOLD_GIVE 增加 kind 字段（0=金币汇款，1=炼金能量分享）；
+     *      炼金炉界面新增分享炼金能量按钮。
      */
-    public static final int MP_PROTOCOL_VERSION = 156;
+    public static final int MP_PROTOCOL_VERSION = 157;
 
     /** 大同步线调试日志开关：-Dmlpd.sync.debug=true。默认关闭，避免正常联机刷屏。 */
     public static final boolean SYNC_DEBUG = Boolean.getBoolean("mlpd.sync.debug");
@@ -13433,16 +13436,65 @@ public class Mp {
         }
     }
 
-    /** 房主：转发/落地 GOLD_GIVE。 */
+    /**
+     * 把本机炼金能量分享给队友（与汇款相同：直接扣除本人、增加队友）。
+     *
+     * @param targetId 目标玩家 id（房主=0，访客>0）
+     * @param amount   数量
+     * @return 是否已发出
+     */
+    public boolean shareEnergy(int targetId, int amount) {
+        if (!connected || !isMultiplayerActive() || targetId == myIdValue()) return false;
+        if (amount <= 0 || Dungeon.energy < amount) return false;
+        String targetName = null;
+        boolean targetExists = false;
+        for (PlayerInfo p : getPlayerList()) {
+            if (p.id == targetId) {
+                targetExists = true;
+                targetName = p.name;
+                break;
+            }
+        }
+        if (!targetExists) return false;
+        Dungeon.energy -= amount;
+        try {
+            byte[] payload = encodeEnergyGive(myIdValue(), targetId, amount);
+            if (role == Role.HOST) {
+                Peer target = findPeerById(targetId);
+                if (target == null) {
+                    Dungeon.energy += amount;
+                    return false;
+                }
+                sendTo(target, Proto.GOLD_GIVE, payload);
+            } else {
+                sendToAll(Proto.GOLD_GIVE, payload);
+            }
+            addMpLogLine(Messages.get(Mp.class, "energy_share_sent", amount,
+                    displayName(targetName)), MPLOG_EVENT);
+            return true;
+        } catch (Throwable t) {
+            Dungeon.energy += amount;
+            syncWarn("energy share failed target=%d amount=%d: %s", targetId, amount, t.getMessage());
+            return false;
+        }
+    }
+
+    /** 房主：转发/落地 GOLD_GIVE（金币汇款或炼金能量分享）。 */
     private void handleGoldGive(Peer from, GoldGivePayload p) {
         if (!isHost() || p == null || p.amount <= 0) return;
         if (from != null && p.senderId != from.id) return;
+        boolean energy = p.kind == GoldGivePayload.KIND_ENERGY;
         if (p.targetId == HOST_ID) {
             Game.runOnRenderThread(() -> {
-                Dungeon.gold += p.amount;
-                Statistics.goldCollected += p.amount;
+                if (energy) {
+                    Dungeon.energy += p.amount;
+                } else {
+                    Dungeon.gold += p.amount;
+                    Statistics.goldCollected += p.amount;
+                }
                 Peer sender = findPeerById(p.senderId);
-                GLog.p(Messages.get(Mp.class, "remit_received", p.amount,
+                GLog.p(Messages.get(Mp.class,
+                        energy ? "energy_share_received" : "remit_received", p.amount,
                         displayName(sender == null ? null : sender.name)));
             });
             return;
@@ -13450,31 +13502,41 @@ public class Mp {
         Peer target = findPeerById(p.targetId);
         if (target != null) {
             try {
-                sendTo(target, Proto.GOLD_GIVE, encodeGoldGive(p.senderId, p.targetId, p.amount));
+                sendTo(target, Proto.GOLD_GIVE, energy
+                        ? encodeEnergyGive(p.senderId, p.targetId, p.amount)
+                        : encodeGoldGive(p.senderId, p.targetId, p.amount));
             } catch (Throwable t) {
-                syncWarn("remit forward failed target=%d: %s", p.targetId, t.getMessage());
+                syncWarn("give forward failed target=%d energy=%s: %s",
+                        p.targetId, energy, t.getMessage());
             }
         } else if (p.senderId > 0) {
-            // 目标已离开：退款给发送者。
+            // 目标已离开：退回给发送者（金币或炼金能量按原类型退回）。
             try {
                 Peer sender = findPeerById(p.senderId);
                 if (sender != null) {
-                    sendTo(sender, Proto.GOLD_GIVE,
-                            encodeGoldGive(HOST_ID, p.senderId, p.amount));
+                    sendTo(sender, Proto.GOLD_GIVE, energy
+                            ? encodeEnergyGive(HOST_ID, p.senderId, p.amount)
+                            : encodeGoldGive(HOST_ID, p.senderId, p.amount));
                 }
             } catch (Throwable ignored) {
             }
         }
     }
 
-    /** 访客/房主：收到自己的汇款。 */
+    /** 访客/房主：收到自己的金币汇款或炼金能量分享。 */
     private void handleGoldGiveLocal(GoldGivePayload p) {
         if (p == null || p.amount <= 0 || p.targetId != myIdValue()) return;
+        boolean energy = p.kind == GoldGivePayload.KIND_ENERGY;
         Game.runOnRenderThread(() -> {
-            Dungeon.gold += p.amount;
-            Statistics.goldCollected += p.amount;
+            if (energy) {
+                Dungeon.energy += p.amount;
+            } else {
+                Dungeon.gold += p.amount;
+                Statistics.goldCollected += p.amount;
+            }
             Peer sender = findPeerById(p.senderId);
-            GLog.p(Messages.get(Mp.class, "remit_received", p.amount,
+            GLog.p(Messages.get(Mp.class,
+                    energy ? "energy_share_received" : "remit_received", p.amount,
                     displayName(sender == null ? null : sender.name)));
         });
     }
@@ -26126,11 +26188,14 @@ public class Mp {
         public int level = 0;
     }
 
-    /** GOLD_GIVE 帧载荷：玩家间汇款。 */
+    /** GOLD_GIVE 帧载荷：玩家间汇款（kind=0）或炼金能量分享（kind=1）。 */
     public static class GoldGivePayload {
+        public static final int KIND_GOLD = 0;
+        public static final int KIND_ENERGY = 1;
         public int senderId;
         public int targetId;
         public int amount;
+        public int kind = KIND_GOLD;
     }
 
         /** PICKUP_REQ 帧载荷：格子 + 序号 + 物品签名。 */
@@ -27046,14 +27111,26 @@ public class Mp {
         return p;
     }
 
-    /** 编码 GOLD_GIVE：发送者 + 目标 + 金额。 */
+    /** 编码 GOLD_GIVE：发送者 + 目标 + 金额 + 类型（0=金币，1=炼金能量）。 */
     public static byte[] encodeGoldGive(int senderId, int targetId, int amount)
             throws IOException {
-        ByteArrayOutputStream bos = new ByteArrayOutputStream(16);
+        return encodeGive(senderId, targetId, amount, GoldGivePayload.KIND_GOLD);
+    }
+
+    /** 编码炼金能量分享（复用 GOLD_GIVE 帧，kind=1）。 */
+    public static byte[] encodeEnergyGive(int senderId, int targetId, int amount)
+            throws IOException {
+        return encodeGive(senderId, targetId, amount, GoldGivePayload.KIND_ENERGY);
+    }
+
+    private static byte[] encodeGive(int senderId, int targetId, int amount, int kind)
+            throws IOException {
+        ByteArrayOutputStream bos = new ByteArrayOutputStream(20);
         DataOutputStream dos = new DataOutputStream(bos);
         dos.writeInt(senderId);
         dos.writeInt(targetId);
         dos.writeInt(Math.max(0, amount));
+        dos.writeByte(kind);
         dos.flush();
         return bos.toByteArray();
     }
@@ -27065,6 +27142,11 @@ public class Mp {
         p.senderId = di.readInt();
         p.targetId = di.readInt();
         p.amount = Math.max(0, di.readInt());
+        if (di.available() > 0) {
+            int kind = di.readByte() & 0xFF;
+            p.kind = kind == GoldGivePayload.KIND_ENERGY
+                    ? GoldGivePayload.KIND_ENERGY : GoldGivePayload.KIND_GOLD;
+        }
         return p;
     }
 
