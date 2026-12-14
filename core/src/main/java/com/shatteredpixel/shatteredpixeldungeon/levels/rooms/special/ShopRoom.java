@@ -65,6 +65,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.potions.elixirs.WaterSoul;
 import com.shatteredpixel.shatteredpixeldungeon.items.quest.DogStick;
 import com.shatteredpixel.shatteredpixeldungeon.items.quest.EasterEgg;
 import com.shatteredpixel.shatteredpixeldungeon.items.quest.SakaFishSketon;
+import com.shatteredpixel.shatteredpixeldungeon.items.quest.SoulEmber;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfIdentify;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfMagicMapping;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfRemoveCurse;
@@ -96,14 +97,51 @@ public class ShopRoom extends SpecialRoom {
 
 	protected ArrayList<Item> itemsToSpawn;
 
+	/** 单侧（商店/祭坛房）的边长。祭坛房与商店同尺寸，并排拼接。 */
+	private int shopSize() {
+		return Math.max(7, (int)(Math.sqrt(spacesNeeded())+3));
+	}
+
+	/**
+	 * 已生成房间的单侧边长（运行时使用）。
+	 * 不能再用 shopSize()：读档后 itemsToSpawn 为空，重新生成会改变尺寸，
+	 * 导致祭坛中心/判定范围与画出来的地形错位。
+	 */
+	private int shopHalfSize() {
+		return Math.max(1, (width() + 1) / 2);
+	}
+
 	@Override
 	public int minWidth() {
-		return Math.max(7, (int)(Math.sqrt(spacesNeeded())+3));
+		// 左商店 + 共用墙 + 右祭坛，两半各为 shopSize×shopSize
+		return shopSize() * 2 - 1;
+	}
+
+	@Override
+	public int maxWidth() {
+		// 宽度固定，保证 paint() 能稳定地按 shopSize() 拆分
+		return minWidth();
 	}
 
 	@Override
 	public int minHeight() {
-		return Math.max(7, (int)(Math.sqrt(spacesNeeded())+3));
+		return shopSize();
+	}
+
+	@Override
+	public int maxHeight() {
+		return minHeight();
+	}
+
+	/**
+	 * 入口只能开在左侧商店半区的外墙上：从门口进入一定先到商人区域，
+	 * 不能直接进入右侧祭坛房。
+	 */
+	@Override
+	public boolean canConnect(Point p) {
+		if (!super.canConnect(p)) return false;
+		int mid = left + shopSize() - 1; // 两半共用的墙
+		return p.x < mid;
 	}
 
 	public int spacesNeeded(){
@@ -128,11 +166,32 @@ public class ShopRoom extends SpecialRoom {
 	public void paint( Level level ) {
 
 		Painter.fill( level, this, Terrain.WALL );
-		Painter.fill( level, this, 1, Terrain.EMPTY_SP );
+
+		int shop = shopHalfSize();
+		int mid = left + shop - 1;          // 商店与祭坛房共用的墙
+		int shopLeft = left + 1;
+		int shopRight = mid - 1;
+		int altarLeft = mid + 1;
+		int altarRight = right - 1;
+		int innerTop = top + 1;
+		int innerBottom = bottom - 1;
+
+		// 左半：商店；右半：空祭坛房。墙面/地板沿用本层风格。
+		Painter.fill( level, shopLeft, innerTop,
+				shopRight - shopLeft + 1, innerBottom - innerTop + 1, Terrain.EMPTY_SP );
+		Painter.fill( level, altarLeft, innerTop,
+				altarRight - altarLeft + 1, innerBottom - innerTop + 1, Terrain.EMPTY_SP );
+
+		// 共用墙中间放一扇普通门（入口在商店，开门后进入祭坛）。
+		int cy = (top + bottom) / 2;
+		Painter.set( level, mid, cy, Terrain.DOOR );
 
 		placeShopkeeper( level );
 
 		placeItems( level );
+
+		// 祭坛房保持完全空置：正中间不放置任何地形/物品；
+		// 魂火由死亡流程生成，携带者到达后才放到中心。
 
 		for (Door door : connected.values()) {
 			door.set( Door.Type.REGULAR );
@@ -142,7 +201,9 @@ public class ShopRoom extends SpecialRoom {
 
 	protected void placeShopkeeper( Level level ) {
 
-		int pos = level.pointToCell(center());
+		int shop = shopHalfSize();
+		int mid = left + shop - 1;
+		int pos = level.pointToCell(new Point((left + mid) / 2, (top + bottom) / 2));
 
 		Mob shopkeeper = new Shopkeeper();
 		shopkeeper.pos = pos;
@@ -156,35 +217,59 @@ public class ShopRoom extends SpecialRoom {
 
 	}
 
+	/** 祭坛地板范围（左右拼接的右半，整块地板为空地）。 */
+	public int[] altarBounds() {
+		int shop = shopHalfSize();
+		int mid = left + shop - 1;
+		return new int[] { mid + 1, top + 1, right - 1, bottom - 1 };
+	}
+
+	/** 祭坛中心格（魂火/复活落点，保持空地）。 */
+	public int altarCenterCell(Level level) {
+		int shop = shopHalfSize();
+		int mid = left + shop - 1;
+		int cx = (mid + 1 + right - 1) / 2;
+		int cy = (top + 1 + bottom - 1) / 2;
+		return level.pointToCell(new Point(cx, cy));
+	}
+
+	/** 某格是否在祭坛地板范围内（魂火自动扣除判定）。 */
+	public boolean isAltarCell(int cell, Level level) {
+		if (cell < 0 || cell >= level.length()) return false;
+		int x = cell % level.width();
+		int y = cell / level.width();
+		int shop = shopHalfSize();
+		int mid = left + shop - 1;
+		return x >= mid + 1 && x <= right - 1 && y >= top + 1 && y <= bottom - 1;
+	}
+
 	protected void placeItems( Level level ){
 
 		if (itemsToSpawn == null){
 			itemsToSpawn = generateItems();
 		}
 
-		Point entryInset = new Point(entrance());
-		if (entryInset.y == top){
-			entryInset.y++;
-		} else if (entryInset.y == bottom) {
-			entryInset.y--;
-		} else if (entryInset.x == left){
-			entryInset.x++;
-		} else {
-			entryInset.x--;
-		}
+		// 商品只摆在左侧商店区，不占用右侧祭坛房。
+		int shop = shopHalfSize();
+		int mid = left + shop - 1;
+		int shopLeft = left + 1;
+		int shopRight = mid - 1;
+		int shopTop = top + 1;
+		int shopBottom = bottom - 1;
 
+		Point entryInset = new Point(shopLeft, shopTop);
 		Point curItemPlace = entryInset.clone();
 
-		int inset = 1;
+		int inset = 0;
 
 		for (Item item : itemsToSpawn.toArray(new Item[0])) {
 
 			//place items in a clockwise pattern
-			if (curItemPlace.x == left+inset && curItemPlace.y != top+inset){
+			if (curItemPlace.x == shopLeft+inset && curItemPlace.y != shopTop+inset){
 				curItemPlace.y--;
-			} else if (curItemPlace.y == top+inset && curItemPlace.x != right-inset){
+			} else if (curItemPlace.y == shopTop+inset && curItemPlace.x != shopRight-inset){
 				curItemPlace.x++;
-			} else if (curItemPlace.x == right-inset && curItemPlace.y != bottom-inset){
+			} else if (curItemPlace.x == shopRight-inset && curItemPlace.y != shopBottom-inset){
 				curItemPlace.y++;
 			} else {
 				curItemPlace.x--;
@@ -193,30 +278,30 @@ public class ShopRoom extends SpecialRoom {
 			//once we get to the inset from the entrance again, move another cell inward and loop
 			if (curItemPlace.equals(entryInset)){
 
-				if (entryInset.y == top+inset){
+				if (entryInset.y == shopTop+inset){
 					entryInset.y++;
-				} else if (entryInset.y == bottom-inset){
+				} else if (entryInset.y == shopBottom-inset){
 					entryInset.y--;
 				}
-				if (entryInset.x == left+inset){
+				if (entryInset.x == shopLeft+inset){
 					entryInset.x++;
-				} else if (entryInset.x == right-inset){
+				} else if (entryInset.x == shopRight-inset){
 					entryInset.x--;
 				}
 				inset++;
 
-				if (inset > (Math.min(width(), height())-3)/2){
+				if (inset > (Math.min(shopRight-shopLeft+1, shopBottom-shopTop+1)-3)/2){
 					break; //out of space!
 				}
 
 				curItemPlace = entryInset.clone();
 
 				//make sure to step forward again
-				if (curItemPlace.x == left+inset && curItemPlace.y != top+inset){
+				if (curItemPlace.x == shopLeft+inset && curItemPlace.y != shopTop+inset){
 					curItemPlace.y--;
-				} else if (curItemPlace.y == top+inset && curItemPlace.x != right-inset){
+				} else if (curItemPlace.y == shopTop+inset && curItemPlace.x != shopRight-inset){
 					curItemPlace.x++;
-				} else if (curItemPlace.x == right-inset && curItemPlace.y != bottom-inset){
+				} else if (curItemPlace.x == shopRight-inset && curItemPlace.y != shopBottom-inset){
 					curItemPlace.y++;
 				} else {
 					curItemPlace.x--;
@@ -230,14 +315,13 @@ public class ShopRoom extends SpecialRoom {
 
 		//we didn't have enough space to place everything neatly, so now just fill in anything left
 		if (!itemsToSpawn.isEmpty()){
-			for (Point p : getPoints()){
-				int cell = level.pointToCell(p);
-				if ((level.map[cell] == Terrain.EMPTY_SP || level.map[cell] == Terrain.EMPTY)
-						&& level.heaps.get(cell) == null && level.findMob(cell) == null){
-					level.drop( itemsToSpawn.remove(0), level.pointToCell(p) ).type = Heap.Type.FOR_SALE;
-				}
-				if (itemsToSpawn.isEmpty()){
-					break;
+			for (int y = shopTop; y <= shopBottom && !itemsToSpawn.isEmpty(); y++){
+				for (int x = shopLeft; x <= shopRight && !itemsToSpawn.isEmpty(); x++){
+					int cell = level.pointToCell(new Point(x, y));
+					if ((level.map[cell] == Terrain.EMPTY_SP || level.map[cell] == Terrain.EMPTY)
+							&& level.heaps.get(cell) == null && level.findMob(cell) == null){
+						level.drop( itemsToSpawn.remove(0), cell ).type = Heap.Type.FOR_SALE;
+					}
 				}
 			}
 		}

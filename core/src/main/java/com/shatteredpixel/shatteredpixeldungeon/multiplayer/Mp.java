@@ -30,9 +30,11 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.HalomethaneBurning;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.HellBurning;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Hunger;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Poison;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChampionEnemy;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Regeneration;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ShadowSight;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Slow;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.SoulHunt;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Speed;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Venom;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.status.BloodLoss;
@@ -42,6 +44,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spellsoword.MagicPower;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.MobSpawner;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.PlayerShadow;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.bosses.CrivusFruits;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.NPC;
@@ -58,6 +61,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.JAmulet;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.Stylus;
+import com.shatteredpixel.shatteredpixeldungeon.items.quest.SoulEmber;
 import com.shatteredpixel.shatteredpixeldungeon.items.Waterskin;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.ClothArmor;
@@ -112,6 +116,8 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.HollowExitLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.HollowLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.LaveCavesBossLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
+import com.shatteredpixel.shatteredpixeldungeon.levels.RegularLevel;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.ShopRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.MiningLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.features.Chasm;
@@ -119,7 +125,11 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition;
 import com.shatteredpixel.shatteredpixeldungeon.levels.minilevels.MiniBossLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.minilevels.MiniSkyShadowBossLevel;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Beam;
+import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.effects.CellEmitter;
+import com.shatteredpixel.shatteredpixeldungeon.effects.FloatingText;
+import com.shatteredpixel.shatteredpixeldungeon.effects.Lightning;
+import com.watabou.noosa.audio.Sample;
 import com.shatteredpixel.shatteredpixeldungeon.effects.MagicMissile;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
 import com.shatteredpixel.shatteredpixeldungeon.effects.particles.SmokeParticle;
@@ -506,7 +516,7 @@ public class Mp {
      *      BOSS_STAIRS_REQ/STATE/CANCEL（联合对抗 Boss 楼梯等待，取消同意即传送）；
      *      共享回合判定改用自然视野（排除灵视/魔能透视误触发）。
      */
-    public static final int MP_PROTOCOL_VERSION = 155;
+    public static final int MP_PROTOCOL_VERSION = 156;
 
     /** 大同步线调试日志开关：-Dmlpd.sync.debug=true。默认关闭，避免正常联机刷屏。 */
     public static final boolean SYNC_DEBUG = Boolean.getBoolean("mlpd.sync.debug");
@@ -1128,6 +1138,10 @@ public class Mp {
     public static final String MP_NAME_FILE = "mp_name.txt";
 
     private long worldSeed = Long.MIN_VALUE;  // 当前世界的种子：访客英雄按世界分档
+    /** 房主世界是否开启开发者模式（访客补发同款开发者道具用）。 */
+    private volatile boolean remoteDevWorld = false;
+    /** 本次世界是否已经给访客补过开发者道具。 */
+    private volatile boolean devKitGranted = false;
 
     /** 访客联机临时世界槽位：故意放在普通存档 1..MAX_SLOTS 之外，主界面永远不会列出 */
     private static final int GUEST_TEMP_SLOT = 99;
@@ -2195,6 +2209,119 @@ public class Mp {
         }
     }
     private DeadHostPulse deadHostPulse = null;
+
+    // ---------------------------------------------------------------- 魂火祭坛复活（协议 156）
+    /** 祭坛事件帧。 */
+    public static final int ALTAR_EVENT = 16;
+    /** 子类型。 */
+    public static final int ALTAR_EMBER_REQ = 0;      // 死者 → 房主：请求在死亡点生成魂火
+    public static final int ALTAR_EMBER_SPAWN = 1;    // 权威端 → 所有人：魂火已生成
+    public static final int ALTAR_PICKUP = 2;         // 携带者 → 房主/权威端
+    public static final int ALTAR_DROP = 3;           // 携带者 → 房主/权威端
+    public static final int ALTAR_HORDE = 4;          // 权威端 → 所有人：护送怪已生成/清除
+    public static final int ALTAR_ARRIVED = 5;        // 权威端 → 所有人：魂火到达祭坛
+    public static final int ALTAR_ANKH = 6;           // 权威端 → 所有人：祝福十字架已放好
+    public static final int ALTAR_WARN = 7;           // 权威端 → 所有人：雷击预警
+    public static final int ALTAR_STRIKE = 8;         // 权威端 → 所有人：落雷
+    public static final int ALTAR_FAILED = 9;         // 权威端 → 所有人：本次仪式失败
+    public static final int ALTAR_REVIVED = 10;       // 权威端 → 所有人：复活成功
+    public static final int ALTAR_HORDE_CLEAR = 11;   // 权威端 → 死亡层主控：清除护送怪
+    public static final int ALTAR_EMBER_REQ_FWD = 12; // 房主 → 死亡层主控：转发生成请求
+    public static final int ALTAR_STATE_REQ = 13;     // 权威端 → 房主：同步祭坛状态（保留）
+    public static final int ALTAR_SPAWN_FAILED = 14;  // 权威端 → 所有人：无法在死亡位置生成魂火
+    /** 祭坛检查间隔（失败判定/到达判定）。 */
+    private static final long ALTAR_TICK_MS = 200L;
+    private long lastAltarTickAt = 0L;
+    /** 本机是死亡流程的死者（魂火祭坛）。 */
+    private volatile boolean localAltarDeathPending = false;
+    private int localAltarDeadId = -1;
+    private int localAltarFailures = 0;
+    private volatile boolean localAltarPermanent = false;
+    /** 本机作为携带者时对应的死亡玩家 id。 */
+    private int localEmberOwnerId = -1;
+    /** 权威端主动把魂火放到祭坛中心时，抑制“玩家丢下魂火”事件。 */
+    private volatile boolean suppressEmberDropHook = false;
+
+    public boolean isEmberDropHookSuppressed() {
+        return suppressEmberDropHook;
+    }
+    /** 权威端/房主：死亡玩家 id → 祭坛状态。 */
+    private final java.util.concurrent.ConcurrentHashMap<Integer, AltarState> altarStates =
+            new java.util.concurrent.ConcurrentHashMap<>();
+    /** 权威端：当前雷击 Actor。 */
+    private AltarLightningActor altarLightningActor = null;
+    /** 雷击 Actor 的回合数（12 回合后复活）。 */
+    private static final int ALTAR_LIGHTNING_TURNS = 12;
+    /** 死者端：复活成功但本地还没切到祭坛所在层时，等待观战快照后再复活。 */
+    private AltarEventPayload pendingAltarRevive = null;
+    private long pendingAltarReviveAt = 0L;
+    /** 复活倒计时（3 秒）。 */
+    private long localAltarReviveAt = 0L;
+    private int localAltarReviveSecond = -1;
+    private static final long ALTAR_REVIVE_COUNTDOWN_MS = 3000L;
+    /** 等待快照的最长时间；超时后按安全格复活，避免玩家永远卡在死者状态。 */
+    private static final long ALTAR_REVIVE_SNAPSHOT_WAIT_MS = 8000L;
+
+    /** 祭坛雷击节拍 Actor：每 1 个游戏回合执行一次预警/落雷。 */
+    private static final class AltarLightningActor extends Actor {
+        final int deadId;
+
+        AltarLightningActor(int deadId) {
+            this.deadId = deadId;
+            actPriority = MOB_PRIO - 2;
+        }
+
+        @Override
+        protected boolean act() {
+            if (!Mp.get().onAltarLightningAct(this)) {
+                Actor.remove(this);
+                return true;
+            }
+            spend(1f);
+            return true;
+        }
+    }
+
+    private static final class AltarState {
+        int deadPlayerId;
+        String deadName = "";
+        int deathDepth = -1, deathBranch = -1, deathPos = -1;
+        int carrierId = -1;
+        int emberFloorPos = -1;
+        boolean hordeSpawned = false;
+        boolean emberAtCenter = false;
+        final ArrayList<Integer> hordeIds = new ArrayList<>();
+        int failures = 0;
+        boolean permanent = false;
+        boolean resolved = false;
+        boolean ritualActive = false;
+        boolean ankhPlaced = false;
+        int countTurns = 0;
+        int shopDepth = Integer.MIN_VALUE, shopBranch = -1, centerPos = -1;
+        boolean warnPending = false;
+        int[] warnCells = new int[0];
+    }
+
+    /** 护送怪查询的目标：携带者（Char）或魂火落点格。 */
+    public static final class SoulHuntTarget {
+        public Char carrier;
+        public int pos = -1;
+    }
+
+    /** ALTAR_EVENT 帧载荷。 */
+    public static class AltarEventPayload {
+        public int sub;
+        public int deadId = -1;
+        public int carrierId = -1;
+        public int depth = Integer.MIN_VALUE;
+        public int branch = -1;
+        public int pos = -1;
+        public int centerPos = -1;
+        public int failures = 0;
+        public boolean permanent = false;
+        public String name = "";
+        public int[] cells = new int[0];
+    }
 
     /** 全屏大字广播（/title）。 */
     private RenderedTextBlock titleUiText;
@@ -6568,6 +6695,10 @@ public class Mp {
                     handleShadowEventFrame(p, data);
                     break;
                 }
+                case Proto.ALTAR_EVENT: {
+                    handleAltarEventFrame(p, data);
+                    break;
+                }
                 case Proto.DEATH: {
                     DeathPayload dp = decodeDeath(data);
                     if (isHost()) {
@@ -7494,6 +7625,8 @@ public class Mp {
             enteringNewWorld = true;
             Bundle game = Bundle.read(new ByteArrayInputStream(p.game));
             final boolean hardWorld = isHardWorldBundle(game);
+            remoteDevWorld = isDevWorldBundle(game);
+            devKitGranted = false;
             worldSeed = game.getLong("seed");   // 房主世界的种子（访客英雄按世界分档）
             synchronized (requestedLevels) {
                 requestedLevels.clear();        // 新世界：允许重新请求各层快照
@@ -8807,7 +8940,9 @@ public class Mp {
                 InterlevelScene.mode = InterlevelScene.Mode.DESCEND;
                 InterlevelScene.curTransition = new LevelTransition();
                 InterlevelScene.curTransition.destDepth = Dungeon.depth + 1;
-                InterlevelScene.curTransition.destType = LevelTransition.Type.REGULAR_EXIT;
+                // 目标层要用“入口”过渡落点；用 REGULAR_EXIT 会落到下一层的
+                // 下楼楼梯（看起来像直接传送到了更下一层）。
+                InterlevelScene.curTransition.destType = LevelTransition.Type.REGULAR_ENTRANCE;
                 InterlevelScene.curTransition.destBranch = 0;
                 InterlevelScene.curTransition.type = LevelTransition.Type.REGULAR_EXIT;
                 InterlevelScene.curTransition.centerCell = -1;
@@ -9764,15 +9899,14 @@ public class Mp {
      */
     private void startSpectatingInternal(int targetId, boolean deadMode, boolean locked) {
         if (!connected || !isMultiplayerActive() || Dungeon.hero == null) return;
-        if (!deadMode) {
-            if (!Dungeon.hero.isAlive()) {
-                addMpLogLine(Messages.get(Mp.class, "spectate_dead"), MPLOG_WARNING);
-                return;
-            }
-            if (isCombatShared() || isPvpCombatActive()) {
-                addMpLogLine(Messages.get(Mp.class, "spectate_in_combat"), MPLOG_WARNING);
-                return;
-            }
+        // 死亡玩家也可以观战（从死亡界面/联机菜单进入）：自动按死亡观战处理，
+        // 不锁定，退出后回到死亡界面。
+        if (!Dungeon.hero.isAlive()) {
+            deadMode = true;
+        }
+        if (!deadMode && (isCombatShared() || isPvpCombatActive())) {
+            addMpLogLine(Messages.get(Mp.class, "spectate_in_combat"), MPLOG_WARNING);
+            return;
         }
         int self = role == Role.HOST ? HOST_ID : myId;
         if (targetId == self) return;
@@ -9855,6 +9989,8 @@ public class Mp {
         }
         Game.runOnRenderThread(() -> {
             if (Game.scene() instanceof GameScene) {
+                // 从死亡界面进入观战：先收起死亡横幅/按钮，避免盖住观战画面。
+                GameScene.hideGameOverUi();
                 setupSpectateUi((GameScene) Game.scene());
             }
         });
@@ -9869,6 +10005,29 @@ public class Mp {
             return;
         }
         stopSpectatingInternal();
+        // 死亡玩家退出观战后回到死亡界面（同层退出不会重建场景，必须显式补一次；
+        // 跨层退出时 create() 也会补一次，gameOver() 内部有去重）。
+        if (Dungeon.hero != null && !Dungeon.hero.isAlive()
+                && connected && isCoopMode()) {
+            Game.runOnRenderThread(() ->
+                    Game.runOnRenderThread(GameScene::gameOver));
+        }
+    }
+
+    /**
+     * 死亡界面的“观战”按钮：随机选择一个存活玩家进入死亡观战（不锁定）。
+     *
+     * @return 是否成功进入观战；没有可观的队友时返回 false。
+     */
+    public boolean spectateAfterDeath() {
+        if (Dungeon.hero == null || !connected || !isCoopMode()) return false;
+        if (spectating) return true;
+        ArrayList<Integer> ids = spectateCandidateIds(true);
+        if (ids.isEmpty()) ids = spectateCandidateIds(false);
+        if (ids.isEmpty()) return false;
+        int target = ids.get(Random.Int(ids.size()));
+        startSpectatingInternal(target, true, false);
+        return spectating;
     }
 
     /** 强制结束观战（内部/复活/切换目标使用）。 */
@@ -10173,6 +10332,12 @@ public class Mp {
         // 全队本层模拟停摆。目标离开本层时直接结束观战，由死亡观战重新选同层目标。
         if (role == Role.HOST || isLocalFloorMaster()) {
             stopSpectatingInternal();
+            // 权威端不能跨层观战：被强制结束观战时，死者要回到死亡界面。
+            if (Dungeon.hero != null && !Dungeon.hero.isAlive()
+                    && connected && isCoopMode()) {
+                Game.runOnRenderThread(() ->
+                        Game.runOnRenderThread(GameScene::gameOver));
+            }
             return;
         }
         // 跨层：向房主/被观战者请求目标层快照（静态快照 + 联合对抗实时同步）。
@@ -10509,11 +10674,13 @@ public class Mp {
         }
         if (spectateBarText != null) {
             String want;
-            if (deadSpectating && shadowReviveFailed) {
-                want = Messages.get(Mp.class, "spectate_dead_failed",
+            if (deadSpectating && localAltarDeathPending) {
+                want = Messages.get(Mp.class, "spectate_dead_altar",
                         spectateTargetName == null ? "?" : spectateTargetName);
             } else if (deadSpectating) {
-                want = Messages.get(Mp.class, "spectate_dead_watching",
+                // 已死亡但不是祭坛流程（如永久死亡后继续观战）：中性提示，
+                // 不再显示暗影方案的“等待队友击败暗影”。
+                want = Messages.get(Mp.class, "spectate_dead_failed",
                         spectateTargetName == null ? "?" : spectateTargetName);
             } else {
                 want = Messages.get(Mp.class, "spectate_watching",
@@ -10635,6 +10802,20 @@ public class Mp {
         shadowReviveFailed = false;
         spectateLocked = false;
         deadSpectating = false;
+        localAltarDeathPending = false;
+        localAltarPermanent = false;
+        localAltarFailures = 0;
+        localAltarDeadId = -1;
+        localEmberOwnerId = -1;
+        pendingAltarRevive = null;
+        pendingAltarReviveAt = 0L;
+        localAltarReviveAt = 0L;
+        localAltarReviveSecond = -1;
+        altarStates.clear();
+        if (altarLightningActor != null) {
+            Actor.remove(altarLightningActor);
+            altarLightningActor = null;
+        }
         pendingShadowReviveAt = 0L;
         pendingShadowReviveDepth = Integer.MIN_VALUE;
         pendingShadowReviveBranch = -1;
@@ -11424,7 +11605,10 @@ public class Mp {
         }
         // 复活失败后不再自动把玩家拉回观战：失败时若被恢复到死亡层，会补一次观战，
         // 之后玩家主动退出观战就允许离开（通过联机菜单回房间）。
-        if (!spectating && !shadowReviveFailed && connected && isCoopMode()) {
+        // 祭坛死亡改为“死亡界面 + 手动观战”：不再自动锁定观战。
+        if (!spectating && !shadowReviveFailed && !localAltarPermanent
+                && !localAltarDeathPending
+                && connected && isCoopMode()) {
             if (now - lastDeadSpectateTryAt >= 1500L) {
                 lastDeadSpectateTryAt = now;
                 ArrayList<Integer> ids = spectateCandidateIds(true);
@@ -11446,6 +11630,31 @@ public class Mp {
                     addMpLogLine(Messages.get(Mp.class, "shadow_revive_countdown",
                             getMyName(), sec), MPLOG_EVENT);
                 }
+            }
+        }
+        // 祭坛复活：3 秒倒计时 + 等观战快照加载到祭坛层；超时则安全格兜底。
+        if (pendingAltarRevive != null) {
+            AltarEventPayload ev = pendingAltarRevive;
+            now = System.currentTimeMillis();
+            if (localAltarReviveAt > 0L) {
+                long remain = localAltarReviveAt - now;
+                if (remain > 0L) {
+                    int sec = (int) ((remain + 999L) / 1000L);
+                    if (sec != localAltarReviveSecond) {
+                        localAltarReviveSecond = sec;
+                        systemNotice(Messages.get(Mp.class, "altar_revive_countdown", sec));
+                    }
+                }
+            }
+            boolean countdownDone = localAltarReviveAt <= 0L || now >= localAltarReviveAt;
+            boolean snapshotTimeout = pendingAltarReviveAt > 0L && now >= pendingAltarReviveAt;
+            boolean due = countdownDone && (isOnAltarFloor(ev) || snapshotTimeout);
+            if (due && Actor.idle()) {
+                pendingAltarRevive = null;
+                pendingAltarReviveAt = 0L;
+                localAltarReviveAt = 0L;
+                localAltarReviveSecond = -1;
+                completeLocalAltarRevive(ev);
             }
         }
     }
@@ -11558,6 +11767,1216 @@ public class Mp {
             }
         }
         syncLog("local shadow revive failed; items dropped pos=%d", localDeathPos);
+    }
+
+    // ---------------------------------------------------------------- 魂火祭坛复活（协议 156）
+
+    /** 联合对抗 + 房间内 + 有连接 + 非第 0 层。 */
+    public boolean isAltarReviveAvailable() {
+        return isInRoom() && !Dungeon.daily && isCoopMode() && connected && !isIsolatedFloor();
+    }
+
+    /**
+     * 本机是否处于魂火祭坛死亡流程（尚未复活、也尚未永久死亡）。
+     * 用于死亡界面/场景重建时避免弹出十字架确认窗，并保留祭坛复活流程。
+     */
+    public boolean isAltarDeathFlowActive() {
+        return isCoopMode() && connected && localAltarDeathPending && !localAltarPermanent;
+    }
+
+    /** 本机英雄真实死亡：进入魂火祭坛复活流程（替代旧暗影方案）。 */
+    public void onLocalHeroReallyDiedAltar() {
+        if (!isAltarReviveAvailable()) return;
+        localShadowDeathPending = true;   // 复用死亡锁定观战/房主世界继续模拟
+        localAltarDeathPending = true;
+        localAltarFailures = 0;
+        localAltarPermanent = false;
+        localAltarDeadId = selfPlayerId();
+        localShadowSpawnRequested = false;
+        shadowReviveFailed = false;
+        pendingShadowReviveAt = 0L;
+        localDeathDepth = Dungeon.depth;
+        localDeathBranch = Dungeon.branch;
+        localDeathPos = Dungeon.hero != null ? Dungeon.hero.pos : -1;
+        localEmberOwnerId = selfPlayerId();
+        syncLog("altar death pending d=%d b=%d pos=%d",
+                localDeathDepth, localDeathBranch, localDeathPos);
+    }
+
+    /** 死亡帧发出后向房主请求在死亡位置生成魂火。 */
+    private void requestLocalAltarEmber() {
+        if (!isAltarReviveAvailable() || !localAltarDeathPending
+                || localShadowSpawnRequested) return;
+        if (Dungeon.hero == null || Dungeon.hero.isAlive()) return;
+        localShadowSpawnRequested = true;
+        AltarEventPayload ev = new AltarEventPayload();
+        ev.sub = ALTAR_EMBER_REQ;
+        ev.deadId = selfPlayerId();
+        ev.name = getMyName();
+        ev.depth = localDeathDepth;
+        ev.branch = localDeathBranch;
+        ev.pos = localDeathPos;
+        if (isHost()) {
+            handleHostAltarEmberRequest(ev, HOST_ID);
+        } else {
+            try {
+                sendToAll(Proto.ALTAR_EVENT, encodeAltarEvent(ev));
+            } catch (Throwable t) {
+                syncWarn("altar ember request failed: %s", t.getMessage());
+            }
+        }
+    }
+
+    /** 房主：把生魂火请求路由给死亡层主控/自己。 */
+    private void handleHostAltarEmberRequest(AltarEventPayload ev, int deadId) {
+        if (!isHost() || ev == null) return;
+        if (ev.depth == Dungeon.depth && ev.branch == Dungeon.branch && Dungeon.level != null) {
+            spawnAltarEmber(ev);
+            return;
+        }
+        int owner = floorOwnerOf(ev.depth, ev.branch);
+        if (owner > 0 && owner != deadId) {
+            Peer master = findPeerById(owner);
+            if (master != null && master.gotState && master.hp > 0 && !master.proxyDead) {
+                ev.sub = ALTAR_EMBER_REQ_FWD;
+                try {
+                    sendTo(master, Proto.ALTAR_EVENT, encodeAltarEvent(ev));
+                    syncLog("altar ember routed to floor master id=%d", owner);
+                    return;
+                } catch (Throwable ignored) {}
+            }
+        }
+        // 没有可模拟死亡层的权威端：通知死者退回标准死亡流程，
+        // 否则死者会永远停在“等待魂火”的观战状态。
+        altarSpawnFailed(deadId, ev.name, ev.depth, ev.branch);
+        syncWarn("altar ember spawn dropped: no authority d=%d b=%d dead=%d",
+                ev.depth, ev.branch, deadId);
+    }
+
+    /** 权威端：魂火无法生成 → 通知死者永久死亡并释放观战。 */
+    private void altarSpawnFailed(int deadId, String name, int depth, int branch) {
+        AltarEventPayload ev = new AltarEventPayload();
+        ev.sub = ALTAR_SPAWN_FAILED;
+        ev.deadId = deadId;
+        ev.name = name == null ? "" : name;
+        ev.depth = depth;
+        ev.branch = branch;
+        try {
+            sendToAll(Proto.ALTAR_EVENT, encodeAltarEvent(ev));
+        } catch (Throwable ignored) {}
+        Game.runOnRenderThread(() -> applyAltarEventLocally(ev));
+        syncWarn("altar spawn failed notified dead=%d d=%d b=%d",
+                deadId, depth, branch);
+    }
+
+    /** 权威端：在死亡位置生成魂火物品。 */
+    private void spawnAltarEmber(AltarEventPayload ev) {
+        if (ev == null || Dungeon.level == null) return;
+        if (ev.depth != Dungeon.depth || ev.branch != Dungeon.branch) return;
+        if (!Actor.idle()) {
+            final AltarEventPayload retry = ev;
+            Game.runOnRenderThread(() -> spawnAltarEmber(retry));
+            return;
+        }
+        int cell = safeShadowCell(ev.pos);
+        if (cell < 0) {
+            altarSpawnFailed(ev.deadId, ev.name, ev.depth, ev.branch);
+            return;
+        }
+        SoulEmber ember = new SoulEmber();
+        ember.ownerPlayerId = ev.deadId;
+        ember.ownerName = ev.name == null ? "" : ev.name;
+        ember.deathDepth = ev.depth;
+        ember.deathBranch = ev.branch;
+        ember.deathPos = ev.pos;
+        suppressEmberDropHook = true;
+        try {
+            Dungeon.level.drop(ember, cell).type = Heap.Type.HEAP;
+        } finally {
+            suppressEmberDropHook = false;
+        }
+
+        AltarState st = altarStates.get(ev.deadId);
+        if (st == null) {
+            st = new AltarState();
+            st.deadPlayerId = ev.deadId;
+            st.deadName = ember.ownerName;
+            st.deathDepth = ev.depth;
+            st.deathBranch = ev.branch;
+            st.deathPos = ev.pos;
+            altarStates.put(ev.deadId, st);
+        }
+        st.emberFloorPos = cell;
+        st.carrierId = -1;
+        st.hordeSpawned = false;
+        st.emberAtCenter = false;
+
+        ev.sub = ALTAR_EMBER_SPAWN;
+        ev.pos = cell;
+        try {
+            sendToAll(Proto.ALTAR_EVENT, encodeAltarEvent(ev));
+        } catch (Throwable t) {
+            syncWarn("altar ember spawn broadcast failed: %s", t.getMessage());
+        }
+        Game.runOnRenderThread(() -> applyAltarEventLocally(ev));
+        syncLog("soul ember spawned dead=%d pos=%d", ev.deadId, cell);
+    }
+
+    /** 魂火被本机玩家拾取（携带者客户端）。 */
+    public void onSoulEmberPickedUp(SoulEmber ember) {
+        if (ember == null || !isAltarReviveAvailable()) return;
+        localEmberOwnerId = ember.ownerPlayerId;
+        AltarEventPayload ev = new AltarEventPayload();
+        ev.sub = ALTAR_PICKUP;
+        ev.deadId = ember.ownerPlayerId;
+        ev.carrierId = selfPlayerId();
+        // 房主若没收到生成事件，可用魂火里的死亡玩家名补建状态。
+        ev.name = ember.ownerName;
+        ev.depth = Dungeon.depth;
+        ev.branch = Dungeon.branch;
+        ev.pos = Dungeon.hero != null ? Dungeon.hero.pos : -1;
+        if (isHost()) {
+            final AltarEventPayload picked = ev;
+            Game.runOnRenderThread(() -> updateAltarPickup(picked));
+        } else {
+            try {
+                sendToAll(Proto.ALTAR_EVENT, encodeAltarEvent(ev));
+            } catch (Throwable ignored) {}
+        }
+        syncLog("soul ember picked dead=%d carrier=%d", ev.deadId, ev.carrierId);
+    }
+
+    /** 魂火被丢到地上（携带者客户端 / 任意端）。 */
+    public void onSoulEmberDropped(SoulEmber ember, int cell) {
+        if (ember == null || !isAltarReviveAvailable()) return;
+        localEmberOwnerId = -1;
+        AltarEventPayload ev = new AltarEventPayload();
+        ev.sub = ALTAR_DROP;
+        ev.deadId = ember.ownerPlayerId;
+        ev.carrierId = -1;
+        ev.depth = Dungeon.depth;
+        ev.branch = Dungeon.branch;
+        ev.pos = cell;
+        if (isHost()) {
+            final AltarEventPayload dropped = ev;
+            Game.runOnRenderThread(() -> updateAltarDrop(dropped));
+        } else {
+            try {
+                sendToAll(Proto.ALTAR_EVENT, encodeAltarEvent(ev));
+            } catch (Throwable ignored) {}
+        }
+        syncLog("soul ember dropped dead=%d pos=%d", ev.deadId, cell);
+    }
+
+    /** 房主：魂火拾取 → 生成护送怪（只第一次拾取时生成）。 */
+    private void updateAltarPickup(AltarEventPayload ev) {
+        if (!isHost() || ev == null) return;
+        if (!Actor.idle()) {
+            final AltarEventPayload retry = ev;
+            Game.runOnRenderThread(() -> updateAltarPickup(retry));
+            return;
+        }
+        AltarState st = altarStates.get(ev.deadId);
+        if (st == null) {
+            // 房主没看到 ember 生成事件（例如来自其他层主控），只记录基本状态。
+            st = new AltarState();
+            st.deadPlayerId = ev.deadId;
+            st.deadName = ev.name == null ? "" : ev.name;
+            st.deathDepth = ev.depth;
+            st.deathBranch = ev.branch;
+            altarStates.put(ev.deadId, st);
+        }
+        if (st.permanent || st.resolved) return;
+        st.carrierId = ev.carrierId;
+        st.emberFloorPos = -1;
+        st.emberAtCenter = false;
+        if (!st.hordeSpawned) {
+            if (spawnSoulHorde(st, findCarrierChar(ev.carrierId))) {
+                st.hordeSpawned = true;
+            }
+        }
+        Game.runOnRenderThread(() -> applyAltarEventLocally(ev));
+        try {
+            sendToAll(Proto.ALTAR_EVENT, encodeAltarEvent(ev));
+        } catch (Throwable ignored) {}
+    }
+
+    /** 房主：魂火落地 → 护送怪追落点。 */
+    private void updateAltarDrop(AltarEventPayload ev) {
+        if (!isHost() || ev == null) return;
+        AltarState st = altarStates.get(ev.deadId);
+        if (st == null) return;
+        st.carrierId = -1;
+        st.emberFloorPos = ev.pos;
+        st.emberAtCenter = ev.pos == st.centerPos;
+        Game.runOnRenderThread(() -> applyAltarEventLocally(ev));
+        try {
+            sendToAll(Proto.ALTAR_EVENT, encodeAltarEvent(ev));
+        } catch (Throwable ignored) {}
+    }
+
+    /** 护送怪查询：携带者（同层 Char）或魂火落点。 */
+    public SoulHuntTarget soulHuntTarget(int deadId) {
+        AltarState st = altarStates.get(deadId);
+        if (st == null || Dungeon.level == null) return null;
+        SoulHuntTarget t = new SoulHuntTarget();
+        if (st.carrierId >= 0) {
+            Char c = findCarrierChar(st.carrierId);
+            if (c != null && c.isAlive() && c.pos >= 0
+                    && c.pos < Dungeon.level.length()) {
+                t.carrier = c;
+                return t;
+            }
+        }
+        if (st.emberFloorPos >= 0 && st.emberFloorPos < Dungeon.level.length()) {
+            t.pos = st.emberFloorPos;
+        }
+        return t;
+    }
+
+    private Char findCarrierChar(int carrierId) {
+        if (carrierId == HOST_ID) {
+            return Dungeon.hero != null && Dungeon.hero.isAlive() ? Dungeon.hero : null;
+        }
+        Peer p = findPeerById(carrierId);
+        if (p == null) return null;
+        if (p.proxy != null && p.proxy.isAlive()) return p.proxy;
+        return null;
+    }
+
+    /**
+     * 生成护送怪：数量减半、分散到本层，每只 2 个精英突变。
+     *
+     * @return 是否成功处理本次刷怪（false 时调用方可稍后重试）
+     */
+    private boolean spawnSoulHorde(AltarState st, Char carrier) {
+        if (!isHost() || Dungeon.level == null || st == null) return false;
+        if (st.deathDepth != Dungeon.depth || st.deathBranch != Dungeon.branch) return false;
+        // GameScene 不在时 GameScene.add 只登记 level.mobs，不会创建精灵/进 Actor 队列，
+        // 刷出来会是一批不动的“空壳怪”。等下一次拾取事件再刷。
+        if (!(Game.scene() instanceof GameScene)) return false;
+        int living = 1;
+        synchronized (peers) {
+            for (Peer p : peers) {
+                if (p.id > 0 && p.gotState && p.hp > 0 && !p.proxyDead
+                        && p.remoteDepth == Dungeon.depth
+                        && (p.remoteBranch < 0 || p.remoteBranch == Dungeon.branch)) {
+                    living++;
+                }
+            }
+        }
+        int count = Math.max(3, (10 + 2 * living + Dungeon.depth / 5) / 2);
+        ArrayList<Class<? extends Mob>> rotation;
+        try {
+            rotation = MobSpawner.getMobRotation(Dungeon.depth);
+        } catch (Throwable t) {
+            rotation = new ArrayList<>();
+        }
+        if (rotation == null || rotation.isEmpty()) return false;
+        int carrierPos = carrier != null && carrier.pos >= 0
+                ? carrier.pos : Math.max(0, st.emberFloorPos);
+        int w = Dungeon.level.width();
+        PathFinder.buildDistanceMap(carrierPos, Dungeon.level.passable);
+        Random.shuffle(rotation);
+        for (int i = 0; i < count; i++) {
+            Class<? extends Mob> cls = rotation.get(Random.Int(rotation.size()));
+            Mob mob;
+            try {
+                mob = Reflection.newInstance(cls);
+            } catch (Throwable t) {
+                mob = null;
+            }
+            if (mob == null) continue;
+            int cell = pickHordeCell(st, carrierPos);
+            if (cell < 0) break;
+            mob.pos = cell;
+            mob.state = mob.HUNTING;
+            mob.EXP = 0;
+            mob.maxLvl = 0;
+            GameScene.add(mob);
+            applyHordeChampions(mob);
+            SoulHunt hunt = Buff.affect(mob, SoulHunt.class);
+            if (hunt != null) hunt.deadPlayerId = st.deadPlayerId;
+            st.hordeIds.add(mob.id());
+        }
+        AltarEventPayload ev = new AltarEventPayload();
+        ev.sub = ALTAR_HORDE;
+        ev.deadId = st.deadPlayerId;
+        ev.pos = st.hordeIds.size();
+        try {
+            sendToAll(Proto.ALTAR_EVENT, encodeAltarEvent(ev));
+        } catch (Throwable ignored) {}
+        Game.runOnRenderThread(() -> applyAltarEventLocally(ev));
+        syncLog("soul horde spawned dead=%d count=%d", st.deadPlayerId, st.hordeIds.size());
+        return true;
+    }
+
+    private int pickHordeCell(AltarState st, int carrierPos) {
+        if (Dungeon.level == null) return -1;
+        int len = Dungeon.level.length();
+        for (int tries = 0; tries < 80; tries++) {
+            int cell = Random.Int(len);
+            if (!(Dungeon.level.passable[cell] || Dungeon.level.avoid[cell])) continue;
+            if (Actor.findChar(cell) != null) continue;
+            if (carrierPos >= 0 && PathFinder.distance[cell] < 8) continue;
+            boolean tooClose = false;
+            for (int id : st.hordeIds) {
+                Mob m = findMobById(id);
+                if (m != null && Dungeon.level.distance(m.pos, cell) < 3) {
+                    tooClose = true;
+                    break;
+                }
+            }
+            if (tooClose) continue;
+            return cell;
+        }
+        return -1;
+    }
+
+    private void applyHordeChampions(Mob mob) {
+        Class<? extends ChampionEnemy>[] pool = new Class[] {
+                ChampionEnemy.Small.class, ChampionEnemy.Middle.class,
+                ChampionEnemy.Big.class, ChampionEnemy.LongSider.class,
+                ChampionEnemy.HealRight.class, ChampionEnemy.Bomber.class,
+                ChampionEnemy.AntiMagic.class, ChampionEnemy.Giant.class,
+                ChampionEnemy.Blazing.class, ChampionEnemy.Halo.class,
+                ChampionEnemy.DelayMob.class, ChampionEnemy.Projecting.class,
+                ChampionEnemy.Blessed.class, ChampionEnemy.Growing.class
+        };
+        int a = Random.Int(pool.length);
+        int b = Random.Int(pool.length - 1);
+        if (b >= a) b++;
+        Buff.affect(mob, pool[a]);
+        Buff.affect(mob, pool[b]);
+    }
+
+    private void clearSoulHorde(AltarState st) {
+        if (st == null || Dungeon.level == null) return;
+        for (int id : new ArrayList<>(st.hordeIds)) {
+            Mob m = findMobById(id);
+            if (m != null) {
+                Buff.detach(m, SoulHunt.class);
+                // 仪式清怪：静默移除，不能走 Mob.destroy（会加经验/掉战利品）。
+                m.mpRemoveMirror();
+            }
+        }
+        st.hordeIds.clear();
+        // 保留 hordeSpawned=true：第二次仪式不再重复刷护送怪。
+        AltarEventPayload ev = new AltarEventPayload();
+        ev.sub = ALTAR_HORDE_CLEAR;
+        ev.deadId = st.deadPlayerId;
+        try {
+            sendToAll(Proto.ALTAR_EVENT, encodeAltarEvent(ev));
+        } catch (Throwable ignored) {}
+    }
+
+    private Mob findMobById(int id) {
+        if (Dungeon.level == null) return null;
+        for (Mob m : Dungeon.level.mobs) {
+            if (m != null && m.id() == id) return m;
+        }
+        return null;
+    }
+
+    /** 房主每 200ms：到达判定 + 无玩家失败判定 + 十字架判定。 */
+    private void tickAltar() {
+        if (!isHost() || !isCoopMode() || !connected) return;
+        if (!Actor.idle() || Dungeon.level == null) return;
+        long now = System.currentTimeMillis();
+        if (now - lastAltarTickAt < ALTAR_TICK_MS) return;
+        lastAltarTickAt = now;
+        ShopRoom room = findShopRoom();
+        if (room == null) return;
+        ArrayList<AltarState> states;
+        synchronized (altarStates) {
+            states = new ArrayList<>(altarStates.values());
+        }
+        for (AltarState st : states) {
+            if (st.permanent || st.resolved) continue;
+            if (st.ritualActive) {
+                // 十字架放上魂火后才开始判定“祭坛内没人=失败”并启动雷击。
+                if (st.ankhPlaced && playersInsideAltar(st) <= 0) {
+                    failAltarRitual(st);
+                    continue;
+                }
+                checkAltarAnkh(st, room);
+            } else if (st.carrierId >= 0) {
+                Char c = findCarrierChar(st.carrierId);
+                if (c != null && c.isAlive() && c.pos >= 0
+                        && room.isAltarCell(c.pos, Dungeon.level)) {
+                    startAltarRitual(st, room);
+                }
+            } else if (st.emberAtCenter && st.failures > 0
+                    && playersInsideAltar(st) > 0) {
+                // 第一次失败后魂火留在祭坛中心：玩家回到祭坛即可重试。
+                startAltarRitual(st, room, true);
+            }
+        }
+    }
+
+    private ShopRoom findShopRoom() {
+        if (!(Dungeon.level instanceof RegularLevel)) return null;
+        for (com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room r
+                : ((RegularLevel) Dungeon.level).rooms()) {
+            if (r instanceof ShopRoom) return (ShopRoom) r;
+        }
+        return null;
+    }
+
+    private void startAltarRitual(AltarState st, ShopRoom room) {
+        startAltarRitual(st, room, false);
+    }
+
+    private void startAltarRitual(AltarState st, ShopRoom room, boolean alreadyAtCenter) {
+        if (st == null || room == null || Dungeon.level == null) return;
+        st.ritualActive = true;
+        st.emberAtCenter = true;
+        st.shopDepth = Dungeon.depth;
+        st.shopBranch = Dungeon.branch;
+        st.centerPos = room.altarCenterCell(Dungeon.level);
+        st.countTurns = 0;
+        st.ankhPlaced = false;
+        st.warnPending = false;
+        st.warnCells = new int[0];
+        // 魂火已经放在祭坛中心：护送怪改为守魂火，直到十字架放上去。
+        int carrierForEvent = st.carrierId;
+        st.carrierId = -1;
+        st.emberFloorPos = st.centerPos;
+
+        AltarEventPayload ev = new AltarEventPayload();
+        ev.sub = ALTAR_ARRIVED;
+        ev.deadId = st.deadPlayerId;
+        // 初次到达用携带者（用于其客户端扣除背包魂火）；重试时携带者可能
+        // 已不在，改用祭坛内第一个存活玩家。
+        ev.carrierId = carrierForEvent >= 0 ? carrierForEvent : firstPlayerInsideAltar(st);
+        ev.depth = st.shopDepth;
+        ev.branch = st.shopBranch;
+        ev.centerPos = st.centerPos;
+        ev.failures = st.failures;
+        ev.name = st.deadName;
+        try {
+            sendToAll(Proto.ALTAR_EVENT, encodeAltarEvent(ev));
+        } catch (Throwable ignored) {}
+        Game.runOnRenderThread(() -> applyAltarEventLocally(ev));
+
+        if (!alreadyAtCenter) {
+            // 携带者本机扣除魂火（房主本人直接扣）。
+            if (st.carrierId == HOST_ID && Dungeon.hero != null) {
+                SoulEmber e = Dungeon.hero.belongings.getItem(SoulEmber.class);
+                if (e != null) e.detach(Dungeon.hero.belongings.backpack);
+            }
+            // 祭坛中心放置一个魂火（视觉/占位）。
+            SoulEmber center = new SoulEmber();
+            center.ownerPlayerId = st.deadPlayerId;
+            center.ownerName = st.deadName;
+            center.deathDepth = st.deathDepth;
+            center.deathBranch = st.deathBranch;
+            center.deathPos = st.deathPos;
+            center.ritualFailures = st.failures;
+            suppressEmberDropHook = true;
+            try {
+                Dungeon.level.drop(center, st.centerPos).type = Heap.Type.HEAP;
+            } finally {
+                suppressEmberDropHook = false;
+            }
+        }
+
+        // 十字架放上魂火之前：不删除护送怪、不开始雷击。
+        // 先清掉可能残留的旧雷击 Actor（重试/异常恢复），等 checkAltarAnkh
+        // 检测到十字架后再真正启动。
+        if (altarLightningActor != null) {
+            Actor.remove(altarLightningActor);
+            altarLightningActor = null;
+        }
+        syncLog("altar arrival, waiting for ankh dead=%d center=%d attempt=%d",
+                st.deadPlayerId, st.centerPos, st.failures + 1);
+    }
+
+    private int playersInsideAltar(AltarState st) {
+        if (Dungeon.level == null || st == null || st.centerPos < 0) return 0;
+        ShopRoom room = findShopRoom();
+        if (room == null) return 0;
+        int count = 0;
+        if (Dungeon.hero != null && Dungeon.hero.isAlive()
+                && Dungeon.hero.pos >= 0 && room.isAltarCell(Dungeon.hero.pos, Dungeon.level)) {
+            count++;
+        }
+        synchronized (peers) {
+            for (Peer p : peers) {
+                if (p.id <= 0 || !p.gotState || p.hp <= 0 || p.proxyDead
+                        || spectatingPeers.contains(p.id)) continue;
+                if (p.remoteDepth != Dungeon.depth) continue;
+                if (p.remoteBranch >= 0 && p.remoteBranch != Dungeon.branch) continue;
+                int pos = p.proxy != null && p.proxy.isAlive() ? p.proxy.pos : p.remotePos;
+                if (pos >= 0 && room.isAltarCell(pos, Dungeon.level)) count++;
+            }
+        }
+        return count;
+    }
+
+    /** 祭坛地板内第一个存活玩家（房主为 0，其他为 peer id）；无则 -1。 */
+    private int firstPlayerInsideAltar(AltarState st) {
+        if (Dungeon.level == null || st == null) return -1;
+        ShopRoom room = findShopRoom();
+        if (room == null) return -1;
+        if (Dungeon.hero != null && Dungeon.hero.isAlive()
+                && room.isAltarCell(Dungeon.hero.pos, Dungeon.level)) {
+            return HOST_ID;
+        }
+        synchronized (peers) {
+            for (Peer p : peers) {
+                if (p.id <= 0 || !p.gotState || p.hp <= 0 || p.proxyDead
+                        || spectatingPeers.contains(p.id)) continue;
+                if (p.remoteDepth != Dungeon.depth) continue;
+                if (p.remoteBranch >= 0 && p.remoteBranch != Dungeon.branch) continue;
+                int pos = p.proxy != null && p.proxy.isAlive() ? p.proxy.pos : p.remotePos;
+                if (pos >= 0 && room.isAltarCell(pos, Dungeon.level)) return p.id;
+            }
+        }
+        return -1;
+    }
+
+    private void checkAltarAnkh(AltarState st, ShopRoom room) {
+        if (Dungeon.level == null || st.centerPos < 0) return;
+        // 十字架与魂火重叠：都丢在祭坛中心同一格。
+        boolean placed = false;
+        Heap h = Dungeon.level.heaps.get(st.centerPos);
+        if (h != null && h.items != null) {
+            for (Item it : h.items) {
+                if (it instanceof Ankh && ((Ankh) it).isBlessed()) {
+                    placed = true;
+                    break;
+                }
+            }
+        }
+        if (placed && !st.ankhPlaced) {
+            st.ankhPlaced = true;
+            st.countTurns = 0;
+            // 仪式真正开始：清掉护送怪，启动雷击。
+            clearSoulHorde(st);
+            if (altarLightningActor != null) {
+                Actor.remove(altarLightningActor);
+                altarLightningActor = null;
+            }
+            altarLightningActor = new AltarLightningActor(st.deadPlayerId);
+            Actor.add(altarLightningActor);
+            AltarEventPayload ev = new AltarEventPayload();
+            ev.sub = ALTAR_ANKH;
+            ev.deadId = st.deadPlayerId;
+            ev.depth = st.shopDepth;
+            ev.branch = st.shopBranch;
+            ev.centerPos = st.centerPos;
+            try {
+                sendToAll(Proto.ALTAR_EVENT, encodeAltarEvent(ev));
+            } catch (Throwable ignored) {}
+            Game.runOnRenderThread(() -> applyAltarEventLocally(ev));
+        } else if (!placed && st.ankhPlaced) {
+            // 十字架被拿走：暂停计数（雷击 Actor 仍在，但不再累计回合）。
+            st.ankhPlaced = false;
+        }
+    }
+
+    /** 雷击 Actor：每回合预警 → 下一回合落雷；十字架放好后开始计 12 回合。 */
+    boolean onAltarLightningAct(AltarLightningActor actor) {
+        AltarState st = altarStates.get(actor == null ? -1 : actor.deadId);
+        if (st == null || !st.ritualActive || st.permanent || st.resolved
+                || Dungeon.level == null) {
+            return false;
+        }
+        ShopRoom room = findShopRoom();
+        if (room == null) return false;
+        if (playersInsideAltar(st) <= 0) {
+            failAltarRitual(st);
+            return false;
+        }
+        if (st.warnPending) {
+            AltarEventPayload ev = new AltarEventPayload();
+            ev.sub = ALTAR_STRIKE;
+            ev.deadId = st.deadPlayerId;
+            ev.depth = st.shopDepth;
+            ev.branch = st.shopBranch;
+            ev.centerPos = st.centerPos;
+            ev.cells = st.warnCells == null ? new int[0] : st.warnCells.clone();
+            try {
+                sendToAll(Proto.ALTAR_EVENT, encodeAltarEvent(ev));
+            } catch (Throwable ignored) {}
+            Game.runOnRenderThread(() -> applyAltarEventLocally(ev));
+            st.warnPending = false;
+            st.warnCells = new int[0];
+            if (st.ankhPlaced) {
+                st.countTurns++;
+                if (st.countTurns >= ALTAR_LIGHTNING_TURNS) {
+                    reviveAltarPlayer(st);
+                    return false;
+                }
+            }
+        } else {
+            int[] cells = pickAltarLightningCells(room);
+            st.warnCells = cells;
+            st.warnPending = true;
+            AltarEventPayload ev = new AltarEventPayload();
+            ev.sub = ALTAR_WARN;
+            ev.deadId = st.deadPlayerId;
+            ev.depth = st.shopDepth;
+            ev.branch = st.shopBranch;
+            ev.centerPos = st.centerPos;
+            ev.cells = cells.clone();
+            try {
+                sendToAll(Proto.ALTAR_EVENT, encodeAltarEvent(ev));
+            } catch (Throwable ignored) {}
+            Game.runOnRenderThread(() -> applyAltarEventLocally(ev));
+        }
+        return true;
+    }
+
+    /** 在祭坛地板内选 10 格，尽量分散，避免 2×2 全中/被完全包围。 */
+    private int[] pickAltarLightningCells(ShopRoom room) {
+        if (room == null || Dungeon.level == null) return new int[0];
+        int[] b = room.altarBounds();
+        int w = Dungeon.level.width();
+        ArrayList<Integer> all = new ArrayList<>();
+        for (int y = b[1]; y <= b[3]; y++) {
+            for (int x = b[0]; x <= b[2]; x++) {
+                all.add(x + y * w);
+            }
+        }
+        if (all.isEmpty()) return new int[0];
+        int want = Math.min(15, all.size());
+        int[] best = null;
+        for (int attempt = 0; attempt < 20; attempt++) {
+            ArrayList<Integer> shuffled = new ArrayList<>(all);
+            java.util.Collections.shuffle(shuffled);
+            ArrayList<Integer> picked = new ArrayList<>();
+            for (int cell : shuffled) {
+                if (picked.size() >= want) break;
+                int neighbours = 0;
+                int cx = cell % w, cy = cell / w;
+                for (int p : picked) {
+                    int px = p % w, py = p / w;
+                    if (Math.max(Math.abs(px - cx), Math.abs(py - cy)) <= 1) neighbours++;
+                }
+                if (neighbours >= 2) continue;
+                picked.add(cell);
+            }
+            for (int cell : shuffled) {
+                if (picked.size() >= want) break;
+                if (!picked.contains(cell)) picked.add(cell);
+            }
+            if (!hasUnavoidableClump(picked, b, w)) {
+                best = new int[picked.size()];
+                for (int i = 0; i < best.length; i++) best[i] = picked.get(i);
+                break;
+            }
+            if (best == null) {
+                best = new int[picked.size()];
+                for (int i = 0; i < best.length; i++) best[i] = picked.get(i);
+            }
+        }
+        return best == null ? new int[0] : best;
+    }
+
+    private boolean hasUnavoidableClump(ArrayList<Integer> picked, int[] b, int w) {
+        // 2×2 全中 → 角上玩家可能无处可躲
+        for (int y = b[1]; y < b[3]; y++) {
+            for (int x = b[0]; x < b[2]; x++) {
+                int c = x + y * w;
+                if (picked.contains(c) && picked.contains(c + 1)
+                        && picked.contains(c + w) && picked.contains(c + 1 + w)) {
+                    return true;
+                }
+            }
+        }
+        // 某格自身 + 所有在祭坛内的相邻格全中 → 站在该格无法躲避
+        for (int y = b[1]; y <= b[3]; y++) {
+            for (int x = b[0]; x <= b[2]; x++) {
+                int c = x + y * w;
+                if (!picked.contains(c)) continue;
+                boolean all = true;
+                for (int dy = -1; dy <= 1 && all; dy++) {
+                    for (int dx = -1; dx <= 1; dx++) {
+                        int nx = x + dx, ny = y + dy;
+                        if (nx < b[0] || nx > b[2] || ny < b[1] || ny > b[3]) continue;
+                        if (!picked.contains(nx + ny * w)) {
+                            all = false;
+                            break;
+                        }
+                    }
+                }
+                if (all) return true;
+            }
+        }
+        return false;
+    }
+
+    private void failAltarRitual(AltarState st) {
+        if (st == null || st.permanent) return;
+        st.failures++;
+        // 三次仪式机会：第三次失败才永久死亡。
+        st.permanent = st.failures >= 3;
+        st.ritualActive = false;
+        st.ankhPlaced = false;
+        st.countTurns = 0;
+        st.warnPending = false;
+        st.warnCells = new int[0];
+        // 魂火留在祭坛中心：玩家回到祭坛即可继续重试。
+        st.carrierId = -1;
+        st.emberAtCenter = true;
+        if (st.centerPos >= 0) st.emberFloorPos = st.centerPos;
+        if (altarLightningActor != null) {
+            Actor.remove(altarLightningActor);
+            altarLightningActor = null;
+        }
+        if (st.permanent && st.centerPos >= 0) {
+            // 玩家完全死亡：删除祭坛中心的魂火（十字架留在原地）。
+            removeHeapItemAt(st.centerPos, SoulEmber.class, false);
+            st.emberAtCenter = false;
+            st.emberFloorPos = -1;
+        }
+        AltarEventPayload ev = new AltarEventPayload();
+        ev.sub = ALTAR_FAILED;
+        ev.deadId = st.deadPlayerId;
+        ev.depth = st.shopDepth;
+        ev.branch = st.shopBranch;
+        ev.centerPos = st.centerPos;
+        ev.failures = st.failures;
+        ev.permanent = st.permanent;
+        ev.pos = st.centerPos;
+        ev.name = st.deadName;
+        try {
+            sendToAll(Proto.ALTAR_EVENT, encodeAltarEvent(ev));
+        } catch (Throwable ignored) {}
+        Game.runOnRenderThread(() -> applyAltarEventLocally(ev));
+        syncLog("altar ritual failed dead=%d failures=%d permanent=%s",
+                st.deadPlayerId, st.failures, st.permanent);
+    }
+
+    private void reviveAltarPlayer(AltarState st) {
+        if (st == null) return;
+        st.resolved = true;
+        st.ritualActive = false;
+        st.ankhPlaced = false;
+        st.emberAtCenter = false;
+        st.warnPending = false;
+        st.warnCells = new int[0];
+        removeAltarOfferings(st);
+        if (altarLightningActor != null) {
+            Actor.remove(altarLightningActor);
+            altarLightningActor = null;
+        }
+        AltarEventPayload ev = new AltarEventPayload();
+        ev.sub = ALTAR_REVIVED;
+        ev.deadId = st.deadPlayerId;
+        ev.depth = st.shopDepth;
+        ev.branch = st.shopBranch;
+        ev.centerPos = st.centerPos;
+        ev.failures = st.failures;
+        ev.name = st.deadName;
+        // 死者端若还没切到祭坛所在层，用它观战该玩家来拉取祭坛层快照。
+        ev.carrierId = firstPlayerInsideAltar(st);
+        try {
+            sendToAll(Proto.ALTAR_EVENT, encodeAltarEvent(ev));
+        } catch (Throwable ignored) {}
+        Game.runOnRenderThread(() -> applyAltarEventLocally(ev));
+        syncLog("altar revive dead=%d center=%d", st.deadPlayerId, st.centerPos);
+    }
+
+    /** 接收 ALTAR_EVENT：房主路由/转发，其他端应用。 */
+    private void handleAltarEventFrame(Peer from, byte[] data) {
+        AltarEventPayload ev;
+        try {
+            ev = decodeAltarEvent(data);
+        } catch (Throwable t) {
+            return;
+        }
+        if (isHost()) {
+            switch (ev.sub) {
+                case ALTAR_EMBER_REQ: {
+                    if (from == null || from.id != ev.deadId) return;
+                    final AltarEventPayload req = ev;
+                    Game.runOnRenderThread(() -> handleHostAltarEmberRequest(req, req.deadId));
+                    return;
+                }
+                case ALTAR_PICKUP: {
+                    // 只有携带者本人可以上报拾取，防止伪造护送怪追踪目标。
+                    if (from == null || ev.carrierId != from.id) return;
+                    final AltarEventPayload up = ev;
+                    Game.runOnRenderThread(() -> updateAltarPickup(up));
+                    return;
+                }
+                case ALTAR_DROP: {
+                    if (from == null) return;
+                    final AltarEventPayload dr = ev;
+                    Game.runOnRenderThread(() -> updateAltarDrop(dr));
+                    return;
+                }
+                case ALTAR_EMBER_SPAWN:
+                case ALTAR_SPAWN_FAILED: {
+                    // 只有死亡层主控可以上报“魂火已生成/生成失败”。
+                    if (from == null || floorOwnerOf(ev.depth, ev.branch) != from.id) return;
+                    Game.runOnRenderThread(() -> applyAltarEventLocally(ev));
+                    try {
+                        sendToOthers(from, Proto.ALTAR_EVENT, encodeAltarEvent(ev));
+                    } catch (Throwable ignored) {}
+                    return;
+                }
+                case ALTAR_ARRIVED:
+                case ALTAR_ANKH:
+                case ALTAR_WARN:
+                case ALTAR_STRIKE:
+                case ALTAR_FAILED:
+                case ALTAR_REVIVED:
+                case ALTAR_HORDE:
+                case ALTAR_HORDE_CLEAR: {
+                    // 祭坛仪式自身的权威事件只由房主产生并广播；
+                    // 访客上报一律忽略，避免伪造复活/落雷。
+                    return;
+                }
+                default:
+                    return;
+            }
+        }
+        if (ev.sub == ALTAR_EMBER_REQ_FWD) {
+            if (isLocalFloorMaster()
+                    && ev.depth == Dungeon.depth && ev.branch == Dungeon.branch) {
+                Game.runOnRenderThread(() -> spawnAltarEmber(ev));
+            }
+            return;
+        }
+        Game.runOnRenderThread(() -> applyAltarEventLocally(ev));
+    }
+
+    /** 复活成功：消耗祭坛中心的魂火和其上的祝福十字架。 */
+    private void removeAltarOfferings(AltarState st) {
+        if (Dungeon.level == null || st.centerPos < 0) return;
+        // 魂火与十字架现在重叠在祭坛中心同一格。
+        removeHeapItemAt(st.centerPos, SoulEmber.class, false);
+        removeHeapItemAt(st.centerPos, Ankh.class, true);
+    }
+
+    private void removeHeapItemAt(int cell, Class<?> cls, boolean blessedAnkhOnly) {
+        if (Dungeon.level == null || cell < 0 || cell >= Dungeon.level.length()) return;
+        Heap h = Dungeon.level.heaps.get(cell);
+        if (h == null || h.items == null) return;
+        boolean removed = false;
+        for (java.util.Iterator<Item> it = h.items.iterator(); it.hasNext(); ) {
+            Item item = it.next();
+            if (!cls.isInstance(item)) continue;
+            if (blessedAnkhOnly
+                    && !(item instanceof Ankh && ((Ankh) item).isBlessed())) continue;
+            it.remove();
+            removed = true;
+            break;
+        }
+        if (!removed) return;
+        if (h.items.isEmpty()) {
+            Dungeon.level.heaps.remove(cell);
+            if (h.sprite != null) h.sprite.killAndErase();
+        }
+        if (isHost()) onHostHeapChanged(cell);
+    }
+
+    /** 应用祭坛事件到本机（渲染线程）。 */
+    private void applyAltarEventLocally(AltarEventPayload ev) {
+        if (ev == null) return;
+        if (!Actor.idle()) {
+            final AltarEventPayload retry = ev;
+            Game.runOnRenderThread(() -> applyAltarEventLocally(retry));
+            return;
+        }
+        switch (ev.sub) {
+            case ALTAR_EMBER_SPAWN:
+                if (ev.deadId == selfPlayerId()) {
+                    addMpLogLine(Messages.get(Mp.class, "altar_death_self"), MPLOG_NEGATIVE);
+                } else {
+                    addMpLogLine(Messages.get(Mp.class, "altar_ember_spawned",
+                            displayName(ev.name)), MPLOG_WARNING);
+                }
+                break;
+            case ALTAR_PICKUP:
+                if (ev.deadId == selfPlayerId()) {
+                    addMpLogLine(Messages.get(Mp.class, "altar_ember_picked_self"), MPLOG_EVENT);
+                } else {
+                    addMpLogLine(Messages.get(Mp.class, "altar_ember_picked"), MPLOG_EVENT);
+                }
+                break;
+            case ALTAR_DROP:
+                addMpLogLine(Messages.get(Mp.class, "altar_ember_dropped"), MPLOG_WARNING);
+                break;
+            case ALTAR_HORDE:
+                if (ev.pos > 0) {
+                    addMpLogLine(Messages.get(Mp.class, "altar_horde",
+                            ev.pos), MPLOG_NEGATIVE);
+                }
+                break;
+            case ALTAR_ARRIVED:
+                systemNotice(Messages.get(Mp.class, "altar_arrived"));
+                // 死亡界面是死者的主界面：不自动切观战，由玩家点“观战”自行查看。
+                if (ev.carrierId == selfPlayerId() && ev.failures == 0
+                        && Dungeon.hero != null) {
+                    SoulEmber e = Dungeon.hero.belongings.getItem(SoulEmber.class);
+                    if (e != null) e.detach(Dungeon.hero.belongings.backpack);
+                }
+                break;
+            case ALTAR_ANKH:
+                systemNotice(Messages.get(Mp.class, "altar_ankh_placed"));
+                break;
+            case ALTAR_WARN:
+                showAltarWarning(ev.cells, ev.depth, ev.branch);
+                break;
+            case ALTAR_STRIKE:
+                showAltarStrike(ev.cells, ev.depth, ev.branch);
+                applyAltarStrikeDamage(ev.cells, ev.depth, ev.branch);
+                break;
+            case ALTAR_FAILED:
+                addMpLogLine(ev.permanent
+                        ? Messages.get(Mp.class, "altar_failed_permanent")
+                        : Messages.get(Mp.class, "altar_failed"), MPLOG_NEGATIVE);
+                if (ev.deadId == selfPlayerId()) {
+                    localAltarFailures = ev.failures;
+                    if (ev.permanent) {
+                        onLocalAltarPermanent(ev);
+                    }
+                }
+                break;
+            case ALTAR_REVIVED:
+                addMpLogLine(Messages.get(Mp.class, "altar_revived",
+                        displayName(ev.name)), MPLOG_POSITIVE);
+                if (ev.deadId == selfPlayerId()) {
+                    // 3 秒复活倒计时；如果本地不在祭坛层，先观战祭坛内玩家拉取快照，
+                    // 倒计时结束且快照就绪后真正复活。
+                    long now = System.currentTimeMillis();
+                    pendingAltarRevive = ev;
+                    localAltarReviveAt = now + ALTAR_REVIVE_COUNTDOWN_MS;
+                    localAltarReviveSecond = -1;
+                    if (isOnAltarFloor(ev)) {
+                        pendingAltarReviveAt = 0L;
+                    } else {
+                        pendingAltarReviveAt = now + ALTAR_REVIVE_SNAPSHOT_WAIT_MS;
+                        if (ev.carrierId >= 0 && ev.carrierId != selfPlayerId()) {
+                            startSpectatingInternal(ev.carrierId, true, true);
+                        }
+                    }
+                }
+                break;
+            case ALTAR_HORDE_CLEAR:
+                break;
+            case ALTAR_SPAWN_FAILED:
+                if (ev.deadId == selfPlayerId()) {
+                    onLocalAltarSpawnFailed(ev);
+                }
+                break;
+            default:
+                break;
+        }
+    }
+
+    /** 死者客户端：魂火根本无法生成，退回标准永久死亡，避免软锁。 */
+    private void onLocalAltarSpawnFailed(AltarEventPayload ev) {
+        if (!localAltarDeathPending) return;
+        pendingAltarRevive = null;
+        pendingAltarReviveAt = 0L;
+        localAltarReviveAt = 0L;
+        localAltarReviveSecond = -1;
+        localAltarPermanent = true;
+        if (spectating) stopSpectatingInternal();
+        Hero.dropItemsOnFinalDeath(localDeathPos);
+        spectateLocked = false;
+        localAltarDeathPending = false;
+        // 房主继续模拟本层世界；访客回到标准死亡界面。
+        if (isHost()) {
+            localShadowDeathPending = true;
+        } else {
+            localShadowDeathPending = false;
+        }
+        deathNotice(Messages.get(Mp.class, "altar_spawn_failed_self"));
+        Dungeon.observe();
+        GameScene.updateFog();
+        // 永久死亡：死亡界面；房主世界继续由死亡心跳推进。
+        Game.runOnRenderThread(GameScene::gameOver);
+    }
+
+    private void showAltarWarning(int[] cells, int depth, int branch) {
+        if (cells == null || Dungeon.level == null
+                || Dungeon.depth != depth || Dungeon.branch != branch) return;
+        Game.runOnRenderThread(() -> {
+            for (int cell : cells) {
+                if (cell < 0 || cell >= Dungeon.level.length()) continue;
+                PointF p = DungeonTilemap.tileCenterToWorld(cell);
+                FloatingText.show(p.x, p.y - 12f, cell, "!", CharSprite.WARNING);
+            }
+        });
+    }
+
+    private void showAltarStrike(int[] cells, int depth, int branch) {
+        if (cells == null || Dungeon.level == null
+                || Dungeon.depth != depth || Dungeon.branch != branch) return;
+        Game.runOnRenderThread(() -> {
+            try {
+                Sample.INSTANCE.play(Assets.Sounds.LIGHTNING);
+            } catch (Throwable ignored) {}
+            GameScene.flash(0x40FFCC00);
+            for (int cell : cells) {
+                if (cell < 0 || cell >= Dungeon.level.length()) continue;
+                PointF to = DungeonTilemap.tileCenterToWorld(cell);
+                PointF from = new PointF(to.x, to.y - 80f);
+                if (Dungeon.hero != null && Dungeon.hero.sprite != null
+                        && Dungeon.hero.sprite.parent != null) {
+                    Dungeon.hero.sprite.parent.add(new Lightning(from, cell, null));
+                }
+                CellEmitter.get(cell).burst(Speck.factory(Speck.LIGHT), 8);
+            }
+        });
+    }
+
+    private void applyAltarStrikeDamage(int[] cells, int depth, int branch) {
+        if (cells == null || Dungeon.hero == null || !Dungeon.hero.isAlive()) return;
+        if (Dungeon.depth != depth || Dungeon.branch != branch) return;
+        for (int cell : cells) {
+            if (cell == Dungeon.hero.pos) {
+                Dungeon.hero.damage(Math.max(1, Math.round(Dungeon.hero.HT * 0.2f)),
+                        Mp.get(), Char.DamageType.TRUE);
+                break;
+            }
+        }
+    }
+
+    /** 死者客户端：仪式失败。第一次保持观战；第二次永久死亡并掉物品。 */
+    private void onLocalAltarPermanent(AltarEventPayload ev) {
+        if (!localAltarDeathPending) return;
+        pendingAltarRevive = null;
+        pendingAltarReviveAt = 0L;
+        localAltarReviveAt = 0L;
+        localAltarReviveSecond = -1;
+        localAltarPermanent = true;
+        localAltarFailures = Math.max(localAltarFailures, ev.failures);
+        // 祭坛失败而永久死亡：掉落位置以魂火（祭坛中心）为准。
+        // 若本地正在观战祭坛层，先记下预览层，停止观战后仍能切回去掉落。
+        com.shatteredpixel.shatteredpixeldungeon.levels.Level altarLevel = null;
+        if (spectatePreviewLevel != null
+                && spectatePreviewDepth == ev.depth
+                && spectatePreviewBranch == ev.branch) {
+            altarLevel = spectatePreviewLevel;
+        }
+        if (spectating) {
+            stopSpectatingInternal();
+        }
+        int dropCell = localDeathPos;
+        if (ev.centerPos >= 0 && Dungeon.level != null
+                && Dungeon.depth == ev.depth && Dungeon.branch == ev.branch) {
+            dropCell = ev.centerPos;
+        } else if (ev.centerPos >= 0 && altarLevel != null) {
+            Dungeon.depth = ev.depth;
+            Dungeon.branch = ev.branch;
+            Dungeon.switchLevel(altarLevel, ev.centerPos);
+            dropCell = ev.centerPos;
+        }
+        if (dropCell >= 0 && Dungeon.level != null && dropCell < Dungeon.level.length()) {
+            localDeathPos = dropCell;
+        }
+        Hero.dropItemsOnFinalDeath(dropCell);
+        spectateLocked = false;
+        localAltarDeathPending = false;
+        // 房主保持世界继续模拟；访客保持死亡观战状态。
+        if (isHost()) {
+            localShadowDeathPending = true;
+        } else {
+            localShadowDeathPending = false;
+        }
+        deathNotice(Messages.get(Mp.class, "altar_permanent_self"));
+        Dungeon.observe();
+        GameScene.updateFog();
+        // 永久死亡：回到死亡界面。房主的本层世界仍由死亡心跳继续模拟，
+        // 死亡界面只是 UI，不会冻结全队。
+        Game.runOnRenderThread(() ->
+                Game.runOnRenderThread(GameScene::gameOver));
+    }
+
+    /** 本机当前层是否就是祭坛所在的商店层。 */
+    private boolean isOnAltarFloor(AltarEventPayload ev) {
+        return ev != null && Dungeon.level != null
+                && Dungeon.depth == ev.depth && Dungeon.branch == ev.branch;
+    }
+
+    /** 死者客户端：复活成功。 */
+    private void completeLocalAltarRevive(AltarEventPayload ev) {
+        if (Dungeon.hero == null) return;
+        pendingAltarRevive = null;
+        pendingAltarReviveAt = 0L;
+        localAltarReviveAt = 0L;
+        localAltarReviveSecond = -1;
+        boolean onShop = Dungeon.level != null
+                && Dungeon.depth == ev.depth && Dungeon.branch == ev.branch;
+        if (spectating) {
+            if (onShop) {
+                spectateReturnDepth = ev.depth;
+                spectateReturnBranch = ev.branch;
+                spectateReturnPos = ev.centerPos;
+                spectateReturnLevel = Dungeon.level;
+                stopSpectatingInternal();
+            } else if (spectatePreviewLevel != null
+                    && spectatePreviewDepth == ev.depth
+                    && spectatePreviewBranch == ev.branch) {
+                spectateReturnDepth = ev.depth;
+                spectateReturnBranch = ev.branch;
+                spectateReturnPos = ev.centerPos;
+                spectateReturnLevel = spectatePreviewLevel;
+                stopSpectatingInternal();
+            } else {
+                stopSpectatingInternal();
+            }
+        }
+        if (Dungeon.level == null) return;
+        if (Dungeon.depth != ev.depth || Dungeon.branch != ev.branch) {
+            if (spectatePreviewLevel != null && spectatePreviewDepth == ev.depth
+                    && spectatePreviewBranch == ev.branch) {
+                Dungeon.depth = ev.depth;
+                Dungeon.branch = ev.branch;
+                Dungeon.switchLevel(spectatePreviewLevel, ev.centerPos);
+            } else {
+                syncWarn("altar revive: shop level not loaded, fallback to current floor");
+            }
+        }
+        boolean onAltar = Dungeon.depth == ev.depth && Dungeon.branch == ev.branch;
+        int preferred;
+        if (onAltar) {
+            preferred = ev.centerPos;
+        } else if (Dungeon.depth == localDeathDepth && Dungeon.branch == localDeathBranch) {
+            preferred = localDeathPos;
+        } else {
+            // 既不在祭坛层也不是死亡层：至少落到当前层入口，不能把祭坛格号
+            // 当成另一层的地图坐标使用。
+            preferred = Dungeon.level.entrance();
+        }
+        int cell = safeReviveCell(preferred,
+                onAltar ? localDeathPos : Dungeon.level.entrance());
+        Dungeon.hero.pos = cell;
+        Dungeon.hero.HP = Math.max(1, Math.round(Dungeon.hero.HT * 0.1f));
+        Dungeon.hero.ready = true;
+        Dungeon.hero.timeToNow();
+        Dungeon.hero.live();
+        Actor.add(Dungeon.hero);
+        Dungeon.hero.timeToNow();
+        Dungeon.gold = Math.max(0, Dungeon.gold / 2);
+        if (Dungeon.hero.sprite != null) {
+            Dungeon.hero.sprite.place(cell);
+            Dungeon.hero.sprite.reviveFromDeath();
+        }
+        localShadowDeathPending = false;
+        localAltarDeathPending = false;
+        localAltarPermanent = false;
+        localAltarFailures = 0;
+        localEmberOwnerId = -1;
+        removeDeadHostPulse();
+        deadSpectating = false;
+        spectateLocked = false;
+        systemNotice(Messages.get(Mp.class, "altar_revived_self"));
+        // 复活成功：移除死亡界面的横幅/观战按钮。
+        GameScene.hideGameOverUi();
+        Dungeon.observe();
+        GameScene.updateFog();
+        GameScene.afterObserve();
+        syncLog("local altar revive pos=%d depth=%d gold=%d",
+                cell, Dungeon.depth, Dungeon.gold);
     }
 
     /** 菜单「标点」：等待玩家点击地图。 */
@@ -12062,7 +13481,21 @@ public class Mp {
 
     /** 背包扩展/十字架类：每名玩家在商店限购一份，不按共享库存移除。 */
     private static boolean isPerPlayerShopItem(Item item) {
-        return item instanceof Bag || item instanceof Ankh;
+        if (item == null) return false;
+        // 每人限购一份（库存保留、按玩家认领）：
+        // 背包扩展（所有 Bag）、十字架、火把；
+        // 升级卷轴及其变体（升级卷轴/注魔秘卷/强化符石/注魔菱晶）；
+        // 力量药水及其变体（力量药剂/秘法药剂/根骨秘药）。
+        return item instanceof Bag
+                || item instanceof Ankh
+                || item instanceof com.shatteredpixel.shatteredpixeldungeon.items.Torch
+                || item instanceof com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfUpgrade
+                || item instanceof com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfEnchantment
+                || item instanceof com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfAugmentation
+                || item instanceof com.shatteredpixel.shatteredpixeldungeon.items.spells.MagicalInfusion
+                || item instanceof com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfStrength
+                || item instanceof com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfMastery
+                || item instanceof com.shatteredpixel.shatteredpixeldungeon.items.potions.elixirs.ElixirOfMight;
     }
 
     private static boolean isShopHeap(Heap heap) {
@@ -12176,6 +13609,7 @@ public class Mp {
                 broadcastHeapForFloor(p.depth, p.branch, target, heap.pos);
                 saveAuthorityLevel(p.depth, p.branch, target);
             }
+            broadcastShopStock(p.depth, p.branch, target);
             syncLog("shop per-player applied d=%d b=%d pos=%d item=%s buyer=%s",
                     p.depth, p.branch, p.pos, matched.getClass().getSimpleName(), buyer);
             return;
@@ -12192,6 +13626,9 @@ public class Mp {
             broadcastHeapForFloor(p.depth, p.branch, target, heap.pos);
             saveAuthorityLevel(p.depth, p.branch, target);
         }
+        // 购买后整店库存再同步一次：单格 HEAP_EVENT 若丢失/被本地旧堆覆盖，
+        // 其他访客会一直看到已售出的商品，直到重新进层。
+        broadcastShopStock(p.depth, p.branch, target);
         syncLog("shop buy applied d=%d b=%d pos=%d item=%s",
                 p.depth, p.branch, p.pos, matched.getClass().getSimpleName());
     }
@@ -12679,7 +14116,9 @@ public class Mp {
             if (uuid != null && !uuid.isEmpty()) return uuid;
         } catch (Throwable ignored) {
         }
-        return "host";
+        // 与 partyClaimKey(Peer) 的兜底保持一致：房主是 "host"，访客是 "peer-<id>"。
+        // 原来访客也返回 "host"，导致商店限购认领键和房主记录的对不上。
+        return role == Role.HOST ? "host" : "peer-" + myId;
     }
 
     /**
@@ -13338,6 +14777,28 @@ public class Mp {
         if (Dungeon.depth == 0 && Dungeon.branch == 0) return;
         if (role != Role.HOST || !connected || Dungeon.level == null) return;
         broadcastHeapForFloor(Dungeon.depth, Dungeon.branch, Dungeon.level, pos);
+    }
+
+    /** 房主本层商店库存发生变化：整店广播（购买/限购状态变化后兜底）。 */
+    public void onHostShopStockChanged() {
+        if (!isCoopMode() || role != Role.HOST || !connected || Dungeon.level == null) return;
+        broadcastShopStock(Dungeon.depth, Dungeon.branch, Dungeon.level);
+    }
+
+    /** 房主：把某层所有商店堆重新广播一遍（购买/限购状态变化后兜底同步）。 */
+    private void broadcastShopStock(int depth, int branch, Level level) {
+        if (!isCoopMode() || role != Role.HOST || !connected || level == null) return;
+        if (isIsolatedDepth(depth, branch)) return;
+        for (int pos : level.heaps.keyArray()) {
+            Heap heap = level.heaps.get(pos);
+            if (heap == null) continue;
+            if (heap.type == Heap.Type.FOR_SALE
+                    || heap.type == Heap.Type.FOR_ICE
+                    || heap.type == Heap.Type.FOR_RUSH) {
+                broadcastHeapForFloor(depth, branch, level, pos);
+            }
+        }
+        syncLog("shop stock rebroadcast d=%d b=%d", depth, branch);
     }
 
     /** 广播任意楼层的某一格地面堆（房主离层结算时也使用）。 */
@@ -14952,6 +16413,11 @@ public class Mp {
      */
     public static boolean isOrdinaryDeathDrop(Item item) {
         if (item == null) return false;
+        // 魂火例外：unique 物品默认不掉落，但魂火若被另一名玩家携带后死亡，
+        // 必须回到地面，否则对应死者永远无法被复活。
+        if (item instanceof com.shatteredpixel.shatteredpixeldungeon.items.quest.SoulEmber) {
+            return true;
+        }
         if (item.unique) return false;
         String cn = item.getClass().getName();
         if (cn.contains(".bags.") || cn.contains(".artifacts.")) return false;
@@ -16649,10 +18115,15 @@ public class Mp {
             if (req.depth != Dungeon.depth || req.branch != Dungeon.branch) continue;
             if (req.dmg <= 0 || req.dmg > MAX_MOB_DAMAGE) continue;
             Actor actor = Actor.findById(req.mobId);
-            if (!(actor instanceof Mob)) continue;
-            Mob mob = (Mob) actor;
-            if (mob.mpMirror || !mob.isAlive() || !Dungeon.level.mobs.contains(mob)) {
+            Mob mob = actor instanceof Mob ? (Mob) actor : findMobById(req.mobId);
+            if (mob == null || mob.mpMirror || !mob.isAlive()
+                    || !Dungeon.level.mobs.contains(mob)) {
                 continue;
+            }
+            // 部分层档的怪只登记在 level.mobs 里、没进 Actor 调度；补回调度，
+            // 否则房主永远不结算这只怪的伤害（访客打了没反应/怪一直睡）。
+            if (!Actor.chars().contains(mob)) {
+                Actor.add(mob);
             }
             GuestHeroProxy proxy = pm.peer.proxy;
             if (proxy == null || !proxy.isAlive()) continue;
@@ -16661,10 +18132,15 @@ public class Mp {
                         req.mobId, Dungeon.level.distance(proxy.pos, mob.pos));
                 continue;
             }
+            if (mob.mpFrozen) {
+                mob.mpFrozen = false;
+                mob.timeToNow();
+            }
             mob.damage(req.dmg, proxy, damageType(req.typeOrdinal));
             // 被访客攻击后明确把仇恨转向该访客代理；原版 Mob.damage 不会自动
             // 把攻击者设为 enemy（单人时靠 chooseEnemy 选中英雄）。
             if (mob.isAlive()) {
+                if (mob.state == mob.SLEEPING) mob.state = mob.HUNTING;
                 mob.aggro(proxy);
             }
             lastMobStateSentAt = 0L;    // 尽快把新血量发回去
@@ -16695,15 +18171,24 @@ public class Mp {
         if (!playerCaused) {
             return true;
         }
-        // 本地即时反馈（血量仍以房主状态为准）
+        // 本地即时反馈（血量仍以房主状态为准）：用 FloatingText 保证访客端
+        // 一定能看到伤害数字（部分镜像精灵的 showStatus 不显示）。
         if (mob.sprite != null) {
             mob.sprite.flash();
-            mob.sprite.showStatus(CharSprite.NEGATIVE, String.valueOf(dmg));
         }
+        try {
+            PointF p = DungeonTilemap.tileCenterToWorld(mob.pos);
+            FloatingText.show(p.x, p.y - 12f, String.valueOf(dmg), CharSprite.NEGATIVE);
+        } catch (Throwable ignored) {}
         if (guestCombatShared) {
             if (pendingSharedActionSeq >= 0) {
-                syncLog("guest mirror hit ignored (already pending) id=%d dmg=%d pending=%d",
+                // 上一个共享行动尚未结算时的额外伤害（多段/附伤/连续攻击）：
+                // 不再丢弃，直接补一条权威伤害请求，避免“打了没伤害”。它不
+                // 占用新的共享回合，只结算这一次伤害。
+                syncLog("guest mirror extra hit -> direct damage id=%d dmg=%d pending=%d",
                         mob.mpNetId, dmg, pendingSharedActionSeq);
+                sendMobDamageReq(mob.mpNetId, Math.min(dmg, MAX_MOB_DAMAGE),
+                        type == null ? Char.DamageType.PHYSICAL : type);
                 return true;
             }
             // 攻击在发起时已经通过 Hero.act 的回合权限；伤害回调可能稍晚，
@@ -17643,6 +19128,7 @@ public class Mp {
             int hpBefore = mob.HP;
             mob.damage(dmg, proxy, damageType(a.typeOrdinal));
             if (mob.isAlive()) {
+                if (mob.state == mob.SLEEPING) mob.state = mob.HUNTING;
                 mob.aggro(proxy);
             }
             lastMobStateSentAt = 0L;
@@ -19257,6 +20743,7 @@ public class Mp {
         ArrayList<Integer> ids = new ArrayList<>();
         for (Mob mirror : guestMobMirrors.values()) {
             if (mirror == null || !mirror.isAlive() || mirror.mpNetId < 0) continue;
+            if (isDormantMimic(mirror)) continue;
             int p = mirror.pos;
             if (p >= 0 && p < naturalFovCache.length && naturalFovCache[p]) {
                 ids.add(mirror.mpNetId);
@@ -19285,6 +20772,13 @@ public class Mp {
         }
     }
 
+    /** 未激活的宝箱怪（伪装成宝箱的 PASSIVE/NEUTRAL 状态）。 */
+    private static boolean isDormantMimic(Mob mob) {
+        return mob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mimic
+                && mob.alignment == Char.Alignment.NEUTRAL
+                && mob.state == mob.PASSIVE;
+    }
+
     /** 房主每 200ms 汇总本机与各访客视野，判断是否需要共享回合。 */
     private void updateCombatMode() {
         if (hostSpectatorPreview()) return;
@@ -19307,6 +20801,8 @@ public class Mp {
         for (Mob mob : Dungeon.level.mobs) {
             if (mob == null || mob.mpMirror || !mob.isAlive() || mob.HP <= 0) continue;
             if (mob instanceof Sheep || mob instanceof NPC) continue;
+            // 宝箱怪未被激活前只是伪装成宝箱，不应触发共享回合。
+            if (isDormantMimic(mob)) continue;
             existing.add(mob.id());
         }
 
@@ -19321,6 +20817,7 @@ public class Mp {
             for (Mob mob : Dungeon.level.mobs) {
                 if (mob == null || mob.mpMirror || !mob.isAlive() || mob.HP <= 0) continue;
                 if (mob instanceof Sheep || mob instanceof NPC) continue;
+                if (isDormantMimic(mob)) continue;
                 int p = mob.pos;
                 if (p >= 0 && p < naturalFovCache.length && naturalFovCache[p]) {
                     viewers.computeIfAbsent(mob.id(), k -> new HashSet<>()).add(0);
@@ -20214,6 +21711,20 @@ public class Mp {
         if (Ring.handlerNeedsInit()) Ring.initGems();
     }
 
+    /** 从房主世界 game bundle 读取是否开启开发者模式。 */
+    private static boolean isDevWorldBundle(Bundle game) {
+        try {
+            if (game == null) return false;
+            if (game.contains("conduct")) {
+                Conducts.ConductStorage st = new Conducts.ConductStorage();
+                st.restoreFromBundle(game);
+                return st.isConducted(Conducts.Conduct.DEV);
+            }
+        } catch (Throwable ignored) {
+        }
+        return Dungeon.isDLC(Conducts.Conduct.DEV);
+    }
+
     /** 从房主世界 game bundle 读取是否处于「直面灾厄」。 */
     private static boolean isHardWorldBundle(Bundle game) {
         try {
@@ -20226,6 +21737,101 @@ public class Mp {
         } catch (Throwable ignored) {
         }
         return Dungeon.isDLC(Conducts.Conduct.HARD);
+    }
+
+    /**
+     * 开发者模式：给访客补发与房主 HeroClass.initHero 相同的开发者道具/属性。
+     * 已存在的物品不重复发放，可安全重复调用。
+     */
+    private void grantDeveloperKit(Hero h) {
+        if (h == null || h.belongings == null) return;
+        ensureItemHandlers();
+        com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag bag = h.belongings.backpack;
+        if (h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.bags.PropBag.class) == null)
+            new com.shatteredpixel.shatteredpixeldungeon.items.bags.PropBag()
+                    .quantity(1).identify().collect(bag);
+        if (h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfGolems.class) == null)
+            new com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfGolems().collect(bag);
+        if (h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.bags.PotionBandolier.class) == null) {
+            new com.shatteredpixel.shatteredpixeldungeon.items.bags.PotionBandolier().collect(bag);
+            Dungeon.LimitedDrops.POTION_BANDOLIER.dropped();
+        }
+        if (h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.bags.ScrollHolder.class) == null) {
+            new com.shatteredpixel.shatteredpixeldungeon.items.bags.ScrollHolder().collect(bag);
+            Dungeon.LimitedDrops.SCROLL_HOLDER.dropped();
+        }
+        if (h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.bags.MagicalHolster.class) == null) {
+            new com.shatteredpixel.shatteredpixeldungeon.items.bags.MagicalHolster().collect(bag);
+            Dungeon.LimitedDrops.MAGICAL_HOLSTER.dropped();
+        }
+        if (h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.quest.BlessingNecklace.class) == null) {
+            new com.shatteredpixel.shatteredpixeldungeon.items.quest.BlessingNecklace()
+                    .quantity(1).identify().collect(bag);
+            Dungeon.LimitedDrops.BLESSING_NECKLACE.dropped();
+        }
+        if (h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.custom.testmode.SpawnMisc.class) == null)
+            new com.shatteredpixel.shatteredpixeldungeon.custom.testmode.SpawnMisc().quantity(1).identify().collect(bag);
+        if (h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.custom.testmode.LevelTeleporter.class) == null)
+            new com.shatteredpixel.shatteredpixeldungeon.custom.testmode.LevelTeleporter().quantity(1).identify().collect(bag);
+        if (h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.quest.SakaFishSketon.class) == null)
+            new com.shatteredpixel.shatteredpixeldungeon.items.quest.SakaFishSketon().quantity(1).identify().collect(bag);
+        if (h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.quest.SmallLightHeader.class) == null)
+            new com.shatteredpixel.shatteredpixeldungeon.items.quest.SmallLightHeader().quantity(100).identify().collect(bag);
+        if (h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.custom.testmode.SpawnWeapon.class) == null)
+            new com.shatteredpixel.shatteredpixeldungeon.custom.testmode.SpawnWeapon().quantity(1).identify().collect(bag);
+        if (h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.custom.testmode.SpawnArmor.class) == null)
+            new com.shatteredpixel.shatteredpixeldungeon.custom.testmode.SpawnArmor().quantity(1).identify().collect(bag);
+        if (h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.custom.testmode.SpawnArtifact.class) == null)
+            new com.shatteredpixel.shatteredpixeldungeon.custom.testmode.SpawnArtifact().quantity(1).identify().collect(bag);
+        if (h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.custom.testmode.SpawnRingOrWand.class) == null)
+            new com.shatteredpixel.shatteredpixeldungeon.custom.testmode.SpawnRingOrWand().quantity(1).identify().collect(bag);
+        if (h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.custom.testmode.SpawnMissile.class) == null)
+            new com.shatteredpixel.shatteredpixeldungeon.custom.testmode.SpawnMissile().quantity(1).identify().collect(bag);
+        if (h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.custom.testmode.CustomPlayer.class) == null)
+            new com.shatteredpixel.shatteredpixeldungeon.custom.testmode.CustomPlayer().quantity(1).identify().collect(bag);
+        if (h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.custom.testmode.AttributeViewer.class) == null)
+            new com.shatteredpixel.shatteredpixeldungeon.custom.testmode.AttributeViewer().quantity(1).identify().collect(bag);
+        if (h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.custom.testmode.TrapPlacer.class) == null)
+            new com.shatteredpixel.shatteredpixeldungeon.custom.testmode.TrapPlacer().quantity(1).identify().collect(bag);
+        if (h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.custom.testmode.BuffGenerator.class) == null)
+            new com.shatteredpixel.shatteredpixeldungeon.custom.testmode.BuffGenerator().quantity(1).identify().collect(bag);
+        if (h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.custom.testmode.CustomWeapon.class) == null) {
+            com.shatteredpixel.shatteredpixeldungeon.custom.testmode.CustomWeapon cw =
+                    new com.shatteredpixel.shatteredpixeldungeon.custom.testmode.CustomWeapon();
+            cw.adjustStatus();
+            cw.identify().collect(bag);
+        }
+        if (h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.quest.DevItem.CrystalLing.class) == null)
+            new com.shatteredpixel.shatteredpixeldungeon.items.quest.DevItem.CrystalLing().quantity(1).identify().collect(bag);
+        if (h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.custom.testmode.TerrainPlacer.class) == null)
+            new com.shatteredpixel.shatteredpixeldungeon.custom.testmode.TerrainPlacer().quantity(1).identify().collect(bag);
+        if (h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.custom.testmode.DebugBossWorld.class) == null)
+            new com.shatteredpixel.shatteredpixeldungeon.custom.testmode.DebugBossWorld().quantity(1).identify().collect(bag);
+        if (h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.custom.testmode.MobPlacer.class) == null)
+            new com.shatteredpixel.shatteredpixeldungeon.custom.testmode.MobPlacer().quantity(1).identify().collect(bag);
+        if (h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.quest.Pickaxe.class) == null)
+            new com.shatteredpixel.shatteredpixeldungeon.items.quest.Pickaxe().quantity(1).identify().collect(bag);
+        if (h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfMindVision.class) == null)
+            new com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfMindVision().quantity(50).identify().collect(bag);
+        if (h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing.class) == null)
+            new com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing().quantity(50).identify().collect(bag);
+        if (h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfLiquidFlame.class) == null)
+            new com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfLiquidFlame().quantity(50).identify().collect(bag);
+        if (h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfMagicMapping.class) == null)
+            new com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfMagicMapping().quantity(100).identify().collect(bag);
+        if (h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfUpgrade.class) == null)
+            new com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfUpgrade().quantity(100).identify().collect(bag);
+        if (h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.books.bookslist.TestBooks.class) == null)
+            new com.shatteredpixel.shatteredpixeldungeon.items.books.bookslist.TestBooks().quantity(1).identify().collect(bag);
+        if (h.belongings.getItem(com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfFlameCursed.class) == null)
+            new com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfFlameCursed().quantity(50).identify().collect(bag);
+
+        Dungeon.gold = Math.max(Dungeon.gold, 600000000);
+        if (h.STR < 30) h.STR = 30;
+        if (h.lvl < 30) h.lvl = 30;
+        if (h.HT < 120) h.HT = 120;
+        if (h.HP < h.HT) h.HP = h.HT;
+        h.exp = -1;
     }
 
     /** 按职业新建访客英雄（复刻游戏初始装备，但不碰 Dungeon 全局状态/快捷栏） */
@@ -23813,8 +25419,16 @@ public class Mp {
                     try { sendToAll(Proto.DEATH, encodeDeath(dp.id, dp.kind, dp.name)); } catch (Throwable ignored) {}
                 }
                 deathNotice(deathNoticeText(dp, null, true));
+                if (localAltarDeathPending) {
+                    // 祭坛流程中给死者一个明确的“还有救”提示。
+                    systemNotice(Messages.get(Mp.class, "altar_dont_give_up"));
+                }
                 // DEATH 发出后再请求生成暗影，保证房主已把死亡玩家移出战斗。
-                requestLocalShadowSpawn();
+                if (localAltarDeathPending) {
+                    requestLocalAltarEmber();
+                } else {
+                    requestLocalShadowSpawn();
+                }
             }
             long now = System.currentTimeMillis();
             // 死亡/观战期间不上报 POS，也不保存英雄：观战会切换 Dungeon.depth/level，
@@ -23846,8 +25460,19 @@ public class Mp {
             // HERO_INFO_REQ 按需请求。
         }
 
+        // 开发者模式：访客进入世界后补齐房主同款开发者道具（只补一次）。
+        if (role == Role.CLIENT && isCoopMode() && connected && Dungeon.hero != null
+                && !devKitGranted && Actor.idle()
+                && (remoteDevWorld || Dungeon.isDLC(Conducts.Conduct.DEV))) {
+            devKitGranted = true;
+            grantDeveloperKit(Dungeon.hero);
+            saveGuestHero();
+            systemNotice(Messages.get(Mp.class, "dev_kit_granted"));
+        }
+
         tickPing();
         tickPlayerShadows();
+        tickAltar();
         tickDeadHostHeartbeat();
         tickLocalShadowDeath();
 
@@ -27717,6 +29342,8 @@ public class Mp {
         public static final int SOUL_RETURN = 18;
         /** SHADOW_EVENT：死亡玩家暗影的出生/计时/失败/被击败事件（房主转发）。 */
         public static final int SHADOW_EVENT = 19;
+        /** ALTAR_EVENT：魂火祭坛复活的生成/拾取/雷击/失败/复活事件（房主转发）。 */
+        public static final int ALTAR_EVENT = 16;
     }
 
         /** HERO 帧载荷：id + 职业 + 皮肤。 */
@@ -27984,6 +29611,47 @@ public class Mp {
         p.armor = readShadowGear(di);
         p.wand = readShadowGear(di);
         p.missile = readShadowGear(di);
+        return p;
+    }
+
+    /** 编码 ALTAR_EVENT 帧。 */
+    public static byte[] encodeAltarEvent(AltarEventPayload p) throws IOException {
+        ByteArrayOutputStream bos = new ByteArrayOutputStream(80);
+        DataOutputStream dos = new DataOutputStream(bos);
+        dos.writeByte(p.sub);
+        dos.writeInt(p.deadId);
+        dos.writeInt(p.carrierId);
+        dos.writeInt(p.depth);
+        dos.writeInt(p.branch);
+        dos.writeInt(p.pos);
+        dos.writeInt(p.centerPos);
+        dos.writeInt(p.failures);
+        dos.writeBoolean(p.permanent);
+        dos.writeUTF(p.name == null ? "" : p.name);
+        int n = p.cells == null ? 0 : Math.min(p.cells.length, 128);
+        dos.writeShort(n);
+        for (int i = 0; i < n; i++) dos.writeInt(p.cells[i]);
+        dos.flush();
+        return bos.toByteArray();
+    }
+
+    /** 解码 ALTAR_EVENT 帧。 */
+    public static AltarEventPayload decodeAltarEvent(byte[] data) throws IOException {
+        DataInputStream di = new DataInputStream(new ByteArrayInputStream(data));
+        AltarEventPayload p = new AltarEventPayload();
+        p.sub = di.readByte();
+        p.deadId = di.readInt();
+        p.carrierId = di.readInt();
+        p.depth = di.readInt();
+        p.branch = di.readInt();
+        p.pos = di.readInt();
+        p.centerPos = di.readInt();
+        p.failures = di.readInt();
+        p.permanent = di.readBoolean();
+        p.name = di.readUTF();
+        int n = Math.max(0, Math.min(di.readUnsignedShort(), 128));
+        p.cells = new int[n];
+        for (int i = 0; i < n && di.available() >= 4; i++) p.cells[i] = di.readInt();
         return p;
     }
 

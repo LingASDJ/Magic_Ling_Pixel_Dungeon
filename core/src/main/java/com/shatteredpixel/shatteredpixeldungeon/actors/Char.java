@@ -237,7 +237,9 @@ public abstract class Char extends Actor {
 		MAGIC,
 		REAL,
 		Element,
-		HG
+		HG,
+		/** 真实伤害：跳过护甲/减伤/护盾等结算，用于祭坛雷击。 */
+		TRUE
 	}
 
 	public Alignment alignment;
@@ -1142,7 +1144,7 @@ public abstract class Char extends Actor {
 				str = "非玩家";
 			}
 			if (type == DamageType.Element) GLog.n(str + "受到元素伤害");
-			if (type == DamageType.REAL) GLog.i(str + "受到真实伤害");
+			if (type == DamageType.REAL || type == DamageType.TRUE) GLog.i(str + "受到真实伤害");
 			if (type == DamageType.PHYSICAL) GLog.w(str + "受到物理伤害");
 			if (type == DamageType.MAGIC) GLog.pink(str + "受到魔法伤害");
 		}
@@ -1153,7 +1155,7 @@ public abstract class Char extends Actor {
 			return;
 		}
 
-		if (!(src instanceof LifeLink) && buff(LifeLink.class) != null){
+		if (type != DamageType.TRUE && !(src instanceof LifeLink) && buff(LifeLink.class) != null){
 			HashSet<LifeLink> links = buffs(LifeLink.class);
 			for (LifeLink link : links.toArray(new LifeLink[0])){
 				if (Actor.findById(link.object) == null){
@@ -1236,7 +1238,9 @@ public abstract class Char extends Actor {
 
 		/*** 伤害减免 ***/
 		Hero attackerHero = (src instanceof Hero) ? (Hero) src : null;
-		dmg = processDamageReduction(dmg, src, attackerHero);
+		if (type != DamageType.TRUE) {
+			dmg = processDamageReduction(dmg, src, attackerHero);
+		}
 		/*** 伤害减免 ***/
 
 
@@ -1247,7 +1251,7 @@ public abstract class Char extends Actor {
 		artR = hero.belongings.misc instanceof CapeOfThorns ? (Artifact) hero.belongings.misc : artR;
 		if(artR != null && artR.cursed && src != hero && this ==hero ){
 			Buff.affect( hero, Bleeding.class ).set( (float) dmg /5 );
-		} else if(thornsTime != null){
+		} else if(thornsTime != null && type != DamageType.TRUE){
 			Artifact art = thornsTime.getEquippedArtifact();
 			if (art != null) {
 				float drPct = thornsTime.damageReductionPercent();
@@ -1272,7 +1276,7 @@ public abstract class Char extends Actor {
 		}
 		int shielded = dmg;
 		//FIXME: when I add proper damage properties, should add an IGNORES_SHIELDS property to use here.
-		if (!(src instanceof Hunger) && !(type == DamageType.REAL)){
+		if (!(src instanceof Hunger) && type != DamageType.REAL && type != DamageType.TRUE){
 			for (ShieldBuff s : buffs(ShieldBuff.class)){
 				dmg = s.absorbDamage(dmg);
 				if (dmg == 0) break;
@@ -1282,7 +1286,7 @@ public abstract class Char extends Actor {
 
 		// ========== 酩酊大醉的延时伤害实现 ==========
 		Smashed smashed = buff(Smashed.class);
-		if (smashed != null && dmg > 0 && !(src instanceof Viscosity.DeferedDamage)) {
+		if (type != DamageType.TRUE && smashed != null && dmg > 0 && !(src instanceof Viscosity.DeferedDamage)) {
 			int delayed = (int)(dmg * smashed.damageDelayMultiplier);
 			if (delayed > 0) {
 				Buff.affect(this, Viscosity.DeferedDamage.class).prolong(delayed);
@@ -1340,7 +1344,7 @@ public abstract class Char extends Actor {
 				icon = FloatingText.PHYS_DMG;
 			} else if(type == DamageType.MAGIC){
 				icon = FloatingText.MAGIC_DMG;
-            } else if(type == DamageType.REAL){
+            } else if(type == DamageType.REAL || type == DamageType.TRUE){
 				icon = FloatingText.TRUE_DAMAGE;
 			}
 

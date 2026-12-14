@@ -256,6 +256,11 @@ public class Heap implements Bundlable {
 		if (current) {
 			Mp.get().onHostHeapChanged(pos);
 		}
+		// 商店库存变化：房主把整店再推一遍，避免其他访客只收到单格事件
+		// 后仍保留已售出的商品（退出重进才消失）。
+		if (current && (type == Type.FOR_SALE || type == Type.FOR_ICE || type == Type.FOR_RUSH)) {
+			Mp.get().onHostShopStockChanged();
+		}
 		return item;
 	}
 	
