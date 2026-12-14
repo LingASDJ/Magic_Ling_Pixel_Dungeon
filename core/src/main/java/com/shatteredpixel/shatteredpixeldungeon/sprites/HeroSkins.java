@@ -551,5 +551,21 @@ public final class HeroSkins {
                 new int[]{20,21,22,23,24},
                 4, 20, 8, 15
         ).form(FormRule.quickslotMissing(SpiritBow.class)).spiritBowFx().titleEffect(TextEffect.GALAXY));
+
+        // 女猎手 5 号皮肤「雪夜猎礼」（作者 chocosuki）：agift 大立绘 + hunter_chris 游戏内精灵
+        register(HeroClass.HUNTRESS, 5, SkinDef.full(
+                "splashes/skin/huntress_agift.png", 80, 112,
+                HunterChrisSprite::new,
+                () -> {
+                    Image img = new Image(Assets.Sprites.HUNTER_CHRIS);
+                    img.frame(0, 0, 18, 18);
+                    return img;
+                },
+                Assets.Sprites.HUNTER_CHRIS, 18, 18,
+                new int[]{0, 0, 0, 1, 0, 0, 1, 1},
+                new int[]{2, 3, 4, 5, 6, 7},
+                new int[]{8, 9, 10, 11, 12, 12},
+                new int[]{13, 14, 15, 0}
+        ));
     }
 }
