@@ -12,12 +12,12 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.ImperialExorcism;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.CellSelector;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
+import com.watabou.utils.Callback;
 import com.watabou.utils.Random;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Splash;
 import com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica;
@@ -40,6 +40,31 @@ public class SwordMoves {
     public static final int FROST_ASH = 4;
     /// 奥义
     public static final int ULTIMATE = 5;
+
+    public static final int INSIGHT_DURATION = 2;
+    public static final int INSIGHT_STOP_DURATION = 2;
+    public static final int INSIGHT_ULT_STOP_DURATION = 4;
+
+    public static final int PARRY_DURATION = 1;
+    public static final int PARRY_COUNTER_MULT = 2;
+    public static final int PARRY_ULT_DAMAGE_MULT = 2;
+    public static final int PARRY_PARALYSIS_DURATION = 3;
+    public static final int PARRY_ULT_HEX_DURATION = 3;
+
+    public static final int MOON_MIN_DAMAGE = 12;
+    public static final int MOON_MAX_DAMAGE = 36;
+    public static final int MOON_MIN_WILL_MULT = 1;
+    public static final int MOON_MAX_WILL_MULT = 3;
+
+    public static final int MIO_MIN_DAMAGE = 20;
+    public static final int MIO_MAX_DAMAGE = 50;
+    public static final int MIO_USES = 2;
+
+    public static final int FROST_ASH_BASE_HP_PERCENT = 30;
+    public static final int FROST_ASH_WILL_REDUCTION_PERCENT = 1;
+    public static final int FROST_ASH_RADIUS = 3;
+    public static final int FROST_ASH_SHIELD_DECAY = 1;
+    public static final int FROST_ASH_DEBUFF_DURATION = 10;
 
     public static int manaCost(int index){
         switch (index){
@@ -64,7 +89,77 @@ public class SwordMoves {
     }
 
     public static boolean isUltimate(Hero hero){
-        return hero.buff(ArcaneSwordSaintUltimate.class) != null;
+        return hero != null && hero.buff(ArcaneSwordSaintUltimate.class) != null;
+    }
+    public static int moonMinDamage(int will){
+        return MOON_MIN_DAMAGE + will * MOON_MIN_WILL_MULT;
+    }
+    public static int moonMaxDamage(int will){
+        return MOON_MAX_DAMAGE + will * MOON_MAX_WILL_MULT;
+    }
+    public static int parryCounterMin(Hero hero){
+        if (hero == null) return 0;
+        return hero.STR * (isUltimate(hero) ? PARRY_ULT_DAMAGE_MULT : 1);
+    }
+    public static int parryCounterMax(Hero hero){
+        if (hero == null) return 0;
+        return hero.STR * PARRY_COUNTER_MULT
+                * (isUltimate(hero) ? PARRY_ULT_DAMAGE_MULT : 1);
+    }
+    public static int frostAshDebuffDuration(boolean ultimate){
+        return ultimate ? FROST_ASH_DEBUFF_DURATION * 2 : FROST_ASH_DEBUFF_DURATION;
+    }
+    public static int ultimateDuration(int maxWill){
+        return Math.max(1, maxWill / 2);
+    }
+    public static int ultimateCooldown(int maxWill){
+        return maxWill * 5;
+    }
+    public static int ultimateManaRefund(int maxWill){
+        return maxWill / 3;
+    }
+    public static String description(Hero hero, SwordWill will, int index){
+        int willValue = will == null ? 0 : (int)will.getWill();
+        int maxWill = will == null ? SwordWill.BASE_MAX : will.maxWill();
+        switch (index){
+            case INSIGHT:
+                return Messages.get(SwordMoves.class, "desc_0");
+            case PARRY:
+                return Messages.get(SwordMoves.class, "desc_1",
+                        parryCounterMin(hero), parryCounterMax(hero));
+            case MOON:
+                return Messages.get(SwordMoves.class, "desc_2",
+                        moonMinDamage(willValue), moonMaxDamage(willValue));
+            case MIO:
+                return Messages.get(SwordMoves.class, "desc_3");
+            case FROST_ASH:
+                return Messages.get(SwordMoves.class, "desc_4");
+            case ULTIMATE:
+                return Messages.get(SwordMoves.class, "desc_5",
+                        ultimateDuration(maxWill), ultimateManaRefund(maxWill),
+                        ultimateCooldown(maxWill), maxWill);
+            default:
+                return "";
+        }
+    }
+
+    public static String ultimateDescription(SwordWill will, int index){
+        switch (index){
+            case INSIGHT:
+                return Messages.get(SwordMoves.class, "ult_desc_0");
+            case PARRY:
+                return Messages.get(SwordMoves.class, "ult_desc_1");
+            case MOON:
+                return Messages.get(SwordMoves.class, "ult_desc_2");
+            case MIO:
+                return Messages.get(SwordMoves.class, "ult_desc_3");
+            case FROST_ASH:
+                return Messages.get(SwordMoves.class, "ult_desc_4");
+            case ULTIMATE:
+                return "";
+            default:
+                return "";
+        }
     }
 
     /// 御前除魔（或被它转移过的武器）：冰澪附魔期间，消耗剑意的攻击不消耗回合
@@ -80,7 +175,7 @@ public class SwordMoves {
         if (mp == null) return;
 
         SwordCooldowns cds = Buff.affect(hero, SwordCooldowns.class);
-        if (index != ULTIMATE && cds.get(index) > 0) {
+        if (cds.get(index) > 0) {
             GLog.w(Messages.get(SwordMoves.class, "cooldown", cds.get(index)));
             return;
         }
@@ -100,6 +195,11 @@ public class SwordMoves {
         }
 
         if (index == MIO && isUltimate(hero)) {
+            ArcaneSwordSaintUltimate ult = hero.buff(ArcaneSwordSaintUltimate.class);
+            if (ult == null || ult.mioUses() <= 0) {
+                GLog.w(Messages.get(SwordMoves.class, "mio_no_use"));
+                return;
+            }
             // 奥义强化下的澪一不消耗魔力
             targetAndCast(hero, index, mp, cds);
             return;
@@ -117,18 +217,41 @@ public class SwordMoves {
         }
     }
 
-    private static void targetAndCast(final Hero hero, final int index, final MagicPower mp,
-                                      final SwordCooldowns cds){
+    private static void targetAndCast(final Hero hero, final int index,
+                                      final MagicPower mp,
+                                      final SwordCooldowns cds) {
         GameScene.selectCell(new CellSelector.Listener() {
             @Override
             public void onSelect(Integer cell) {
                 if (cell == null || !hero.ready) return;
-                cast(hero, index, mp, cds, cell);
+
+                Char target = firstEnemyOnPath(hero, cell);
+                // 澪一的攻击距离等于英雄当前近战攻击距离
+                if (index == MIO
+                        && target != null
+                        && !hero.canAttack(target)) {
+                    GLog.w(Messages.get(SwordMoves.class, "mio_out_of_range"));
+                    return;
+                }
+                int attackPos = target == null ? cell : target.pos;
+
+                hero.sprite.attack(attackPos, new Callback() {
+                    @Override
+                    public void call() {
+                        if (!hero.isAlive()) {
+                            hero.next();
+                            return;
+                        }
+                        cast(hero, index, mp, cds, cell);
+                    }
+                });
+                hero.busy();
             }
 
             @Override
             public String prompt() {
-                return Messages.get(SwordMoves.class, index == MOON ? "prompt_moon" : "prompt_mio");
+                return Messages.get(SwordMoves.class,
+                        index == MOON ? "prompt_moon" : "prompt_mio");
             }
         });
     }
@@ -143,6 +266,7 @@ public class SwordMoves {
             willBuff.spendAll();
         }
 
+        boolean refreshedMio = false;
         switch (index){
             case INSIGHT:
                 castInsight(hero, mp, ultimate);
@@ -154,7 +278,7 @@ public class SwordMoves {
                 castMoon(hero, mp, ultimate, will, cell);
                 break;
             case MIO:
-                castMio(hero, mp, ultimate, will, cell);
+                refreshedMio = castMio(hero, mp, ultimate, will, cell);
                 break;
             case FROST_ASH:
                 castFrostAsh(hero, mp, ultimate, will);
@@ -164,7 +288,7 @@ public class SwordMoves {
         }
 
         int cd = cooldown(index);
-        if (index == MIO && ultimate) {
+        if (index == MIO && (ultimate || refreshedMio)) {
             cd = 0;
         }
         cds.set(index, cd);
@@ -191,74 +315,92 @@ public class SwordMoves {
             if (ultimate && bubble != null && bubbleLeft >= 0f) {
                 bubble.setLeft(bubbleLeft);
             }
+        } else {
+            // 不消耗回合的剑招必须清除当前 Actor，否则会卡死
+            hero.next();
         }
     }
 
     private static int castInsight(Hero hero, MagicPower mp, boolean ultimate){
         mp.usedMagic(manaCost(INSIGHT),false);
-        Buff.affect(hero, SwordInsight.class, 2f);
+        Buff.affect(hero, SwordInsight.class, INSIGHT_DURATION);
         GLog.p(Messages.get(SwordMoves.class, "insight_ready"));
         return 0;
     }
 
     private static int castParry(Hero hero, MagicPower mp, boolean ultimate){
         mp.usedMagic(manaCost(PARRY),false);
-        Buff.affect(hero, SwordParry.class, 1f);
+        Buff.affect(hero, SwordParry.class, PARRY_DURATION);
         GLog.p(Messages.get(SwordMoves.class, "parry_ready"));
         return 0;
     }
 
-    private static int castMoon(Hero hero, MagicPower mp, boolean ultimate, int will, int cell){
-        mp.usedMagic(manaCost(MOON),false);
-        int dmg = Random.NormalIntRange(12 + will, 36 + will * 3);
+    private static int castMoon(Hero hero, MagicPower mp, boolean ultimate, int will, int cell) {
+        int dmg = Random.NormalIntRange(moonMinDamage(will), moonMaxDamage(will));
         Char target = firstEnemyOnPath(hero, cell);
-        if (target != null) {
-            target.damage(dmg, hero, ultimate
-                    ? Char.DamageType.REAL
-                    : Char.DamageType.PHYSICAL);
+        boolean hit = target != null && hero.attack(target, 0f, dmg, 1f, ultimate ? Char.DamageType.REAL : Char.DamageType.PHYSICAL);
+        // 攻击流程会消耗剑意，所以魔力消耗在攻击后结算，
+        // 否则本次消耗魔力获得的剑意会被这次剑招攻击再次消耗。
+        mp.usedMagic(manaCost(MOON), false);
+
+        if (hit) {
             Splash.at(target.pos, 0x9BD9FF, 6);
-            if (ultimate) GLog.i(Messages.get(SwordMoves.class, "moon_true_damage"));
+            if (ultimate) {
+                GLog.i(Messages.get(SwordMoves.class, "moon_true_damage"));
+            }
         }
         return 0;
     }
 
-    private static int castMio(Hero hero, MagicPower mp, boolean ultimate, int will, int cell){
+    private static boolean castMio(Hero hero, MagicPower mp, boolean ultimate, int will, int cell) {
         ArcaneSwordSaintUltimate ult = hero.buff(ArcaneSwordSaintUltimate.class);
+
         if (ultimate) {
             if (ult == null || ult.mioUses() <= 0) {
                 GLog.w(Messages.get(SwordMoves.class, "mio_no_use"));
-                return 0;
+                return false;
             }
             ult.useMio();
-        } else {
-            mp.spendMagic(manaCost(MIO));
         }
 
         Char target = firstEnemyOnPath(hero, cell);
-        if (target == null) return 0;
+        if (target != null && !hero.canAttack(target)) {
+            target = null;
+        }
+        int dmg = Random.NormalIntRange(MIO_MIN_DAMAGE, MIO_MAX_DAMAGE);
+        Char.DamageType type = Char.DamageType.MAGIC;
 
-        int dmg = Math.round(Random.NormalIntRange(20, 50) * OverlimitForm.magicDamageMultiplier(hero));
-        target.damage(dmg, hero, OverlimitForm.ignoresMagicResist(hero)
-                ? Char.DamageType.REAL : Char.DamageType.MAGIC);
-        Splash.at(target.pos, 0xE0F0FF, 6);
+        boolean hit = target != null && hero.attack(target, 0f, dmg, 1f, type);
+        // 非奥义澪一在这里实际扣除魔力；放在攻击后，
+        // 避免“消耗魔力获得剑意”的新剑意被本次攻击立刻消耗。
+        if (!ultimate) {
+            mp.usedMagic(manaCost(MIO), false);
+        }
 
-        if (!target.isAlive()) {
-            if (ultimate) {
-                if (ult != null) ult.refreshMio();
-                GLog.p(Messages.get(SwordMoves.class, "mio_refresh"));
-            } else {
-                // 击杀返还本次消耗的全部剑意并刷新冷却
-                SwordWill willBuff = hero.buff(SwordWill.class);
-                if (willBuff != null) willBuff.addWill(will);
-                Buff.affect(hero, SwordCooldowns.class).set(MIO, 0);
+        boolean refreshed = false;
+        if (hit) {
+            Splash.at(target.pos, 0xE0F0FF, 6);
+
+            if (!target.isAlive()) {
+                if (ultimate) {
+                    ult.refreshMio();
+                } else {
+                    SwordWill willBuff = hero.buff(SwordWill.class);
+                    if (willBuff != null) {
+                        willBuff.addWill(will);
+                    }
+                }
+
+                refreshed = true;
                 GLog.p(Messages.get(SwordMoves.class, "mio_refresh"));
             }
         }
-        return will;
+        return refreshed;
     }
 
     private static int castFrostAsh(Hero hero, MagicPower mp, boolean ultimate, int will){
-        int hpCost = Math.round(hero.HT * 0.30f * Math.max(0f, 1f - 0.01f * will));
+        int hpCost = Math.round(hero.HT * (FROST_ASH_BASE_HP_PERCENT / 100f)
+                * Math.max(0f, 1f - (FROST_ASH_WILL_REDUCTION_PERCENT / 100f) * will));
         hpCost = Math.min(hpCost, Math.max(0, hero.HP - 1));
         if (hpCost > 0) {
             hero.HP -= hpCost;
@@ -267,10 +409,11 @@ public class SwordMoves {
 
         int total = 0;
         for (Mob mob : Dungeon.level.mobs.toArray(new Mob[0])) {
-            if (mob.alignment == Char.Alignment.ENEMY && inSquare(hero.pos, mob.pos, 3)) {
+            if (mob.alignment == Char.Alignment.ENEMY
+                    && inSquare(hero.pos, mob.pos, FROST_ASH_RADIUS)) {
                 mob.damage(hpCost, hero, Char.DamageType.REAL);
                 total += hpCost;
-                int duration = ultimate ? 20 : 10;
+                int duration = frostAshDebuffDuration(ultimate);
                 Buff.affect(mob, Weakness.class, duration);
                 Buff.affect(mob, BrokenArmor.class, duration);
                 Buff.affect(mob, Paralysis.class, duration);
@@ -287,11 +430,11 @@ public class SwordMoves {
 
     private static void activateUltimate(Hero hero, SwordWill will){
         int max = will.maxWill();
-        int duration = Math.max(1, max / 2);
+        int duration = ultimateDuration(max);
         Buff.affect(hero, ArcaneSwordSaintUltimate.class, duration);
         SwordCooldowns cds = Buff.affect(hero, SwordCooldowns.class);
-        for (int i = 0; i < SwordCooldowns.COUNT - 1; i++) cds.set(i, 0);
-        cds.set(ULTIMATE, max * 5);
+        for (int i = 0; i < SwordCooldowns.COUNT - 1; i++) {cds.set(i, 0);}
+        cds.set(ULTIMATE, 0); // 持续期间不冷却
         GLog.p(Messages.get(SwordMoves.class, "ultimate_on", duration));
     }
 

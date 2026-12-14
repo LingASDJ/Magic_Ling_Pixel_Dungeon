@@ -95,6 +95,7 @@ public class Blizzard extends Buff {
                 if (coldPts > 0) {
                     FrostBite bite = Buff.affect(ch, FrostBite.class, 2f);
                     bite.points = coldPts;
+                    bite.setArea(center, rectW, rectH);
                 }
 
                 Chill chill = ch.buff(Chill.class);

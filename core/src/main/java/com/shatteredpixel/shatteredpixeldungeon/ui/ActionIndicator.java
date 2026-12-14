@@ -85,8 +85,9 @@ public class ActionIndicator extends Tag {
 				primaryVis.y = y + (height - primaryVis.height()) / 2f;
 				PixelScene.align(primaryVis);
 				if (secondVis != null){
-					if (secondVis.width() > 16) secondVis.x = primaryVis.center().x - secondVis.width()/2f;
-					else                        secondVis.x = primaryVis.center().x + 8 - secondVis.width();
+					float secondaryOffset = action == null ? 0 : action.secondaryHorizontalOffset();
+					if (secondVis.width() > 16) secondVis.x = primaryVis.center().x - secondVis.width()/2f + secondaryOffset;
+					else                        secondVis.x = primaryVis.center().x + 8 - secondVis.width() + secondaryOffset;
 					if (secondVis instanceof BitmapText){
 						//need a special case here for text unfortunately
 						secondVis.y = primaryVis.center().y + 8 - ((BitmapText) secondVis).baseLine();
@@ -233,6 +234,10 @@ public class ActionIndicator extends Tag {
 		/** 副视觉是否显示在图标正下方（而不是默认的右下角） */
 		default boolean secondaryAtBottom(){
 			return false;
+		}
+
+		default float secondaryHorizontalOffset(){
+			return 0f;
 		}
 
 		int indicatorColor();

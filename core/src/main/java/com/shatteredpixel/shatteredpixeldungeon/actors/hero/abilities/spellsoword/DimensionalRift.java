@@ -8,8 +8,10 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Invisibility;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ArmorAbility;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.NPC;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Splash;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfBlastWave;
 import com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.plants.Swiftthistle;
@@ -55,14 +57,18 @@ public class DimensionalRift extends ArmorAbility {
 
         Char occupant = Actor.findChar(dest);
         if (occupant != null) {
-            int knockTo = freeAdjacent(occupant.pos, hero.pos);
+            int knockTo = -1;
+            if (canRiftKnockBack(occupant)) {
+                knockTo = freeAdjacent(occupant.pos, hero.pos, occupant);
+            }
             if (knockTo >= 0) {
                 occupant.pos = knockTo;
                 occupant.sprite.place(knockTo);
                 Dungeon.level.occupyCell(occupant);
             } else {
-                // 单位无法移动，自己退回一格
-                int back = freeAdjacent(dest, hero.pos);
+                // NPC、不可移动或无法被击退的单位不能被推开，
+                // 改为英雄自身向后退一格。
+                int back = freeAdjacent(dest, hero.pos, hero);
                 dest = back >= 0 ? back : hero.pos;
             }
         }
@@ -80,6 +86,33 @@ public class DimensionalRift extends ArmorAbility {
         armor.charge -= chargeUse(hero);
         armor.updateQuickslot();
         hero.spendAndNext(Actor.TICK);
+    }
+
+    private static boolean canRiftKnockBack(Char ch) {
+        if (!WandOfBlastWave.canKnockBack(ch)) {
+            return false;
+        }
+
+        return !(ch instanceof NPC)
+                && !Char.hasProp(ch, Char.Property.NPC);
+    }
+
+    private static int freeAdjacent(int cell, int exclude, Char moving) {
+        for (int n : com.watabou.utils.PathFinder.NEIGHBOURS8) {
+            int c = cell + n;
+            if (c < 0 || c >= Dungeon.level.length()) continue;
+            if (Dungeon.level.solid[c] || c == exclude) continue;
+            if (Actor.findChar(c) != null) continue;
+
+            // 大型单位和冲击波法杖一样，只能进入开阔地形
+            if (Char.hasProp(moving, Char.Property.LARGE)
+                    && !Dungeon.level.openSpace[c]) {
+                continue;
+            }
+
+            return c;
+        }
+        return -1;
     }
 
     /// 找一格不在 walls / 不在 unit 上的相邻格

@@ -20,7 +20,7 @@ public class FrostAshShield extends ShieldBuff {
             return true;
         }
         if (shielding() > 0) {
-            decShield(1);
+            decShield(SwordMoves.FROST_ASH_SHIELD_DECAY);
         }
         if (shielding() <= 0) {
             detach();
