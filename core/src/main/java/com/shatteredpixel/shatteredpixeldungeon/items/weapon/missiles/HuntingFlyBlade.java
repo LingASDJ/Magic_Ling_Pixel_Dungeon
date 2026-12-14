@@ -16,7 +16,7 @@ public class HuntingFlyBlade extends MagicFlyBlade {
 
     {
         tier = 3;
-        image = ItemSpriteSheet.MAGIC_FLY_BLADE;
+        image = ItemSpriteSheet.MAGIC_FLY_BLADE1;
         unique = true;
     }
 
