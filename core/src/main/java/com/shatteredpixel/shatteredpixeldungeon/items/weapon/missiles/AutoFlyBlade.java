@@ -17,7 +17,7 @@ public class AutoFlyBlade extends MagicFlyBlade {
 
     {
         tier = 3;
-        image = ItemSpriteSheet.MAGIC_FLY_BLADE;
+        image = ItemSpriteSheet.MAGIC_FLY_BLADE2;
         unique = true;
     }
 

@@ -1673,11 +1673,17 @@ public class ItemSpriteSheet {
     public static final int SPELLSWORD_ITEM       =                               xy(1, 64);
 
     public static final int IMPRIA_EXORCISM             = SPELLSWORD_ITEM;
-    public static final int MAGIC_FLY_BLADE           = SPELLSWORD_ITEM+4;
+    public static final int IMPRIA_EXORCISM1            = SPELLSWORD_ITEM+1;
+    public static final int IMPRIA_EXORCISM2            = SPELLSWORD_ITEM+2;
+    public static final int MAGIC_FLY_BLADE             = SPELLSWORD_ITEM+4;
+    public static final int MAGIC_FLY_BLADE1            = SPELLSWORD_ITEM+5;
+    public static final int MAGIC_FLY_BLADE2            = SPELLSWORD_ITEM+6;
 
     static
     {
-        assignItemRect(MAGIC_FLY_BLADE,               11,11);
+        assignItemRect(MAGIC_FLY_BLADE,                11,11);
+        assignItemRect(MAGIC_FLY_BLADE1,               11,11);
+        assignItemRect(MAGIC_FLY_BLADE2,               11,11);
     }
 
     public static final int WEAPON_ITEM_T2       =                               xy(10, 64);
