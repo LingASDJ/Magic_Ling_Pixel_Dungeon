@@ -8,10 +8,10 @@ name: Auto Sync Desktop and Multiplayer-Dev to MDP Android
 #   3. Android 分支特有的代码（android 包、SeedFinder、CrashHandler 等）
 #
 # 与旧版的关键差异（旧版会导致 Desktop 的新代码被 Multiplayer-Dev 覆盖掉）：
-#   * 旧版用 `git diff DesktopMaster Multiplayer-Dev` 找出「所有不同的文件」，
+#   * 旧版用 git diff DesktopMaster Multiplayer-Dev 找出「所有不同的文件」，
 #     Multiplayer-Dev 是从旧 DesktopMaster 分出的长期分支，几乎每个核心文件都
 #     不同，于是整棵树都被换回 Multiplayer-Dev 的旧内容。
-#   * 新版改为以 merge-base 为基准，只处理 Multiplayer-Dev 自己真正改过的文件；
+#   * 新版改为以 merge-base 为基准，只处理 Multiplayer-Dev 自己改过的文件；
 #     两边都改过的文件走 git merge-file 三方合并，冲突时保留 Desktop 版本并告警。
 #
 # 注意：合并始终使用分支当前 HEAD（origin/DesktopMaster），不是 github.sha。
@@ -39,16 +39,9 @@ env:
   CONFLICT_STRATEGY: ours
   # 是否删除「DesktopMaster 已删除」的文件。默认 false，只在日志里列出待人工确认。
   DELETE_REMOVED_FILES: "false"
-  # Android 专有路径清单（相对 .../shatteredpixeldungeon）。备份、恢复、删除保护共用这一份。
-  ANDROID_SPECIFIC_PATHS: |
-    android/
-    custom/seedfinder/
-    custom/utils/CrashHandler.java
-    scenes/TexturePackScene.java
-    scenes/BackupSaveScene.java
-    scenes/PackBuilderScene.java
-    editor/NativeTexturePackEditor.java
-    utils/DesktopFilePicker.java
+  # Android 专有路径清单（相对 .../shatteredpixeldungeon，目录以 / 结尾，空格分隔）。
+  # 备份、恢复、删除保护共用这一份。
+  ANDROID_SPECIFIC_PATHS: "android/ custom/seedfinder/ custom/utils/CrashHandler.java scenes/TexturePackScene.java scenes/BackupSaveScene.java scenes/PackBuilderScene.java editor/NativeTexturePackEditor.java utils/DesktopFilePicker.java"
 
 jobs:
   sync:
@@ -104,20 +97,17 @@ git fetch origin DesktopMaster Multiplayer-Dev MDP-Android
           mkdir -p /tmp/android_backup
 
           BASE="core/src/main/java/com/shatteredpixel/shatteredpixeldungeon"
-
-          # 单一事实来源来自工作流 env，备份、恢复、删除保护都用它。
-          printf '%s\n' "$ANDROID_SPECIFIC_PATHS" | sed '/^[[:space:]]*$/d; s/^[[:space:]]*//' > /tmp/android_paths.txt
+          printf '%s\n' $ANDROID_SPECIFIC_PATHS > /tmp/android_paths.txt
 
           while IFS= read -r p; do
-            [ -z "$p" ] && continue
             src="$BASE/$p"
             if [ -d "$src" ]; then
               mkdir -p "/tmp/android_backup/$(dirname "$p")"
               cp -r "$src" "/tmp/android_backup/$p"
-echo "backed up dir:  $p"
+              echo "backed up dir:  $p"
             elif [ -f "$src" ]; then
               mkdir -p "/tmp/android_backup/$(dirname "$p")"
-              cp "$src" "/tmp/android_backup/$p"
+cp "$src" "/tmp/android_backup/$p"
               echo "backed up file: $p"
             else
               echo "not present (skip): $p"
@@ -129,6 +119,7 @@ echo "backed up dir:  $p"
         run: |
           set -euo pipefail
           BASE="core/src/main"
+          BASE_PKG="$BASE/java/com/shatteredpixel/shatteredpixeldungeon"
 
           # ---------- 1) 先铺 DesktopMaster 的最新核心代码 ----------
           git checkout origin/DesktopMaster -- "$BASE"
@@ -140,15 +131,15 @@ echo "backed up dir:  $p"
             echo "::warning::no merge-base between branches, skipping multiplayer overlay"
             exit 0
           fi
-echo "merge-base: $MB"
+          echo "merge-base: $MB"
 
           git diff --name-only -z "$MB" origin/Multiplayer-Dev -- "$BASE" > /tmp/mp_changed.z || true
-          echo "Multiplayer-Dev changed $(tr -cd '\0' < /tmp/mp_changed.z | wc -c) file(s) since merge-base"
+echo "Multiplayer-Dev changed $(tr -cd '\0' < /tmp/mp_changed.z | wc -c) file(s) since merge-base"
 
           APPLIED=0
           MERGED=0
-          CONFLICTS=""
           SKIPPED=0
+          CONFLICTS=""
 
           while IFS= read -r -d '' f; do
             # 文件在 Multiplayer-Dev 中已被删除 → 不覆盖
@@ -165,47 +156,67 @@ echo "merge-base: $MB"
             fi
 
             # 两边都改过 → 三方合并，不能整文件覆盖
-            case "${CONFLICT_STRATEGY}" in
-              skip)
-                echo "::warning::both branches changed, keeping DesktopMaster: $f"
-CONFLICTS="$CONFLICTS"$'\n'"- $f (kept DesktopMaster)"
-                MERGED=$((MERGED + 1))
-                continue
-                ;;
-            esac
+            if [ "$CONFLICT_STRATEGY" = "skip" ]; then
+              echo "::warning::both branches changed, keeping DesktopMaster: $f"
+              CONFLICTS="$CONFLICTS"$'\n'"- $f (kept DesktopMaster)"
+              MERGED=$((MERGED + 1))
+              continue
+fi
 
             # ours = 工作区当前的 DesktopMaster 版本
             [ -f "$f" ] || git show "origin/DesktopMaster:$f" > "$f"
-            git show "$MB:$f" > /tmp/merge_base_file 2>/dev/null || : > /tmp/merge_base_file
-            git show "origin/Multiplayer-Dev:$f" > /tmp/merge_theirs_file
-
-            cp "$f" /tmp/merge_ours_file
+            git show "$MB:$f" > /tmp/mf_base 2>/dev/null || : > /tmp/mf_base
+            git show "origin/Multiplayer-Dev:$f" > /tmp/mf_theirs
+            cp "$f" /tmp/mf_ours
 
             set +e
-            git merge-file -p "/tmp/merge_ours_file" /tmp/merge_base_file /tmp/merge_theirs_file > /tmp/merge_result_file
+            git merge-file -p /tmp/mf_ours /tmp/mf_base /tmp/mf_theirs > /tmp/mf_result
             RC=$?
             set -e
 
             if [ "$RC" -eq 0 ]; then
-              cp /tmp/merge_result_file "$f"
+              cp /tmp/mf_result "$f"
               MERGED=$((MERGED + 1))
             else
-              # 有冲突：按策略取值，并记录待人工合并
-              if [ "${CONFLICT_STRATEGY}" = "theirs" ]; then
-                cp /tmp/merge_theirs_file "$f"
+              if [ "$CONFLICT_STRATEGY" = "theirs" ]; then
+                cp /tmp/mf_theirs "$f"
                 KEPT="Multiplayer-Dev"
               else
-cp /tmp/merge_ours_file "$f"
+                cp /tmp/mf_ours "$f"
                 KEPT="DesktopMaster"
               fi
-              echo "::warning::conflict in $f ($RC hunks), kept $KEPT — please merge manually"
+              echo "::warning::conflict in $f ($RC hunk(s)), kept $KEPT — please merge manually"
               CONFLICTS="$CONFLICTS"$'\n'"- $f ($RC conflicting hunk(s), kept $KEPT)"
-              MERGED=$((MERGED + 1))
+MERGED=$((MERGED + 1))
             fi
           done < /tmp/mp_changed.z
 
           echo "overlaid: $APPLIED, three-way merged: $MERGED, skipped: $SKIPPED"
 
+          # ---------- 3) 处理 DesktopMaster 已删除的文件（默认只报告不删） ----------
+          printf '%s\n' $ANDROID_SPECIFIC_PATHS > /tmp/android_paths.txt
+          : > /tmp/removed_candidates.txt
+          while IFS= read -r f; do
+            if ! git cat-file -e "origin/DesktopMaster:$f" 2>/dev/null; then
+              rel="${f#$BASE_PKG/}"
+              protected=false
+              for p in $ANDROID_SPECIFIC_PATHS; do
+                case "$rel" in
+                  "$p"*) protected=true ;;
+                  "${p%/}"/*) protected=true ;;
+                esac
+              done
+              if [ "$protected" = true ]; then
+                continue
+              fi
+              echo "$f" >> /tmp/removed_candidates.txt
+              if [ "$DELETE_REMOVED_FILES" = "true" ]; then
+                rm -f "$f"
+              fi
+            fi
+done < <(git ls-files "$BASE")
+
+          # ---------- 4) 汇总到 Step Summary ----------
           {
             echo "### Sync report"
             echo ""
@@ -218,67 +229,31 @@ cp /tmp/merge_ours_file "$f"
               echo "#### 需要人工复核的文件"
               echo "$CONFLICTS"
             fi
-          } >> "$GITHUB_STEP_SUMMARY"
-
-          # ---------- 3) 处理 DesktopMaster 已删除的文件（默认只报告不删） ----------
-          printf '%s\n' "$ANDROID_SPECIFIC_PATHS" | sed '/^[[:space:]]*$/d; s/^[[:space:]]*//' > /tmp/android_paths.txt
-: > /tmp/removed_candidates.txt
-          while IFS= read -r f; do
-            [ -z "$f" ] && continue
-            if ! git cat-file -e "origin/DesktopMaster:$f" 2>/dev/null; then
-              # Android 专有路径不参与删除判断
-              rel="${f#$BASE/java/com/shatteredpixel/shatteredpixeldungeon/}"
-              protected=false
-              while IFS= read -r p; do
-                [ -z "$p" ] && continue
-                case "$rel" in
-                  "$p"*) protected=true ;;
-                  "${p%/}"|"${p%/}"/*) protected=true ;;
-                esac
-              done < /tmp/android_paths.txt
-
-              if [ "$protected" = true ]; then
-                continue
-              fi
-
-              echo "$f" >> /tmp/removed_candidates.txt
-              if [ "${DELETE_REMOVED_FILES}" = "true" ]; then
-                rm -f "$f"
-              fi
-            fi
-          done < <(git ls-files "$BASE")
-
-          if [ -s /tmp/removed_candidates.txt ]; then
-            echo "Files absent from DesktopMaster (DELETE_REMOVED_FILES=${DELETE_REMOVED_FILES}):"
-cat /tmp/removed_candidates.txt
-            {
+            if [ -s /tmp/removed_candidates.txt ]; then
               echo ""
               echo "#### DesktopMaster 中已不存在、但 MDP-Android 仍保留的文件"
               echo '```'
               cat /tmp/removed_candidates.txt
               echo '```'
-            } >> "$GITHUB_STEP_SUMMARY"
-          fi
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Restore Android-specific code
         if: steps.check_commit.outputs.skip_sync == 'false'
         run: |
           set -euo pipefail
           BASE="core/src/main/java/com/shatteredpixel/shatteredpixeldungeon"
-
-          printf '%s\n' "$ANDROID_SPECIFIC_PATHS" | sed '/^[[:space:]]*$/d; s/^[[:space:]]*//' > /tmp/android_paths.txt
+printf '%s\n' $ANDROID_SPECIFIC_PATHS > /tmp/android_paths.txt
 
           # 先删掉 Desktop/Multiplayer 代码可能带过来的 Android 特定路径
           while IFS= read -r p; do
-            [ -z "$p" ] && continue
             rm -rf "$BASE/$p"
           done < /tmp/android_paths.txt
 
           # 再按备份恢复 MDP-Android 原有内容
           while IFS= read -r p; do
-            [ -z "$p" ] && continue
             if [ -e "/tmp/android_backup/$p" ]; then
-mkdir -p "$BASE/$(dirname "$p")"
+              mkdir -p "$BASE/$(dirname "$p")"
               cp -r "/tmp/android_backup/$p" "$BASE/$p"
               echo "restored: $p"
             fi
@@ -300,7 +275,7 @@ mkdir -p "$BASE/$(dirname "$p")"
 
           {
             echo "Sync DesktopMaster + Multiplayer-Dev to MDP-Android (triggered by $(cat /tmp/commit_sha.txt))"
-            echo
+echo
             echo "Original commit by $(cat /tmp/commit_author.txt):"
             cat /tmp/commit_msg.txt
           } > /tmp/final_commit_msg.txt
