@@ -46,6 +46,17 @@ public class WallBlockingTilemap extends Tilemap {
 		map( new int[Dungeon.level.length()], Dungeon.level.width());
 	}
 
+	/**
+	 * 当前瓦片图是否与 Dungeon.level 尺寸一致。
+	 * 观战快照/跨层切换时 Dungeon.level 可能已经换了，但当前 GameScene 的
+	 * WallBlockingTilemap 还是旧层尺寸；此时调用 updateMap 会数组越界。
+	 */
+	public boolean matchesLevel() {
+		return Dungeon.level != null && data != null
+				&& data.length == Dungeon.level.length()
+				&& mapWidth == Dungeon.level.width();
+	}
+
 	@Override
 	public synchronized void updateMap() {
 		for (int cell = 0; cell < data.length; cell++) {

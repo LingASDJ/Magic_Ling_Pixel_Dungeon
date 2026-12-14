@@ -1391,6 +1391,15 @@ public abstract class Level implements Bundlable {
 			Mp.get().onGuestLevelDrop(item, cell);
 		}
 
+		// 复活祭坛：魂火被玩家丢到地上 → 护送怪改为追落点。
+		// 权威端主动放魂火到祭坛中心时由 Mp 抑制该事件。
+		if (this == Dungeon.level
+				&& !Mp.get().isEmberDropHookSuppressed()
+				&& item instanceof com.shatteredpixel.shatteredpixeldungeon.items.quest.SoulEmber) {
+			Mp.get().onSoulEmberDropped(
+					(com.shatteredpixel.shatteredpixeldungeon.items.quest.SoulEmber) item, cell);
+		}
+
 		Heap heap = heaps.get( cell );
 		if (heap == null) {
 			heap = new Heap();

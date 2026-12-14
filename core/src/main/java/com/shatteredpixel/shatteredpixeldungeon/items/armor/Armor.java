@@ -321,6 +321,18 @@ public class Armor extends EquipableItem {
 		return seal;
 	}
 
+	/**
+	 * 清空护甲上的破碎徽章（联机永久死亡时徽章不掉落）。
+	 * 只移除徽章本身，保留护甲的升级等级、附魔/刻印与强化。
+	 */
+	public void clearSeal(){
+		seal = null;
+		if (Dungeon.hero != null){
+			BrokenSeal.WarriorShield sealBuff = Dungeon.hero.buff(BrokenSeal.WarriorShield.class);
+			if (sealBuff != null) sealBuff.setArmor(null);
+		}
+	}
+
 	@Override
 	public boolean collect(Bag container) {
 		if(super.collect(container)){

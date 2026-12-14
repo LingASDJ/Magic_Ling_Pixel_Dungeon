@@ -357,7 +357,13 @@ public abstract class Mob extends Char {
 
 	//mobs need to remember their targets after every actor is added
 	public void restoreEnemy(){
-		if (enemyID != -1 && enemy == null) enemy = (Char)Actor.findById(enemyID);
+		if (enemyID != -1 && enemy == null) {
+			// Actor id 在跨层读档/联机快照恢复时可能被 buff/其他 Actor 复用；
+			// 直接强转成 Char 会在返回楼层时崩溃。只接受真正的 Char。
+			Actor found = Actor.findById(enemyID);
+			enemy = found instanceof Char ? (Char) found : null;
+			if (enemy == null) enemyID = -1;
+		}
 	}
 
 	public CharSprite sprite() {
