@@ -117,9 +117,7 @@ public class SwordWill extends Buff {
     }
 
     @Override
-    public int icon() {
-        return BuffIndicator.ICE_SWORDDOWN;
-    }
+    public int icon() {return BuffIndicator.SWORD_WILL;}
 
     @Override
     public String iconTextDisplay() {

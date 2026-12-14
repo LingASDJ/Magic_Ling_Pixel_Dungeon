@@ -44,9 +44,9 @@ public class DemonicWill extends ArmorAbility {
         int drain = 2 * hero.pointsInTalent(Talent.DEMONIC_VITALITY);
 
         DemonicWillTracker tracker = Buff.affect(hero, DemonicWillTracker.class);
-        tracker.setup(effectTurns, drain, 3);
+        tracker.setup(durationTurns, effectTurns, drain, 3);
 
-        Buff.affect(ch, DemonicPossession.class, durationTurns).setup(effectTurns, drain);
+        Buff.affect(ch, DemonicPossession.class).setup(durationTurns, effectTurns, drain);
         tracker.mark(ch);
 
         Splash.at(ch.pos, 0x5B0F2A, 10);

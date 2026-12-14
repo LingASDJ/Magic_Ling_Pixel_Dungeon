@@ -197,34 +197,48 @@ public class Buff extends Actor {
 			return append( target, buffClass );
 		}
 	}
-	
-	public static<T extends FlavourBuff> T affect( Char target, Class<T> buffClass, float duration ) {
-		T buff = affect( target, buffClass );
 
-		StarDust starDust = Dungeon.hero.belongings.getItem(StarDust.class);
-		if(starDust != null){
-			if(buff instanceof Levitation){
-				duration /= 2;
+	public static<T extends FlavourBuff> T affect(Char target, Class<T> buffClass, float duration) {
+		T existing = target.buff(buffClass);
+		if (coldHardyBlocks(target, buffClass)) {
+			if (existing != null) {
+				return existing;
 			}
+
+			T blocked = append(target, buffClass);
+			blocked.detach();
+			return blocked;
 		}
 
-		if(buff instanceof Chill && target instanceof Hero){
-            if (Dungeon.hero.pointsInTalent(Talent.COLD_HARDY_CONSTITUTION) == 1) {
-                if (Random.Float() <= 0.5f) {
-                    buff.detach();
-                }
-            }
+		T buff = existing != null ? existing : append(target, buffClass);
+		StarDust starDust = Dungeon.hero == null ? null : Dungeon.hero.belongings.getItem(StarDust.class);
+		if (starDust != null && buff instanceof Levitation) {
+			duration /= 2;
 		}
-
-		buff.spend( duration * target.resist(buffClass) );
+		buff.spend(duration * target.resist(buffClass));
 		return buff;
 	}
 
-	//postpones an already active buff, or creates & attaches a new buff and delays that.
-	public static<T extends FlavourBuff> T prolong( Char target, Class<T> buffClass, float duration ) {
-		T buff = affect( target, buffClass );
-		buff.postpone( duration * target.resist(buffClass) );
+	public static<T extends FlavourBuff> T prolong(Char target, Class<T> buffClass, float duration) {
+		T existing = target.buff(buffClass);
+		if (coldHardyBlocks(target, buffClass)) {
+			if (existing != null) {
+				return existing;
+			}
+
+			T blocked = append(target, buffClass);
+			blocked.detach();
+			return blocked;
+		}
+		T buff = existing != null ? existing : append(target, buffClass);
+		buff.postpone(duration * target.resist(buffClass));
 		return buff;
+	}
+
+	private static boolean coldHardyBlocks(Char target, Class<?> buffClass) {
+		return buffClass == Chill.class
+				&& target instanceof Hero
+				&& ((Hero) target).pointsInTalent(Talent.COLD_HARDY_CONSTITUTION) == 1 && Random.Float() < 0.5f;
 	}
 
 	public static<T extends CounterBuff> T count( Char target, Class<T> buffclass, float count ) {

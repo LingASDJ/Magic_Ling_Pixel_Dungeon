@@ -1369,13 +1369,16 @@ public enum Talent {
 			}
 		}
 
-		if(hero.hasTalent(MAGICPOWER_FOOD)){
-			MagicPower magicPower = Dungeon.hero.buff(MagicPower.class);
-			if(magicPower != null){
-				magicPower.getCountMagic(2 + 2 * hero.pointsInTalent(MAGICPOWER_FOOD), true);
-			} else if (hero.buff(MagicMealShield.class) == null){
+		if (hero.hasTalent(MAGICPOWER_FOOD)) {
+			int points = hero.pointsInTalent(MAGICPOWER_FOOD);
+			MagicPower magicPower = hero.buff(MagicPower.class);
+			if (magicPower != null) {
+				if (magicPower.getMagic() <= magicPower.maxMagic()) {
+					magicPower.getCountMagic(2 + 2 * points, true);
+				}
+			} else if (hero.buff(MagicMealShield.class) == null) {
 				// 其他职业：8/12 点不衰减护盾
-				int shield = hero.pointsInTalent(MAGICPOWER_FOOD) >= 2 ? 12 : 8;
+				int shield = points >= 2 ? 12 : 8;
 				Buff.affect(hero, MagicMealShield.class).setShield(shield);
 			}
 		}
@@ -1689,20 +1692,6 @@ public enum Talent {
 			return;
 		}
 
-		// 魔力回收：击杀回复 2/4/6 魔力；其他职业改为神器充能
-		int recycle = hero.pointsInTalent(MANA_RECYCLE);
-		if (recycle > 0) {
-			MagicPower magicPower = hero.buff(MagicPower.class);
-			// 检查magicPower的存在性与检查职业是否为魔剑士及其衍生是等价的，并且事实上前者语义更精准
-			if (magicPower != null) {
-				magicPower.getCountMagic(2 * recycle, false);
-			} else {
-				for (Artifact artifact : hero.belongings.getAllItems(Artifact.class)) {
-					artifact.charge(hero, recycle);
-				}
-			}
-		}
-
 		if (hero.subClass != HeroSubClass.PHANTOM_HUNTER) {
 			return;
 		}
@@ -1717,6 +1706,29 @@ public enum Talent {
 				Buff.affect(hero, PhantomFlashTracker.class, 1f);
 		// 同一回合多次击杀时保留较高等级，避免低等级数据覆盖已经登记的奖励。
 		tracker.points = Math.max(tracker.points, points);
+	}
+
+	/**
+	 * 魔力回收：只要最后一击属于该英雄就触发，不限武器、法杖、技能或持续伤害。
+	 */
+	public static void onManaRecycleKill(Hero hero) {
+		if (hero == null) {
+			return;
+		}
+
+		int recycle = hero.pointsInTalent(MANA_RECYCLE);
+		if (recycle <= 0) {
+			return;
+		}
+
+		MagicPower magicPower = hero.buff(MagicPower.class);
+		if (magicPower != null) {
+			magicPower.getCountMagic(2 * recycle, false);
+		} else {
+			for (Artifact artifact : hero.belongings.getAllItems(Artifact.class)) {
+				artifact.charge(hero, recycle);
+			}
+		}
 	}
 	/**
 	 * 在显形清算结束后发放片影惊鸿奖励。

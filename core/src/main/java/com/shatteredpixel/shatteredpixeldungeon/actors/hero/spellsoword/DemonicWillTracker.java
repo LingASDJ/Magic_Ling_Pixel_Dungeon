@@ -27,12 +27,14 @@ public class DemonicWillTracker extends Buff {
     public ArrayList<Integer> ids = new ArrayList<>();
     public ArrayList<Integer> positions = new ArrayList<>();
 
+    public int durationTurns = 8;
     public int effectTurns = 2;
     public int drainPoints = 0;
     public int spreadRange = 3;
     public int depth = Dungeon.depth;
 
-    public void setup(int effectTurns, int drainPoints, int spreadRange) {
+    public void setup(int durationTurns, int effectTurns, int drainPoints, int spreadRange) {
+        this.durationTurns = durationTurns;
         this.effectTurns = effectTurns;
         this.drainPoints = drainPoints;
         this.spreadRange = spreadRange;
@@ -47,6 +49,14 @@ public class DemonicWillTracker extends Buff {
             ids.add(ch.id());
             positions.add(ch.pos);
         }
+    }
+
+    public boolean unmark(int id) {
+        int idx = ids.indexOf(id);
+        if (idx < 0) return false;
+        ids.remove(idx);
+        positions.remove(idx);
+        return true;
     }
 
     @Override
@@ -73,10 +83,10 @@ public class DemonicWillTracker extends Buff {
 
     /// 从死亡位置向周围 7*7 扩散侵蚀
     public static void trySpreadFrom(Char dead) {
-        if (dead == null) return;
+        if (dead == null || dead.buff(DemonicPossession.class) == null) return;
         DemonicWillTracker tracker = Dungeon.hero == null ? null
                 : Dungeon.hero.buff(DemonicWillTracker.class);
-        if (tracker != null) {
+        if (tracker != null && tracker.unmark(dead.id())) {
             tracker.spreadFrom(dead.pos);
         }
     }
@@ -87,7 +97,8 @@ public class DemonicWillTracker extends Buff {
         for (Mob mob : Dungeon.level.mobs.toArray(new Mob[0])) {
             if (mob.isAlive() && mob.alignment == Char.Alignment.ENEMY
                     && inSquare(pos, mob.pos, spreadRange)) {
-                Buff.affect(mob, DemonicPossession.class).setup(effectTurns, drainPoints);
+                Buff.affect(mob, DemonicPossession.class)
+                        .setup(durationTurns, effectTurns, drainPoints);
                 mark(mob);
                 total++;
             }
@@ -117,6 +128,7 @@ public class DemonicWillTracker extends Buff {
 
     private static final String IDS = "ids";
     private static final String POSITIONS = "positions";
+    private static final String DURATION_TURNS = "durationturns";
     private static final String EFFECT_TURNS = "effectturns";
     private static final String DRAIN = "drain";
     private static final String RANGE = "range";
@@ -126,6 +138,7 @@ public class DemonicWillTracker extends Buff {
         super.storeInBundle(bundle);
         bundle.put(IDS, ints(ids));
         bundle.put(POSITIONS, ints(positions));
+        bundle.put(DURATION_TURNS, durationTurns);
         bundle.put(EFFECT_TURNS, effectTurns);
         bundle.put(DRAIN, drainPoints);
         bundle.put(RANGE, spreadRange);
@@ -137,6 +150,7 @@ public class DemonicWillTracker extends Buff {
         super.restoreFromBundle(bundle);
         ids = list(bundle.getIntArray(IDS));
         positions = list(bundle.getIntArray(POSITIONS));
+        durationTurns = bundle.contains(DURATION_TURNS) ? bundle.getInt(DURATION_TURNS) : 8;
         effectTurns = bundle.getInt(EFFECT_TURNS);
         drainPoints = bundle.getInt(DRAIN);
         spreadRange = bundle.getInt(RANGE);

@@ -278,8 +278,7 @@ public class MagicPower extends Buff implements ActionIndicator.Action {
     }
 
     /**
-     * 魔力图标右下角同步显示剑意，方便奥法剑圣直接看到「剑意/上限」。
-     * 文本每帧跟随 SwordWill 刷新，颜色沿用魔力条数字的浅青。
+     * 魔力图标右下角同步显示当前剑意，和连击/内力使用同一种图标内数值布局。
      */
     @Override
     public Visual secondaryVisual() {
@@ -287,15 +286,17 @@ public class MagicPower extends Buff implements ActionIndicator.Action {
             return null;
         }
 
+        SwordWill currentWill = hero.buff(SwordWill.class);
+        String initialWill = currentWill == null
+                ? "0"
+                : Integer.toString((int) currentWill.getWill());
         BitmapText label = new BitmapText(PixelScene.pixelFont) {
             @Override
             public void update() {
                 super.update();
 
                 SwordWill will = hero == null ? null : hero.buff(SwordWill.class);
-                String s = will == null
-                        ? "0/" + SwordWill.BASE_MAX
-                        : (int)will.getWill() + "/" + will.maxWill();
+                String s = will == null ? "0" : Integer.toString((int)will.getWill());
 
                 if (!s.equals(text())) {
                     text(s);
@@ -303,15 +304,16 @@ public class MagicPower extends Buff implements ActionIndicator.Action {
                 }
             }
         };
+        label.text(initialWill);
+        label.measure();
         label.hardlight(0xECFAFF);
         label.alpha(0.95f);
         return label;
     }
 
-    /** 剑意文本显示在魔力图标正下方，而不是右下角 */
     @Override
-    public boolean secondaryAtBottom() {
-        return true;
+    public float secondaryHorizontalOffset() {
+        return -2f;
     }
 
     @Override
@@ -354,14 +356,21 @@ public class MagicPower extends Buff implements ActionIndicator.Action {
         return true;
     }
 
+    public float iceDuration() {
+        float duration = ICE_DURATION;
+
+        if (hero != null) {
+            int liberation = hero.pointsInTalent(Talent.ICE_LIBERATION);
+            if (liberation == 1) duration += 3;
+            else if (liberation >= 2) duration += 6;
+        }
+
+        return duration;
+    }
+
     /// 不检查消耗/冷却，直接激活附魔（超魔武装的免费维护也走这里）
     public void activateIceMagic(){
-        float duration = ICE_DURATION;
-        // 冰澪解放使冰澪附魔额外持续3/6回合
-        int liberation = hero.pointsInTalent(Talent.ICE_LIBERATION);
-        if (liberation == 1) duration += 3;
-        else if (liberation >= 2) duration += 6;
-        Buff.affect(hero, MagicPowerIceMagic.class, duration);
+        Buff.affect(hero, MagicPowerIceMagic.class, iceDuration());
         // 奥法剑圣的冰澪附魔不再拥有冷却时间
         if (hero.subClass != HeroSubClass.ARCANE_SWORD_SAINT) {
             Buff.affect(hero, MagicPowerIceMagicCooldown.class, ICE_COOLDOWN);
@@ -374,6 +383,19 @@ public class MagicPower extends Buff implements ActionIndicator.Action {
             actPriority = 0;
         }
     }
-    public static class MagicPowerIceMagic extends FlavourBuff { }
+
+    public static class MagicPowerIceMagic extends FlavourBuff {
+
+        @Override
+        public int icon() {
+            // 正式图标暂缺，使用现有冰霜图标作为占位
+            return BuffIndicator.FROST;
+        }
+
+        @Override
+        public String desc() {
+            return Messages.get(this, "desc", dispTurns());
+        }
+    }
     public static class MagicPowerIceMagicCooldown extends FlavourBuff { }
 }
