@@ -541,6 +541,29 @@ public class AlchemyScene extends PixelScene {
 		align(btnGuide);
 		add(btnGuide);
 
+		// 联机：把自己的炼金能量分享给队友（与商人汇款一致，直接扣除/增加）。
+		if (com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp.get().isMultiplayerActive()
+				&& com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp.get().getPlayerList().size() > 1) {
+			StyledButton btnShareEnergy = new StyledButton(Chrome.Type.TOAST_TR,
+					Messages.get(AlchemyScene.class, "share_energy"), 7) {
+				@Override
+				protected void onClick() {
+					super.onClick();
+					GameScene.show(new com.shatteredpixel.shatteredpixeldungeon.multiplayer
+							.WndEnergyShare());
+				}
+
+				@Override
+				protected String hoverText() {
+					return Messages.get(AlchemyScene.class, "share_energy_hover");
+				}
+			};
+			btnShareEnergy.setSize(btnShareEnergy.reqWidth() + 6, 16);
+			btnShareEnergy.setPos(energyAdd.right() + 4, energyAdd.top());
+			align(btnShareEnergy);
+			add(btnShareEnergy);
+		}
+
 		TrinketCatalyst cata = Dungeon.hero.belongings.getItem(TrinketCatalyst.class);
 		if (cata != null && cata.hasRolledTrinkets()){
 			addToFront(new TrinketCatalyst.WndTrinket(cata));
