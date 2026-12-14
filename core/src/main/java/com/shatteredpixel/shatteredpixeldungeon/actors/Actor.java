@@ -149,6 +149,8 @@ public abstract class Actor implements Bundlable {
 	private static HashSet<Actor> all = new HashSet<>();
 	private static HashSet<Char> chars = new HashSet<>();
 	private static volatile Actor current;
+	/** Actor 线程是否正停在主循环的 wait() 上（此时从渲染线程改游戏状态是安全的）。 */
+	private static volatile boolean idle = true;
 
 	private static SparseArray<Actor> ids = new SparseArray<>();
 	private static int nextID = 1;
@@ -237,6 +239,17 @@ public abstract class Actor implements Bundlable {
 		return current != null;
 	}
 
+	/**
+	 * Actor 线程是否空闲（正停在主循环 wait 上）。
+	 *
+	 * <p>不能用 {@code !processing()} 判断空闲：某个 actor 的 act() 返回 false
+	 * 后，线程等待期间 {@code current} 仍可能非空。联机物品队列需要在这个
+	 * 真正空闲的窗口里处理，否则请求会一直堆积。</p>
+	 */
+	public static boolean idle(){
+		return idle;
+	}
+
 	public static int curActorPriority() {
 		return current != null ? current.actPriority : HERO_PRIO;
 	}
@@ -249,7 +262,7 @@ public abstract class Actor implements Bundlable {
 		boolean interrupted = false;
 
 		do {
-			
+			idle = false;
 			current = null;
 			if (!interrupted && !Game.switchingScene()) {
 				float earliest = Float.MAX_VALUE;
@@ -313,16 +326,21 @@ public abstract class Actor implements Bundlable {
 
 					//signals to the gamescene that actor processing is finished for now
 					Thread.currentThread().notify();
-					
+
+					idle = true;
 					try {
 						Thread.currentThread().wait();
 					} catch (InterruptedException e) {
 						interrupted = true;
+					} finally {
+						idle = false;
 					}
 				}
 			}
 
 		} while (keepActorThreadAlive);
+
+		idle = true;
 	}
 	
 	public static void add( Actor actor ) {

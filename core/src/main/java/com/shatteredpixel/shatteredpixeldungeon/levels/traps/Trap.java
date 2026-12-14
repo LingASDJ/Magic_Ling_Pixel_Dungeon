@@ -32,6 +32,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.bosses.hollow.Nyarla
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.MagneticCrown;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Bestiary;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
+import com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.watabou.noosa.audio.Sample;
 import com.watabou.utils.Bundlable;
@@ -127,6 +128,8 @@ public abstract class Trap implements Bundlable {
 					}
 				}
 			}
+			// 联机：陷阱触发后的 active/visible/地形同步到权威端和其他玩家。
+			Mp.get().onTrapStateChanged(this);
 		}
 	}
 

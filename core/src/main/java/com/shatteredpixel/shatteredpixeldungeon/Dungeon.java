@@ -444,7 +444,9 @@ public class Dungeon {
 	}
 
 	public static boolean levelHasBeenGenerated(int depth, int branch){
-		return generatedLevels.contains(depth + 1000*branch);
+		// 大同步线：访客已缓存房主快照的楼层也视为“已生成”，走 loadLevel 而不是本地 newLevel。
+		return generatedLevels.contains(depth + 1000*branch)
+				|| Mp.get().hasSyncedLevel(depth, branch);
 	}
 
 	public static Level newLevel() {
@@ -755,7 +757,7 @@ public class Dungeon {
 			hero.viewDistance -= 1;
 		}
 
-		hero.curAction = hero.lastAction = null;
+		hero.clearPendingActionsForLevelSwitch();
 		LevelSwitchListener.onLevelSwitch();
 		observe();
 		try {
@@ -924,6 +926,11 @@ public class Dungeon {
 	}
 
 	public static void saveAll() throws IOException {
+		// 联机观战：当前 Dungeon.level/hero.pos 可能是临时的观战预览层，
+		// 不能写进玩家自己的存档；退出观战恢复原层后再正常保存。
+		if (com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp.get().isSpectating()) {
+			return;
+		}
 		// 演示世界不写真实存档
 		if (com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene.demoMode) return;
 		if (hero != null && (hero.isAlive() || WndResurrect.instance != null)) {
@@ -1069,8 +1076,19 @@ public class Dungeon {
 		Dungeon.level = null;
 		Actor.clear();
 		Mp.get().clearFreshLevel();   // 读旧层档不是新生成，避免误抓初始快照
+		// 楼层主控：房主进入离层前先向该层主控请求最新层档。
+		Mp.get().beforeHostLoadFloor(depth, branch);
 
-		Bundle bundle = FileUtils.bundleFromFile( GamesInProgress.depthFile( save, depth, branch ));
+		// 大同步线：访客换层前先向房主请求最新快照（房主在该层时会先 saveAll），
+		// 避免使用上次离开该层时的旧快照导致物品/地形残留。失败时短暂超时后回退缓存。
+		Mp.get().awaitFreshFloorSnapshot(depth, branch, 1500L);
+
+		// 大同步线：访客优先读取房主快照；没有快照时回退本地层档，并向房主请求一份。
+		Bundle bundle = Mp.get().loadSyncedLevelBundle(depth, branch);
+		boolean fromHostSnapshot = bundle != null;
+		if (bundle == null) {
+			bundle = FileUtils.bundleFromFile( GamesInProgress.depthFile( save, depth, branch ));
+		}
 
 		Level level = (Level)bundle.get( LEVEL );
 
@@ -1083,6 +1101,15 @@ public class Dungeon {
 		if (level == null){
 			throw new IOException();
 		} else {
+			if (fromHostSnapshot) {
+				int code = depth + 1000 * branch;
+				if (!generatedLevels.contains(code)) {
+					generatedLevels.add(code);
+				}
+				Mp.syncLog("loadLevel from host snapshot d=%d b=%d", depth, branch);
+			} else {
+				Mp.get().noteLevelLoad(depth, branch);
+			}
 			return level;
 		}
 	}
@@ -1243,6 +1270,12 @@ public class Dungeon {
 	public static void observe( int dist ) {
 
 		if (level == null) {
+			return;
+		}
+
+		// 观战：使用被观战者视野渲染，且不把视野并入 visited/mapped。
+		if (com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp.get()
+				.applySpectatorFov(level)) {
 			return;
 		}
 

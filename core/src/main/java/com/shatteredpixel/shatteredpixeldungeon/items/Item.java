@@ -153,6 +153,18 @@ public class Item implements Bundlable {
 	public boolean animation;
 	public boolean noUpgrade = false;
 
+	/**
+	 * 联机联合对抗：该地面物品是“队伍份额”。
+	 * 每名在场玩家都可以领取一份，原物品堆保留给其他人，直到所有在场玩家都领取。
+	 */
+	public boolean mpPartyShare = false;
+
+	/** 已领取该份额的玩家 UUID，分号分隔（仅房主维护，随物品 bundle 持久化）。 */
+	public String mpPartyClaimedBy = "";
+
+	/** 联机商店：每个玩家限购一份的物品，已购买玩家的 UUID（分号分隔）。 */
+	public String mpShopClaimedBy = "";
+
 	public boolean animationToidle = false;
 	public String animationTotalFrame;
 	public int animationWidth;
@@ -264,7 +276,9 @@ public class Item implements Bundlable {
 	public void doDrop( Hero hero ) {
 		hero.spendAndNext(TIME_TO_DROP);
 		int pos = hero.pos;
-		Dungeon.level.drop(detachAll(hero.belongings.backpack), pos).sprite.drop(pos);
+		Item dropped = detachAll(hero.belongings.backpack);
+		// 大同步线：访客的掉落由 Level.drop 统一登记到房主（见 Level.drop）。
+		Dungeon.level.drop(dropped, pos).sprite.drop(pos);
 	}
 
 	//resets an item's properties, to ensure consistency between runs
@@ -746,6 +760,9 @@ public class Item implements Bundlable {
 	public static final String ALLSEARCH = "allsearch";
 
 	private static final String QUICKSLOTS = "quickslots";
+	private static final String MP_PARTY_SHARE = "mp_party_share";
+	private static final String MP_PARTY_CLAIMED = "mp_party_claimed";
+	private static final String MP_SHOP_CLAIMED = "mp_shop_claimed";
 	
 	@Override
 	public void storeInBundle( Bundle bundle ) {
@@ -781,6 +798,14 @@ public class Item implements Bundlable {
 		bundle.put("NOUP",noUpgrade);
 
 		bundle.put(ALLSEARCH,OnlyAllSearch);
+
+		if (mpPartyShare) {
+			bundle.put(MP_PARTY_SHARE, true);
+			bundle.put(MP_PARTY_CLAIMED, mpPartyClaimedBy == null ? "" : mpPartyClaimedBy);
+		}
+		if (mpShopClaimedBy != null && !mpShopClaimedBy.isEmpty()) {
+			bundle.put(MP_SHOP_CLAIMED, mpShopClaimedBy);
+		}
 	}
 	
 	@Override
@@ -835,6 +860,12 @@ public class Item implements Bundlable {
 		noUpgrade = bundle.getBoolean("NOUP");
 
 		OnlyAllSearch = bundle.getBoolean(ALLSEARCH);
+
+		mpPartyShare = bundle.getBoolean(MP_PARTY_SHARE);
+		mpPartyClaimedBy = bundle.getString(MP_PARTY_CLAIMED);
+		if (mpPartyClaimedBy == null) mpPartyClaimedBy = "";
+		mpShopClaimedBy = bundle.getString(MP_SHOP_CLAIMED);
+		if (mpShopClaimedBy == null) mpShopClaimedBy = "";
 	}
 
 	public int targetingPos( Hero user, int dst ){

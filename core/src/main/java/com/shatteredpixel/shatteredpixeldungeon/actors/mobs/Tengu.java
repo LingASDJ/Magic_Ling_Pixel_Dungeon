@@ -25,6 +25,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Challenges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Boss;
@@ -261,7 +262,6 @@ public class Tengu extends Boss {
 					newPos = ((PrisonBossLevel)Dungeon.level).randomTenguCellPos();
 					tries--;
 				} while ( tries > 0 && (level.trueDistance(newPos, enemy.pos) <= 3.5f
-						|| level.trueDistance(newPos, Dungeon.hero.pos) <= 3.5f
 						|| Actor.findChar(newPos) != null));
 
 				if (tries <= 0) newPos = pos;
@@ -288,8 +288,8 @@ public class Tengu extends Boss {
 						(level.solid[newPos] ||
 								level.distance(newPos, enemy.pos) < 5 ||
 								level.distance(newPos, enemy.pos) > 7 ||
-								level.distance(newPos, Dungeon.hero.pos) < 5 ||
-								level.distance(newPos, Dungeon.hero.pos) > 7 ||
+								level.distance(newPos, enemy.pos) < 5 ||
+								level.distance(newPos, enemy.pos) > 7 ||
 								level.distance(newPos, pos) < 5 ||
 								Actor.findChar(newPos) != null ||
 								Dungeon.level.heaps.get(newPos) != null));
@@ -406,10 +406,11 @@ public class Tengu extends Boss {
 				} else {
 					chooseEnemy();
 					if (enemy == null){
-						//if nothing else can be targeted, target hero
-						enemy = Dungeon.hero;
+						//if nothing else can be targeted, use the nearest party player
+						Char party = Mp.get().nearestPartyTarget(Tengu.this);
+						if (party != null) enemy = party;
 					}
-					target = enemy.pos;
+					target = enemy != null ? enemy.pos : pos;
 				}
 
 				//if not charmed, attempt to use an ability, even if the enemy can't be seen

@@ -24,6 +24,7 @@ package com.shatteredpixel.shatteredpixeldungeon.actors.mobs;
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Challenges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
@@ -119,10 +120,11 @@ public abstract class YogFist extends Mob {
 	protected boolean act() {
 		if (paralysed <= 0 && rangedCooldown > 0) rangedCooldown--;
 
-		if (Dungeon.hero.invisible <= 0 && state == WANDERING){
-			beckon(Dungeon.hero.pos);
+		Char primary = Mp.get().nearestPartyTarget(this);
+		if (primary != null && primary.invisible <= 0 && state == WANDERING){
+			beckon(primary.pos);
 			state = HUNTING;
-			enemy = Dungeon.hero;
+			enemy = primary;
 		}
 
 		return super.act();
@@ -564,7 +566,10 @@ public abstract class YogFist extends Mob {
 			super.damage(dmg, src, type);
 			if (isAlive() && beforeHP > HT/2 && HP < HT/2){
 				HP = HT/2;
-				Buff.prolong( Dungeon.hero, Blindness.class, Blindness.DURATION*1.5f );
+				Char blindTarget = Mp.get().nearestPartyTarget(this);
+				if (blindTarget != null) {
+					Buff.prolong( blindTarget, Blindness.class, Blindness.DURATION*1.5f );
+				}
 				int i;
 				do {
 					i = Random.Int(Dungeon.level.length());
@@ -577,7 +582,10 @@ public abstract class YogFist extends Mob {
 				GameScene.flash(0x80FFFFFF);
 				GLog.w( Messages.get( this, "teleport" ));
 			} else if (!isAlive()){
-				Buff.prolong( Dungeon.hero, Blindness.class, Blindness.DURATION*3f );
+				Char blindTarget = Mp.get().nearestPartyTarget(this);
+				if (blindTarget != null) {
+					Buff.prolong( blindTarget, Blindness.class, Blindness.DURATION*3f );
+				}
 				GameScene.flash(0x80FFFFFF);
 			}
 		}
@@ -881,7 +889,7 @@ public abstract class YogFist extends Mob {
 					}
 
 					spend(TICK * 1.5f);
-					Dungeon.hero.interrupt();
+					Mp.get().interruptPartyTarget(enemy);
 					abilityCooldown += Random.NormalFloat(MIN_ABILITY_CD - 2 * (1 - (HP * 1f / HT)),
 							MAX_ABILITY_CD - 5 * (1 - (HP * 1f / HT)));
 				} else {

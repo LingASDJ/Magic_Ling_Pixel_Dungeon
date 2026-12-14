@@ -26,6 +26,7 @@ package com.shatteredpixel.shatteredpixeldungeon.actors.mobs;
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
@@ -223,17 +224,19 @@ public class GnollGeomancer extends Mob {
 						carveRockAndDash();
 
 						state = HUNTING;
-						enemy = Dungeon.hero;
+						Char partyTarget = Mp.get().nearestPartyTarget(GnollGeomancer.this);
+						if (partyTarget == null) partyTarget = chooseEnemy();
+						enemy = partyTarget;
 						BossHealthBar.assignBoss(GnollGeomancer.this);
 
 						for (Mob m : Dungeon.level.mobs){
 							if (m instanceof GnollGuard){
-								m.aggro(Dungeon.hero);
+								if (partyTarget != null) m.aggro(partyTarget);
 								if (!((GnollGuard) m).hasSapper()){
 									m.beckon(pos);
 								}
 							} else if (m instanceof GnollSapper){
-								m.aggro(Dungeon.hero);
+								m.aggro(partyTarget);
 							}
 						}
 					}

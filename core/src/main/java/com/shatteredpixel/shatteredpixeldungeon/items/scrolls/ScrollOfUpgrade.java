@@ -38,12 +38,27 @@ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.EndingBlade;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Catalog;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
+import com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndUpgrade;
 
+import java.util.ArrayList;
+
 public class ScrollOfUpgrade extends InventoryScroll {
+
+	@Override
+	public ArrayList<String> actions(Hero hero) {
+		ArrayList<String> actions = super.actions(hero);
+		// 联合对抗防刷物资：升级卷轴只保留“使用”，不能放下/扔出。
+		// 异界同战/各自为战每个世界独立，还原原版动作。
+		if (Mp.get().isCoopMode()) {
+			actions.remove(AC_DROP);
+			actions.remove(AC_THROW);
+		}
+		return actions;
+	}
 	
 	{
 		icon = ItemSpriteSheet.Icons.SCROLL_UPGRADE;
