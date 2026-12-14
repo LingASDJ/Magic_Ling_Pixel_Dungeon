@@ -84,6 +84,8 @@ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.BloodthirstyT
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.IceFishSword;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.LifeTreeSword;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.thanks.GrilledHerring;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.AutoFlyBlade;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.HuntingFlyBlade;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon;
 import com.watabou.utils.Reflection;
 
@@ -255,6 +257,9 @@ public abstract class Recipe {
 			new BottledMarigoldWine.SeedToWineSmallRation(),
 
 			new MolotovCocktail.Recipe(),
+
+			new HuntingFlyBlade.Recipe(),
+			new AutoFlyBlade.Recipe(),
 	};
 	
 	private static Recipe[] threeIngredientRecipes = new Recipe[]{

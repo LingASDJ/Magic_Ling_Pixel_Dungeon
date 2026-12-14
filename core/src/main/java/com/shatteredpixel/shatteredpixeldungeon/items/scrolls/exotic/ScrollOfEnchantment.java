@@ -22,6 +22,7 @@
 package com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic;
 
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
+import com.shatteredpixel.shatteredpixeldungeon.items.ItemContainer;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Belongings;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
@@ -110,11 +111,16 @@ public class ScrollOfEnchantment extends ExoticScroll {
 
 		@Override
 		public boolean itemSelectable(Item item) {
-			return enchantable(item);
+			return enchantable(ItemContainer.resolve(item));
 		}
 
 		@Override
 		public void onSelect(final Item item) {
+
+			if (item instanceof ItemContainer) {
+				onSelect( ItemContainer.resolve( item ) );
+				return;
+			}
 
 			if (item instanceof Weapon){
 				if (!identifiedByUse) {

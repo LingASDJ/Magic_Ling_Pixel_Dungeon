@@ -125,11 +125,17 @@ public class LiquidMetal extends Item {
 
 		@Override
 		public boolean itemSelectable(Item item) {
-			return item instanceof MissileWeapon && !(item instanceof Dart);
+			Item target = ItemContainer.resolve(item);
+			return target instanceof MissileWeapon && !(target instanceof Dart);
 		}
 
 		@Override
 		public void onSelect( Item item ) {
+
+			if (item instanceof ItemContainer) {
+				onSelect( ItemContainer.resolve( item ) );
+				return;
+			}
 			if (item != null && item instanceof MissileWeapon) {
 				MissileWeapon m = (MissileWeapon)item;
 

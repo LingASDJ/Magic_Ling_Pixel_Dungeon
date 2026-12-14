@@ -22,7 +22,6 @@
 package com.shatteredpixel.shatteredpixeldungeon.scenes;
 
 import static com.shatteredpixel.shatteredpixeldungeon.Challenges.CHAMPION_ENEMIES;
-import com.shatteredpixel.shatteredpixeldungeon.scenes.demo.TitleDemoScene;
 import static com.shatteredpixel.shatteredpixeldungeon.Challenges.CS;
 import static com.shatteredpixel.shatteredpixeldungeon.Challenges.SBSG;
 import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.branch;
@@ -107,9 +106,7 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.AncientMysteryCityBossLev
 import com.shatteredpixel.shatteredpixeldungeon.levels.ColdChestBossLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.DwarfGeneralBossLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.ForestPoisonBossLevel;
-import com.shatteredpixel.shatteredpixeldungeon.levels.tomb.PalePalaceBossLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.LaveCavesBossLevel;
-import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.PrisonBossLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.RegularLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
@@ -123,11 +120,13 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.nosync.SkyGooBossLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.SpecialRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.spical.GalaxyKeyBossLevel;
+import com.shatteredpixel.shatteredpixeldungeon.levels.tomb.PalePalaceBossLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.CursingTrap;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
-import com.shatteredpixel.shatteredpixeldungeon.plants.Plant;
 import com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp;
+import com.shatteredpixel.shatteredpixeldungeon.plants.Plant;
+import com.shatteredpixel.shatteredpixeldungeon.scenes.demo.TitleDemoScene;
 import com.shatteredpixel.shatteredpixeldungeon.services.daily.DailyUtils;
 import com.shatteredpixel.shatteredpixeldungeon.services.multiplayer.MultiplayerImpl;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.CharSprite;
@@ -155,6 +154,7 @@ import com.shatteredpixel.shatteredpixeldungeon.ui.GameLog;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Icons;
 import com.shatteredpixel.shatteredpixeldungeon.ui.InventoryPane;
 import com.shatteredpixel.shatteredpixeldungeon.ui.LootIndicator;
+import com.shatteredpixel.shatteredpixeldungeon.ui.ManaPane;
 import com.shatteredpixel.shatteredpixeldungeon.ui.MenuPane;
 import com.shatteredpixel.shatteredpixeldungeon.ui.QuickSlotButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.ResumeIndicator;
@@ -372,6 +372,7 @@ public class GameScene extends PixelScene {
 
 	private MenuPane menu;
 	private StatusPane status;
+	private ManaPane manaPane;
 
 	private BossHealthBar boss;
 
@@ -554,10 +555,15 @@ public class GameScene extends PixelScene {
 
 		//tell the actor thread to finish, then wait for it to complete any actions it may be doing.
 		if (!DeviceCompat.isWeb()) {
-			if (!waitForActorThread(4500, true)) {
+			// 演示场景（换层/返回主界面）不阻塞渲染线程等待 Actor 线程，
+			// 否则手机上会出现明显卡顿；Actor 线程已收到 interrupt，会自行退出。
+			int waitMs = (this instanceof TitleDemoScene) ? 100 : 4500;
+			if (!waitForActorThread(waitMs, true)) {
+				// 手机端线程调度/长动作可能让等待超时。销毁场景不应因此直接崩溃，
+				// 记录堆栈后继续清理；Actor 线程已在 endActorThread() 收到中断，稍后会自行退出。
 				Throwable t = new Throwable();
 				t.setStackTrace(actorThread.getStackTrace());
-				throw new RuntimeException("timeout waiting for actor thread! ", t);
+				System.out.println("[GameScene] timeout waiting for actor thread:\n" + t);
 			}
 		}
 
@@ -1066,6 +1072,11 @@ public class GameScene extends PixelScene {
 	}
 
 	public static void effect( Visual effect ) {
+		if (scene != null) scene.effects.add( effect );
+	}
+
+	/** 把自定义的 Group（例如持续粒子发射器）挂到特效层，随场景一起销毁 */
+	public static void effectGroup( Group effect ) {
 		if (scene != null) scene.effects.add( effect );
 	}
 
@@ -1651,6 +1662,15 @@ if (!demoMode) Dungeon.level.playLevelMusic();
 		status.camera = uiCamera;
 		status.setRect(0, uiSize > 0 ? PixelScene.uiCamera.height-39 : 0, PixelScene.uiCamera.width, 0 );
 		add(status);
+
+		manaPane = new ManaPane();
+		manaPane.camera = uiCamera;
+		//放在屏幕左侧线圈出的竖直区域里，垂直居中
+		float paneRegionTop = PixelScene.uiCamera.height * 0.30f;
+		float paneRegionHeight = PixelScene.uiCamera.height * 0.29f;
+		manaPane.setPos(0, PixelScene.align(
+				paneRegionTop + (paneRegionHeight - ManaPane.PANE_H) / (Dungeon.depth == 0 ? 0.85f : 2f)) );
+		add(manaPane);
 
 		boss = new BossHealthBar();
 		boss.camera = uiCamera;

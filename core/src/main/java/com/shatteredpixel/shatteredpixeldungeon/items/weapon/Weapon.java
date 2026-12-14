@@ -71,6 +71,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Shocki
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.TimeReset;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Unstable;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Vampiric;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.ImperialExorcism;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.KingSword;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.SDBSword;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Scimitar;
@@ -149,11 +150,66 @@ abstract public class Weapon extends KindOfWeapon {
 	public boolean enchantHardened = false;
 	public boolean curseInfusionBonus = false;
 	public boolean masteryPotionBonus = false;
+	/// 御前除魔转移后，整把魔剑被收进宿主武器体内（参考破损纹章），特效随剑走
+	private ImperialExorcism imperialBlade;
+
+	public boolean hasImperialBlade(){
+		return imperialBlade != null;
+	}
+
+	public ImperialExorcism imperialBlade(){
+		return imperialBlade;
+	}
+
+	public void embedImperialBlade( ImperialExorcism blade ){
+		imperialBlade = blade;
+	}
+
+	public ImperialExorcism removeImperialBlade(){
+		ImperialExorcism blade = imperialBlade;
+		imperialBlade = null;
+		return blade;
+	}
+
+	/// 取下/转移：参考破损纹章，宿主武器可以把体内的剑体取回背包，再转移到别的武器
+	public static final String AC_DETACH_IMPERIAL = "DETACH_IMPERIAL";
+
+	@Override
+	public ArrayList<String> actions( Hero hero ) {
+		ArrayList<String> actions = super.actions( hero );
+		if (hasImperialBlade()) actions.add( AC_DETACH_IMPERIAL );
+		return actions;
+	}
+
+	@Override
+	public void execute( Hero hero, String action ) {
+		super.execute( hero, action );
+
+		if (action.equals( AC_DETACH_IMPERIAL ) && imperialBlade != null){
+			ImperialExorcism blade = removeImperialBlade();
+			GLog.i( Messages.get(Weapon.class, "imperial_detached") );
+			hero.sprite.operate( hero.pos );
+			if (!blade.collect()) {
+				Dungeon.level.drop( blade, hero.pos );
+			}
+			updateQuickslot();
+		}
+	}
 	
 	@Override
 	public int proc( Char attacker, Char defender, int damage ) {
+
+		// 御前除魔：目标处于冻伤或冻结状态时获得 +1~3(+lv) 伤害修正
+		damage += ImperialExorcism.coldBonusDamage(this, defender);
 		
 		damage = procEnchantmentOnly(attacker, defender, damage);
+
+		// 御前除魔嵌入宿主后，剑上携带的附魔与宿主自身附魔同时生效
+		if (imperialBlade != null
+			&& imperialBlade.enchantment != null
+			&& attacker.buff(MagicImmune.class) == null) {
+			damage = imperialBlade.enchantment.proc(this, attacker, defender, damage);
+		}
 		
 		if (!levelKnown && attacker == hero) {
 			float uses = Math.min( availableUsesToID, Talent.itemIDSpeedFactor(hero, this) );
@@ -174,6 +230,23 @@ abstract public class Weapon extends KindOfWeapon {
 		}
 
 		return damage;
+	}
+
+	// 本次攻击无视目标护甲的点数(绝对值，0 表示不无视)，默认 0
+	public int armorIgnore( Char enemy, Char.DamageType type ) {
+		return 0;
+	}
+
+	@Override
+	public String info() {
+		String info = super.info();
+		if (hasImperialBlade()) {
+			info += "\n\n" + Messages.get(Weapon.class, "imperial_attached", buffedLvl());
+			if (imperialBlade.enchantment != null) {
+				info += "\n" + Messages.get(Weapon.class, "imperial_enchanted", imperialBlade.enchantment.name());
+			}
+		}
+		return info;
 	}
 
 	/**
@@ -202,6 +275,9 @@ abstract public class Weapon extends KindOfWeapon {
 	private static final String CURSE_INFUSION_BONUS = "curse_infusion_bonus";
 	private static final String MASTERY_POTION_BONUS = "mastery_potion_bonus";
 	private static final String AUGMENT	        = "augment";
+	private static final String IMPERIAL_BLADE = "imperial_blade";
+	// 旧版只存了一个布尔标记，读档时迁移成一把真实的魔剑
+	private static final String IMPERIAL_LEGACY = "imperial_legacy";
 
 	@Override
 	public void storeInBundle( Bundle bundle ) {
@@ -213,6 +289,7 @@ abstract public class Weapon extends KindOfWeapon {
 		bundle.put( CURSE_INFUSION_BONUS, curseInfusionBonus );
 		bundle.put( MASTERY_POTION_BONUS, masteryPotionBonus );
 		bundle.put( AUGMENT, augment );
+		bundle.put( IMPERIAL_BLADE, imperialBlade );
 		bundle.put("is_shining",isShining);
 	}
 	
@@ -225,6 +302,12 @@ abstract public class Weapon extends KindOfWeapon {
 		enchantHardened = bundle.getBoolean( ENCHANT_HARDENED );
 		curseInfusionBonus = bundle.getBoolean( CURSE_INFUSION_BONUS );
 		masteryPotionBonus = bundle.getBoolean( MASTERY_POTION_BONUS );
+		if (bundle.contains( IMPERIAL_BLADE )) {
+			imperialBlade = (ImperialExorcism)bundle.get( IMPERIAL_BLADE );
+		} else if (bundle.getBoolean( IMPERIAL_LEGACY )) {
+			// 旧档迁移：此前只存了一个布尔标记，补一把 0 级魔剑
+			imperialBlade = new ImperialExorcism();
+		}
 
 		augment = bundle.getEnum(AUGMENT, Augment.class);
 		if (bundle.contains("is_shining")){

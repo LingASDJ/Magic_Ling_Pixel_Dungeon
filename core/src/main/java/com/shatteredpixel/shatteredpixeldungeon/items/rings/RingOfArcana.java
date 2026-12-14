@@ -23,6 +23,9 @@ package com.shatteredpixel.shatteredpixeldungeon.items.rings;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
 
@@ -57,7 +60,17 @@ public class RingOfArcana extends Ring {
 	}
 
 	public static float enchantPowerMultiplier(Char target ){
-		return Multiplier(getBuffedBonus(target, Arcana.class));
+		float multi = Multiplier(getBuffedBonus(target, Arcana.class));
+
+		// 冰澪解放（被其他职业获得）：所有附魔与刻印的效能提高 10%/20%
+		if (target instanceof Hero && ((Hero) target).heroClass != HeroClass.SPELLSWORD){
+			int liberation = ((Hero) target).pointsInTalent(Talent.ICE_LIBERATION);
+			if (liberation > 0){
+				multi += 0.1f * liberation;
+			}
+		}
+
+		return multi;
 	}
 
 	public class Arcana extends RingBuff {

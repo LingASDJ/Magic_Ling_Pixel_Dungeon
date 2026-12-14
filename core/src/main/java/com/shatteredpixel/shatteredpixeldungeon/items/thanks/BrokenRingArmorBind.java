@@ -1,6 +1,8 @@
 package com.shatteredpixel.shatteredpixeldungeon.items.thanks;
 
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.ItemContainer;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
 import com.shatteredpixel.shatteredpixeldungeon.items.props.BrokenRing;
@@ -14,9 +16,14 @@ import java.util.ArrayList;
 * 首先存储被选中的装备,再读取其描述文本与图标以及玩家装备其产生的外观
 *  */
 
-public class BrokenRingArmorBind extends Armor {
+public class BrokenRingArmorBind extends Armor implements ItemContainer {
 
     public Armor bound;   // 被束缚的真护甲（本体存在这里）
+
+    @Override
+    public Item containedItem() {
+        return bound;
+    }
 
     public BrokenRingArmorBind() {
         super(1);

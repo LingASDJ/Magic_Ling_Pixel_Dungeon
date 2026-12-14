@@ -149,11 +149,17 @@ public class Stylus extends Item {
 
 		@Override
 		public boolean itemSelectable(Item item) {
-			return item instanceof Armor || (Dungeon.hero.hasTalent(Talent.RUNIC_TRANSFERENCE) && item instanceof BrokenSeal);
+			Item target = ItemContainer.resolve(item);
+			return target instanceof Armor || (Dungeon.hero.hasTalent(Talent.RUNIC_TRANSFERENCE) && target instanceof BrokenSeal);
 		}
 
 		@Override
 		public void onSelect( Item item ) {
+
+			if (item instanceof ItemContainer) {
+				onSelect( ItemContainer.resolve( item ) );
+				return;
+			}
 			if (item != null) {
 				Stylus.this.inscribe( item );
 			}

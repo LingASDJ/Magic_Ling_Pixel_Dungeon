@@ -77,6 +77,12 @@ public class HeroIcon extends Image {
 	public static final int MONK_ABILITIES  = 38;
 
 	public static final int ICEMAGIC        = 48;
+	public static final int ARCANASWORD        = 49;
+	public static final int SUPERMAGIC         = 50;
+
+	public static final int CROSSFROST         = 51;
+	public static final int STORNGCHASMAIR         = 52;
+	public static final int ICELINGDEMON         = 53;
 
 	public HeroIcon(HeroSubClass subCls){
 		super( Assets.Interfaces.HERO_ICONS );

@@ -10,6 +10,7 @@ import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
 import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
+import com.shatteredpixel.shatteredpixeldungeon.effects.TarotTransform;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
@@ -223,6 +224,12 @@ public class WndSelectSkin extends Window {
         GameScene.updateAvatar();
         // 皮肤专属的动态图标（如群星契约的 SpiritBow）需要跟着立即换帧
         if (Dungeon.hero != null) Item.updateQuickslot();
+
+        // 切换到群星契约时，也播放一次塔罗牌翻面变身
+        if (Dungeon.hero != null && HeroSkins.hasSpiritBowFx(Dungeon.hero)) {
+            TarotTransform.playSkinSwitch(Dungeon.hero);
+        }
+
         super.hide();
     }
 

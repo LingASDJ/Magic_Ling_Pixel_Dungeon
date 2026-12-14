@@ -75,6 +75,25 @@ public enum Document {
 		return false;
 	}
 
+	/**
+	 * 补偿用：解锁冒险指南与炼金指南的全部页面。
+	 * 不涉及怪物图鉴与区域 lore 页面。
+	 */
+	public static void unlockGuides(){
+		for (Document doc : values()){
+			if (doc == ADVENTURERS_GUIDE || doc == ALCHEMY_GUIDE){
+				boolean changed = false;
+				for (String page : doc.pagesStates.keySet()){
+					if (doc.pagesStates.get(page) == NOT_FOUND){
+						doc.pagesStates.put(page, FOUND);
+						changed = true;
+					}
+				}
+				if (changed) Journal.saveNeeded = true;
+			}
+		}
+	}
+
 	public boolean findPage( int pageIdx ) {
 		return findPage( pagesStates.keySet().toArray(new String[0])[pageIdx] );
 	}

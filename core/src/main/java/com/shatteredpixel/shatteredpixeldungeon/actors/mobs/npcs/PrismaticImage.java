@@ -92,7 +92,10 @@ public class PrismaticImage extends NPC {
 		}
 		
 		if ( hero == null ){
-			hero = (Hero) Actor.findById(heroID);
+			Actor target = Actor.findById(heroID);
+			if ( target instanceof Hero ) {
+				hero = (Hero) target;
+			}
 			if ( hero == null ){
 				destroy();
 				sprite.die();

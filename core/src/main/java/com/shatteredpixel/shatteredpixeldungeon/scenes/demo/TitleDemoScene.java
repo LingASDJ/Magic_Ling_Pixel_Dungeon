@@ -34,36 +34,37 @@ import com.shatteredpixel.shatteredpixeldungeon.effects.BadgeBanner;
 import com.shatteredpixel.shatteredpixeldungeon.effects.BannerSprites;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Fireball;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Flare;
+import com.shatteredpixel.shatteredpixeldungeon.items.Ankh;
 import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.KindOfWeapon;
-import com.shatteredpixel.shatteredpixeldungeon.items.Ankh;
 import com.shatteredpixel.shatteredpixeldungeon.items.Stylus;
 import com.shatteredpixel.shatteredpixeldungeon.items.TengusMask;
 import com.shatteredpixel.shatteredpixeldungeon.items.Waterskin;
-import com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb;
-import com.shatteredpixel.shatteredpixeldungeon.items.bags.HerbBag;
-import com.shatteredpixel.shatteredpixeldungeon.items.bags.MagicalHolster;
-import com.shatteredpixel.shatteredpixeldungeon.items.bags.VelvetPouch;
-import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing;
-import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfUpgrade;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.legend.MoonDao;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.spdtomlpd.CursedBlade;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.spdtomlpd.DenorScythe;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.Artifact;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.CloakOfShadows;
+import com.shatteredpixel.shatteredpixeldungeon.items.bags.HerbBag;
+import com.shatteredpixel.shatteredpixeldungeon.items.bags.MagicalHolster;
+import com.shatteredpixel.shatteredpixeldungeon.items.bags.VelvetPouch;
+import com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.Ring;
+import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfUpgrade;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.Wand;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfTransfusion;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.SpiritBow;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.legend.MoonDao;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.spdtomlpd.CursedBlade;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.spdtomlpd.DenorScythe;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon;
+import com.shatteredpixel.shatteredpixeldungeon.journal.Journal;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
-import com.shatteredpixel.shatteredpixeldungeon.levels.PrisonBossLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.LevelRules;
+import com.shatteredpixel.shatteredpixeldungeon.levels.PrisonBossLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition;
 import com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica;
@@ -72,7 +73,8 @@ import com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp;
 import com.shatteredpixel.shatteredpixeldungeon.multiplayer.MpLobbyScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.AboutSelectScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.BackupSaveScene;
-import com.shatteredpixel.shatteredpixeldungeon.scenes.ChangesScene;
+import com.shatteredpixel.shatteredpixeldungeon.scenes.CollectRankingsScene;
+import com.shatteredpixel.shatteredpixeldungeon.scenes.CrashReportScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.InterlevelScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.JournalScene;
@@ -91,6 +93,7 @@ import com.shatteredpixel.shatteredpixeldungeon.sprites.HeroSkins;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.HeroSprite;
 import com.shatteredpixel.shatteredpixeldungeon.tiles.DungeonTilemap;
 import com.shatteredpixel.shatteredpixeldungeon.ui.EndButton;
+import com.shatteredpixel.shatteredpixeldungeon.ui.GameLog;
 import com.shatteredpixel.shatteredpixeldungeon.ui.IconButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Icons;
 import com.shatteredpixel.shatteredpixeldungeon.ui.QuickSlotButton;
@@ -98,6 +101,7 @@ import com.shatteredpixel.shatteredpixeldungeon.ui.RenderedTextBlock;
 import com.shatteredpixel.shatteredpixeldungeon.ui.StatusPane;
 import com.shatteredpixel.shatteredpixeldungeon.ui.StyledButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Window;
+import com.shatteredpixel.shatteredpixeldungeon.update.MLChangesButton;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndBag;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndHardNotification;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndMessage;
@@ -242,6 +246,9 @@ public class TitleDemoScene extends GameScene {
 	// 试玩换层过渡中，避免重复触发
 	private static boolean switchingLevel;
 
+	// 换层黑场（后台恢复时需要清理，避免残留黑屏）
+	private ColorBlock levelSwitchFade;
+
 	/**
 	 * 试玩换层/死亡重置：先淡出到黑，再重建演示场景，再让新场景自行淡入。
 	 * 这样上下楼不会瞬间整页切换（闪白/贴图错），观感更接近“背景切换”。
@@ -260,7 +267,7 @@ public class TitleDemoScene extends GameScene {
 	}
 
 	private void fadeOutAndSwitch() {
-		ColorBlock fade = new ColorBlock(PixelScene.uiCamera.width, PixelScene.uiCamera.height, 0xFF000000) {
+		levelSwitchFade = new ColorBlock(PixelScene.uiCamera.width, PixelScene.uiCamera.height, 0xFF000000) {
 			private float time;
 
 			@Override
@@ -271,15 +278,16 @@ public class TitleDemoScene extends GameScene {
 				am = t;
 				if (t >= 1f) {
 					killAndErase();
+					levelSwitchFade = null;
 					switchingLevel = false;
 					// 普通 switchScene：新场景创建后会自己 fadeIn（黑场淡入）
 					ShatteredPixelDungeon.switchScene(TitleDemoScene.class);
 				}
 			}
 		};
-		fade.camera = PixelScene.uiCamera;
-		fade.am = 0f;
-		addToFront(fade);
+		levelSwitchFade.camera = PixelScene.uiCamera;
+		levelSwitchFade.am = 0f;
+		addToFront(levelSwitchFade);
 	}
 
 	/**
@@ -327,6 +335,9 @@ public class TitleDemoScene extends GameScene {
 		// 联机缓存清理、每日挑战恢复、挑战锁定修复、昼夜模式与 NTP 联网时间校验
 		// （Gift 礼包码与英雄选择页都依赖 TitleScene 的 NTP 校验结果）
 		try {
+			// 节日/活动检测只依赖本地时间，先于任何联网校验初始化，
+			// 避免离线或 NTP 校验失败时活动板/节日内容一直为空
+			Gregorian.refreshIfNeeded();
 			Mp.get().cleanupMultiplayerStorageOnStartup();
 			DailyConfig.restoreIfNeeded();
 			Dungeon.clearNextInitRules();
@@ -497,15 +508,25 @@ public class TitleDemoScene extends GameScene {
 			GameScene.endActorThread();
 		} catch (Throwable ignored) {
 		}
+
+		// 真正离开演示（返回主界面/进入正式游戏）时清空演示日志；
+		// 演示内部换层时 pendingDepth >= 0，保留日志
+		if (pendingDepth < 0) {
+			try {
+				GameLog.clearAll();
+			} catch (Throwable ignored) {
+			}
+		}
 		// 离开演示：恢复世界音效
 		Sample.muteWorldSounds = false;
-		GameScene.demoMode = false;
+		// 注意：demoMode 必须保持 true 直到 super.destroy() 结束。
+		// GameScene.destroy() 里会调用 Journal.saveGlobal()/Badges.saveGlobal()，
+		// 提前置回 false 会让它们用演示世界的图鉴/徽章内存状态覆盖真实存档，
+		// 表现为"图鉴被重置"。
 		GameScene.demoBuffImmune = false;
 		GameScene.demoAllHostile = false;
 		GameScene.demoCameraLocked = false;
 		GameScene.demoPlayerInControl = false;
-		// 演示世界不修改真实图鉴（Bestiary 在 demoMode 下忽略记录），
-		// 因此这里不再重置/重载 Journal，避免图鉴被误清空
 		try {
 			Badges.resetForReload();
 			Badges.loadGlobal();
@@ -515,6 +536,35 @@ public class TitleDemoScene extends GameScene {
 		// super.destroy() 内部已确认 Actor 线程停止，此时清空借用的 Dungeon 状态才安全
 		Dungeon.level = null;
 		Dungeon.depth = 0;
+		// 演示期间 Catalog/Document 可能记录过临时内容，退出后丢弃内存状态，
+		// 重新从 journal.dat 读取真实图鉴，避免污染或误清空。
+		try {
+			Journal.resetForReload();
+			Journal.loadGlobal();
+		} catch (Throwable ignored) {
+		}
+		GameScene.demoMode = false;
+	}
+
+	@Override
+	public void onResume() {
+		super.onResume();
+		// 后台恢复：清理可能残留的换层黑场、重置相机并淡入，避免回到主界面黑屏
+		try {
+			if (levelSwitchFade != null) {
+				levelSwitchFade.killAndErase();
+				levelSwitchFade = null;
+			}
+			switchingLevel = false;
+			if (Dungeon.hero != null && Dungeon.hero.sprite != null) {
+				orbitReady = false;
+				Camera.main.zoom(cameraFollowMode ? playerZoom : demoZoom);
+				Camera.main.panFollow(Dungeon.hero.sprite, 0f);
+				orbitCamera();
+			}
+			fadeIn();
+		} catch (Throwable ignored) {
+		}
 	}
 
 	/** 玩家首次介入后，演示世界恢复正常的游戏规则，AI 也不再接管。 */
@@ -604,7 +654,8 @@ public class TitleDemoScene extends GameScene {
 							} else if (Badges.isUnlocked(Badges.Badge.VICTORY) && Random.Int(10) == 1 && !Reusable) {
 								Reusable = true;
 							}
-							Gregorian.LunarCheckDate();
+							/**农历计算（网络校验通过后确保节日数据为当天）*/
+							Gregorian.refreshIfNeeded();
 						} else if (!NTP_ERROR) {
 							NTP_ERROR = true;
 						}
@@ -2278,6 +2329,23 @@ public class TitleDemoScene extends GameScene {
 		}
 	}
 
+	public static class ErrorsButton extends IconButton {
+
+		public  ErrorsButton() {
+			super(Icons.WARNING.get());
+
+			width = 20;
+			height = 20;
+		}
+
+
+
+		@Override
+		protected void onClick() {
+			ShatteredPixelDungeon.switchNoFade( CrashReportScene.class );
+		}
+	}
+
 	private void buildTitleUi() {
 		titleUi = new Group();
 		titleUi.camera = PixelScene.uiCamera;
@@ -2446,6 +2514,11 @@ public class TitleDemoScene extends GameScene {
 			protected void onClick() {
 				ShatteredPixelDungeon.switchNoFade(RankingsScene.class);
 			}
+			@Override
+			protected boolean onLongClick() {
+				ShatteredPixelDungeon.switchNoFade(CollectRankingsScene.class);
+				return false;
+			}
 		};
 		btnRankings.icon(new Image(Icons.get(Icons.RANKINGS)));
 		titleTopButtons.add(btnRankings);
@@ -2485,7 +2558,7 @@ public class TitleDemoScene extends GameScene {
 		titleTopButtons.add(btnSaves);
 
 		// 只有图标的按钮（参考老界面的 ErrorsButton）：错误日志
-		TitleScene.ErrorsButton btnErrors = new TitleScene.ErrorsButton();
+		ErrorsButton btnErrors = new ErrorsButton();
 		titleTopButtons.add(btnErrors);
 
 		// 只有图标的按钮：致谢
@@ -2493,11 +2566,6 @@ public class TitleDemoScene extends GameScene {
 			@Override
 			protected void onClick() {
 				ShatteredPixelDungeon.switchNoFade(ThanksScene.class);
-			}
-
-			@Override
-			protected String hoverText() {
-				return Messages.titleCase(Messages.get(TitleScene.class, "support"));
 			}
 		};
 		titleTopButtons.add(btnThanks);
@@ -2562,11 +2630,7 @@ public class TitleDemoScene extends GameScene {
 		btnTexture.icon(new Image(Icons.get(Icons.DISPLAY)));
 		titleUi.add(btnTexture);
 
-		StyledButton btnChanges = new StyledButton(GREY_TR, Messages.get(TitleScene.class, "changes"), smallFont) {
-			@Override
-			protected void onClick() {
-				ShatteredPixelDungeon.switchNoFade(ChangesScene.class);
-			}
+		MLChangesButton btnChanges = new MLChangesButton(GREY_TR, Messages.get(TitleScene.class, "changes"),smallFont){
 		};
 		btnChanges.icon(new Image(Icons.get(Icons.CHANGES)));
 		titleUi.add(btnChanges);
@@ -2621,7 +2685,7 @@ public class TitleDemoScene extends GameScene {
 
 		// 底行右侧的图标按钮占位在版本号左侧，见下方布局
 
-		BitmapText seedLabel = new BitmapText("SEED", PixelScene.pixelFont);
+		BitmapText seedLabel = new BitmapText("R", PixelScene.pixelFont);
 		seedLabel.measure();
 		seedLabel.alpha(0.45f);
 		seedLabel.x = 4;
@@ -2643,12 +2707,8 @@ public class TitleDemoScene extends GameScene {
 		version.y = h - version.height() - 2;
 		titleUi.add(version);
 
-		// 错误日志 / 致谢：只有图标，放在版本号左边
-		float iconY = h - iconSize - 2f;
-		float iconX2 = version.x - 16f - iconSize;
-		float iconX1 = iconX2 - iconGap - iconSize;
-		btnErrors.setRect(iconX1, iconY, iconSize, iconSize);
-		btnThanks.setRect(iconX2, iconY, iconSize, iconSize);
+		btnErrors.setRect(btnTexture.left(), btnTexture.bottom()+4, iconSize, iconSize);
+		btnThanks.setRect(btnTexture.right()-4, btnTexture.bottom()+4, iconSize, iconSize);
 
 		EndButton exit = new EndButton();
 		exit.setPos(w - exit.width(), 0);

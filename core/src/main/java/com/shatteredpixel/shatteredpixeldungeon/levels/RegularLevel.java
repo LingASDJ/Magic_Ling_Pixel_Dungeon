@@ -306,7 +306,7 @@ public abstract class RegularLevel extends Level {
 			initRooms.add(new NxhyShopRoom());
 		}
 
-		if(depth == 9 && chinaHoliday == ChinaHoliday.MSJ && Challenges.activeChallenges()<=12 && Random.Float()>0.55f) {
+		if(depth == 9 && holiday == WestHoliday.XMAS && Challenges.activeChallenges()<=12 && Random.Float()>0.55f) {
 			initRooms.add(new PeachGodBlessRoom());
 		}
 
@@ -740,7 +740,7 @@ public abstract class RegularLevel extends Level {
 				//base mimic chance is 1/20, regular chest is 4/20
 				// so each +1x mimic spawn rate converts to a 25% chance here
 
-				if (RegularLevel.chinaHoliday == ChinaHoliday.MSJ && Random.Float() > 0.9f){
+				if (RegularLevel.holiday == WestHoliday.XMAS && Random.Float() > 0.9f){
 					mobs.add(Mimic.spawnAt(cell, GreenDiamndMimic.class, toDrop));
 					continue;
 				}
@@ -769,7 +769,7 @@ public abstract class RegularLevel extends Level {
 
 				float mimicChance = 1/10f * MimicTooth.mimicChanceMultiplier();
 				if (Dungeon.depth > 1 && Random.Float() < mimicChance && findMob(cell) == null){
-					if (RegularLevel.chinaHoliday == ChinaHoliday.MSJ && Random.Float() > 0.9f){
+					if (RegularLevel.holiday == WestHoliday.XMAS && Random.Float() > 0.9f){
 						mobs.add(Mimic.spawnAt(cell, GreenDiamndMimic.class, toDrop));
 					} else {
 						mobs.add(Mimic.spawnAt(cell, GoldenMimic.class, toDrop));
