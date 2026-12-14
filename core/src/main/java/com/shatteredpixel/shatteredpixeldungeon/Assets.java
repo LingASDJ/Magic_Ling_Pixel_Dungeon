@@ -1098,6 +1098,8 @@ public class Assets {
 
 		public static final String GALAXYLINK	   = "sprites/stellar_covenant.png";
 
+		public static final String HUNTER_CHRIS	   = "sprites/hunter_chris.png";
+		public static final String CHRIS_GIFT	   = "sprites/chris_gift.png";
 		public static final String SUCCUBUS_QUEEN	= "sprites/succubus_queen.png";
 		public static final String IFE_SCORPIO	= "sprites/ife_scriopi.png";
 		public static final String SCORPIO	= "sprites/scorpio.png";

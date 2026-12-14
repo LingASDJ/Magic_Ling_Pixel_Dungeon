@@ -226,6 +226,7 @@ public class ItemSpriteSheet {
     public static final int RICE_LIQUOR     = CONTAINERS+11;
 
     public static final int EASTER_EGG     = CONTAINERS+14;
+    public static final int CHRIS_GIFT     = CONTAINERS+15; // items.png 的 xy(16, 3)
 
     static{
         assignItemRect(BONES,           14, 11);
@@ -242,6 +243,7 @@ public class ItemSpriteSheet {
         assignItemRect(RICE_LIQUOR,      15,16);
 
         assignItemRect(EASTER_EGG,       12,14);
+        assignItemRect(CHRIS_GIFT,       16,16);
     }
 
     private static final int MISC_CONSUMABLE =                              xy(1, 4);   //16 slots

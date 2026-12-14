@@ -112,6 +112,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.ExoticPotio
 import com.shatteredpixel.shatteredpixeldungeon.items.props.Prop;
 import com.shatteredpixel.shatteredpixeldungeon.items.quest.BlessingNecklace;
 import com.shatteredpixel.shatteredpixeldungeon.items.quest.CeremonialCandle;
+import com.shatteredpixel.shatteredpixeldungeon.items.quest.ChrisGiftItem;
 import com.shatteredpixel.shatteredpixeldungeon.items.quest.CorpseDust;
 import com.shatteredpixel.shatteredpixeldungeon.items.quest.CrivusFruitsFlake;
 import com.shatteredpixel.shatteredpixeldungeon.items.quest.DevItem.CrystalLing;
@@ -424,6 +425,7 @@ public class SpawnMisc extends TestItem {
             miscList.add(ArcaneResin.class);
             miscList.add(Embers.class);
             miscList.add(CorpseDust.class);
+            miscList.add(ChrisGiftItem.class);
             miscList.add(PotionOfNoWater.class);
             miscList.add(PotionOfLightningShiled.class);
             miscList.add(MIME.GOLD_ONE.class);
