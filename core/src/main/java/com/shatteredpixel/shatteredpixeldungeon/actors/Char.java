@@ -425,7 +425,7 @@ public abstract class Char extends Actor {
 		// 隐身偷袭必中,武僧专注必闪,必闪大于必中,
 		// 攻方骰修正:祝福1.25倍,地狱犬祝福1.5倍,心魔损伤大于50的0.7倍,幻惑0.8倍,恍惚0.5倍,精英怪系数修正,水晶诅咒修正
 		// 防方骰修正:祝福1.25倍,幻惑0.8倍,恍惚0.5倍,精英怪/精英英雄系数修正,雪貂护符闪避倍率修正,水晶诅咒修正修正
-		else if (hit( this, enemy, accMulti, false )) {
+		else if (hit( this, enemy, accMulti, false, type )) {
 			// dr:damage reduction , 护甲减免 , 调用受击方由受击方掷出
 			int dr = Math.round(enemy.drRoll() * AscensionChallenge.statModifier(enemy));
 			// 英雄(玩家)专属判定
@@ -768,19 +768,33 @@ public abstract class Char extends Actor {
 		Talent.applyPendingPhantomFlash(this);
 	}
 
-
-	final public static boolean hit( Char attacker, Char defender, boolean magic ) {
+	final public static boolean hit(Char attacker, Char defender, boolean magic) {
 		return hit(attacker, defender, magic ? 2f : 1f, magic);
 	}
 
+	public static boolean hit(Char attacker, Char defender, float accMulti, boolean magic) {
+		return hit(attacker, defender, accMulti, magic, magic ? DamageType.MAGIC : null);
+	}
 	private static int hitMissIcon = -1;
 
-	public static boolean hit( Char attacker, Char defender, float accMulti, boolean magic ) {
+	public static boolean hit(Char attacker, Char defender, float accMulti, boolean magic, DamageType type) {
 		float acuStat = attacker.attackSkill( defender );
 		float defStat = defender.defenseSkill( attacker );
 		// 打断玩家动作
 		if (defender instanceof Hero && ((Hero) defender).damageInterrupt){
 			((Hero) defender).interrupt();
+		}
+		// 奥法剑圣识破优先于普通闪避判定
+		if (attacker != defender && defender instanceof Hero && ((Hero) defender).triggerSwordInsight()) {
+			hitMissIcon = -1;
+			return false;
+		}
+		// 振刀同样优先于普通闪避判定
+		if (attacker != defender
+				&& defender instanceof Hero
+				&& ((Hero) defender).triggerSwordParry(attacker, type)) {
+			hitMissIcon = -1;
+			return false;
 		}
 		// "attacker.invisible > 0"表示攻击者处于隐身状态,
 		// "attacker.canSurpriseAttack()"默认为true,表示能够偷袭

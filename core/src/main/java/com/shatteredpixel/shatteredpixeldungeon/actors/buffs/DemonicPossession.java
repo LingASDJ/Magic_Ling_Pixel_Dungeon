@@ -50,8 +50,7 @@ public class DemonicPossession extends FlavourBuff {
         }
 
         if (drainPoints > 0) {
-            int drain = 2 * drainPoints;
-            target.damage(drain, this, Char.DamageType.REAL);
+            target.damage(drainPoints, this, Char.DamageType.REAL);
             Hero hero = Dungeon.hero;
             if (hero != null) {
                 int heal = drainPoints <= 2 ? 1 : 2;
@@ -76,7 +75,7 @@ public class DemonicPossession extends FlavourBuff {
 
     @Override
     public int icon() {
-        return BuffIndicator.HEX;
+        return BuffIndicator.DEMONIC_POSSESSION;
     }
 
     @Override

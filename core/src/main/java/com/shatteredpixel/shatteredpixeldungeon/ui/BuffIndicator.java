@@ -199,6 +199,8 @@ public class BuffIndicator extends Component {
 	public static final int SWORD_WILL = 173;
 	public static final int SWORD_ULTIMATE = 174;
 	public static final int OVERLIMIT_FORM = 175;
+	public static final int MAGIC_POWER_ICE_MAGIC = 176;
+	public static final int DEMONIC_POSSESSION = 177;
 
 	public static final int SIZE_SMALL = 7;
 	public static final int SIZE_LARGE = 16;

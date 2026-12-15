@@ -3,7 +3,6 @@ package com.shatteredpixel.shatteredpixeldungeon.actors.hero.spellsoword;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.BrokenArmor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Chill;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Paralysis;
@@ -11,7 +10,9 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Weakness;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mimic;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
+import com.shatteredpixel.shatteredpixeldungeon.custom.buffs.ZeroDefense;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.ImperialExorcism;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.CellSelector;
@@ -227,11 +228,15 @@ public class SwordMoves {
 
                 Char target = firstEnemyOnPath(hero, cell);
                 // 澪一的攻击距离等于英雄当前近战攻击距离
-                if (index == MIO
-                        && target != null
-                        && !hero.canAttack(target)) {
-                    GLog.w(Messages.get(SwordMoves.class, "mio_out_of_range"));
-                    return;
+                // 澪一必须有一个合法目标；没有目标时不进入 cast，避免白扣剑意和魔力
+                if (index == MIO) {
+                    if (target == null) {
+                        return;
+                    }
+                    if (!hero.canAttack(target)) {
+                        GLog.w(Messages.get(SwordMoves.class, "mio_out_of_range"));
+                        return;
+                    }
                 }
                 int attackPos = target == null ? cell : target.pos;
 
@@ -261,8 +266,9 @@ public class SwordMoves {
         int will = (int) willBuff.getWill();
         boolean ultimate = isUltimate(hero);
 
-        // 剑招在结算前消耗全部剑意（奥义期间锁定为最大值，不消耗）
-        if (!ultimate) {
+        boolean consumeWill = index != INSIGHT && index != PARRY;
+        // 识破、振刀只消耗魔力，不消耗剑意
+        if (!ultimate && consumeWill) {
             willBuff.spendAll();
         }
 
@@ -415,7 +421,7 @@ public class SwordMoves {
                 total += hpCost;
                 int duration = frostAshDebuffDuration(ultimate);
                 Buff.affect(mob, Weakness.class, duration);
-                Buff.affect(mob, BrokenArmor.class, duration);
+                Buff.affect(mob, ZeroDefense.class, duration);
                 Buff.affect(mob, Paralysis.class, duration);
                 Buff.affect(mob, Chill.class, duration);
                 Splash.at(mob.pos, 0x6B0F1A, 8);
@@ -445,7 +451,7 @@ public class SwordMoves {
                         Ballistica.PROJECTILE);
         for (int c : beam.subPath(1, beam.dist)) {
             Char ch = Actor.findChar(c);
-            if (ch != null && ch != hero && ch.alignment == Char.Alignment.ENEMY) {
+            if (ch != null && ch != hero && (ch.alignment == Char.Alignment.ENEMY || (ch instanceof Mimic && ch.alignment == Char.Alignment.NEUTRAL))) {
                 return ch;
             }
         }

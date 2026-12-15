@@ -112,6 +112,8 @@ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.BloodthirstyT
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.IceFishSword;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.LifeTreeSword;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.thanks.GrilledHerring;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.AutoFlyBlade;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.HuntingFlyBlade;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.plants.AikeLaier;
@@ -429,6 +431,10 @@ public class QuickRecipe extends Component {
  				result.add(new QuickRecipe( new FlareBullet.Recipe(),
 						new ArrayList<Item>(Arrays.asList(new PotionOfLiquidFlame(), new UnstableBrew(), new PotionOfLevitation())),
 						new FlareBullet()));
+				result.add(null);
+				result.add(null);
+				result.add(new QuickRecipe(new HuntingFlyBlade.Recipe()));
+				result.add(new QuickRecipe(new AutoFlyBlade.Recipe()));
 				return result;
 			case 7:
 				result.add(new QuickRecipe(new UnstableBrew.Recipe(), new ArrayList<>(Arrays.asList(new Potion.PlaceHolder(), new  Plant.Seed.PlaceHolder())), new UnstableBrew()));
