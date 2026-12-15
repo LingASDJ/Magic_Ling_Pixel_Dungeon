@@ -1441,6 +1441,8 @@ public class GameScene extends PixelScene {
 					}
 				}
 			}
+			// 魂火灵视：只把魂火周围 3x3 标为已探索（迷雾变暗不遮挡），不写 heroFOV。
+			Mp.get().updateSoulEmberRevealVisibility();
 		}
 	}
 

@@ -214,7 +214,7 @@ public class DwarfKing extends Boss {
 					spend(3 * TICK);
 					summonsMade += 2;
 					return true;
-				} else if (shielding() <= 300 && summonsMade < 12){
+				} else if (shielding() <= HT * 2 / 3 && summonsMade < 12){
 					if (summonsMade == 6) {
 						sprite.centerEmitter().start(Speck.factory(Speck.SCREAM), 0.4f, 2);
 						Sample.INSTANCE.play(Assets.Sounds.CHALLENGE);
@@ -230,7 +230,7 @@ public class DwarfKing extends Boss {
 					summonsMade += 3;
 					spend(3*TICK);
 					return true;
-				} else if (shielding() <= 150 && summonsMade < 18) {
+				} else if (shielding() <= HT / 3 && summonsMade < 18) {
 					if (summonsMade == 12) {
 						sprite.centerEmitter().start(Speck.factory(Speck.SCREAM), 0.4f, 2);
 						Sample.INSTANCE.play(Assets.Sounds.CHALLENGE);
@@ -266,7 +266,7 @@ public class DwarfKing extends Boss {
 					spend(3 * TICK);
 					summonsMade++;
 					return true;
-				} else if (shielding() <= 200 && summonsMade < 8) {
+				} else if (shielding() <= HT * 2 / 3 && summonsMade < 8) {
 					if (summonsMade == 4) {
 						sprite.centerEmitter().start(Speck.factory(Speck.SCREAM), 0.4f, 2);
 						Sample.INSTANCE.play(Assets.Sounds.CHALLENGE);
@@ -280,7 +280,7 @@ public class DwarfKing extends Boss {
 					summonsMade++;
 					spend(TICK);
 					return true;
-				} else if (shielding() <= 100 && summonsMade < 12) {
+				} else if (shielding() <= HT / 3 && summonsMade < 12) {
 					sprite.centerEmitter().start(Speck.factory(Speck.SCREAM), 0.4f, 2);
 					Sample.INSTANCE.play(Assets.Sounds.CHALLENGE);
 					yell(Messages.get(this, "wave_3"));
@@ -456,6 +456,20 @@ public class DwarfKing extends Boss {
 		}
 	}
 
+	/** 第一阶段结束血量阈值：随当前 HT 等比缩放（联机按人数放大血量后阈值同样放大）。 */
+	private int phaseOneThreshold() {
+		if (Dungeon.isChallenged(Challenges.STRONGER_BOSSES)) {
+			return Math.max(1, Math.round(HT * (100f / 450f)));
+		}
+		return Math.max(1, Math.round(HT * (50f / 300f)));
+	}
+
+	/** 每次 KingDamager 对矮人国王造成的伤害：HT/12（梦魇 HT/18），向上取整保证分波护盾比例不因舍入卡住。 */
+	static int kingDamagerDamage(int maxHp) {
+		int denom = Dungeon.isChallenged(Challenges.STRONGER_BOSSES) ? 18 : 12;
+		return Math.max(1, (maxHp + denom - 1) / denom);
+	}
+
 	@Override
 	public void damage(int dmg, Object src, DamageType type) {
 		//hero counts as unarmed if they aren't attacking with a weapon and aren't benefiting from force
@@ -493,8 +507,9 @@ public class DwarfKing extends Boss {
 			int dmgTaken = preHP - HP;
 			abilityCooldown -= dmgTaken/8f;
 			summonCooldown -= dmgTaken/8f;
-			if (HP <= (Dungeon.isChallenged(Challenges.STRONGER_BOSSES) ? 100 : 50)) {
-				HP = (Dungeon.isChallenged(Challenges.STRONGER_BOSSES) ? 100 : 50);
+			int phase1Hp = phaseOneThreshold();
+			if (HP <= phase1Hp) {
+				HP = phase1Hp;
 				sprite.showStatus(CharSprite.POSITIVE, Messages.get(this, "invulnerable"));
 				ScrollOfTeleportation.appear(this, NewCityBossLevel.throne);
 				properties.add(Property.IMMOVABLE);
@@ -731,11 +746,7 @@ public class DwarfKing extends Boss {
 					Char ch = Actor.findChar(pos);
 					ch.damage(Random.NormalIntRange(20, 40), this);
 					if (((DwarfKing)target).phase == 2){
-						if (Dungeon.isChallenged(Challenges.STRONGER_BOSSES)){
-							target.damage(target.HT/18, new KingDamager());
-						} else {
-							target.damage(target.HT/12, new KingDamager());
-						}
+						target.damage(kingDamagerDamage(target.HT), new KingDamager());
 					}
 					if (!ch.isAlive() && ch == Dungeon.hero) {
 						Dungeon.fail(DwarfKing.class);
@@ -807,8 +818,7 @@ public class DwarfKing extends Boss {
 			super.detach();
 			for (Mob m : Dungeon.level.mobs.toArray(new Mob[0])){
 				if (m instanceof DwarfKing){
-					int damage = m.HT / (Dungeon.isChallenged(Challenges.STRONGER_BOSSES) ? 18 : 12);
-					m.damage(damage, this);
+					m.damage(kingDamagerDamage(m.HT), this);
 				}
 			}
 		}

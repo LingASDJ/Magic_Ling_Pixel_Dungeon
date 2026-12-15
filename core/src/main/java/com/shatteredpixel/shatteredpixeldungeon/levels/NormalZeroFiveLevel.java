@@ -715,6 +715,7 @@ public class NormalZeroFiveLevel extends Level {
 
     @Override
     public boolean activateTransition(Hero hero, LevelTransition transition) {
+        if (com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp.get().tryJoinSpecialBossVote(transition)) return false;
         if (com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp.get().tryJoinModeVote(transition)) return false;
         if (transition.type == LevelTransition.Type.BRANCH_ENTRANCE) {
             TimekeepersHourglass.timeFreeze timeFreeze = Dungeon.hero.buff(TimekeepersHourglass.timeFreeze.class);
