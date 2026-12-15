@@ -2,16 +2,13 @@ package com.shatteredpixel.shatteredpixeldungeon.actors.hero.spellsoword;
 
 import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.hero;
 
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ArtifactRecharge;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Barrier;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.FlavourBuff;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Recharging;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.*;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
+import com.shatteredpixel.shatteredpixeldungeon.sprites.CharSprite;
 import com.shatteredpixel.shatteredpixeldungeon.ui.ActionIndicator;
 import com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator;
 import com.shatteredpixel.shatteredpixeldungeon.ui.HeroIcon;
@@ -110,19 +107,48 @@ public class MagicPower extends Buff implements ActionIndicator.Action {
         // 天赋‘废能利用’：消耗魔力时获得永久护盾，可累计但有上限（维持超魔武装时不触发）
         if (hero != null && hero.hasTalent(Talent.SHIELD_POWER)
                 && hero.buff(OverlimitForm.class) == null
-                && hero.buff(MagicPowerShieldDelay.class) == null){
+                && hero.buff(MagicPowerShieldDelay.class) == null) {
             int points = hero.pointsInTalent(Talent.SHIELD_POWER);
             float multiplier = points >= 2 ? 1.5f : 1f;
             int cap = points >= 2 ? 15 : 10;
-            Barrier barrier = hero.buff(Barrier.class);
-            int current = barrier == null ? 0 : barrier.shielding();
-            int add = Math.min((int)(value * multiplier), cap - current);
-            if (add > 0) {
-                Buff.affect(hero, Barrier.class).setShield(current + add);
-            }
+            MagicWasteShield shield = hero.buff(MagicWasteShield.class);
+            int current = shield == null ? 0 : shield.shielding();
+            int add = Math.min((int) (value * multiplier), cap - current);
+            if (add > 0) {Buff.affect(hero, MagicWasteShield.class).incShield(add);}
             Buff.affect(hero, MagicPowerShieldDelay.class, points >= 2 ? 5f : 10f);
         }
 
+    }
+    //废能利用的永久护盾类
+    public static class MagicWasteShield extends ShieldBuff {
+
+        {
+            type = buffType.POSITIVE;
+        }
+
+        @Override
+        public int icon() {
+            return BuffIndicator.ARMOR;
+        }
+        @Override
+        public String iconTextDisplay() {
+            return Integer.toString(shielding());
+        }
+        @Override
+        public String desc() {
+            return Messages.get(this, "desc", shielding());
+        }
+        @Override
+        public void fx(boolean on) {
+            if (target == null || target.sprite == null) {
+                return;
+            }
+            if (on) {
+                target.sprite.add(CharSprite.State.SHIELDED);
+            } else if (target.shielding() == 0) {
+                target.sprite.remove(CharSprite.State.SHIELDED);
+            }
+        }
     }
 
     /// 增加魔力方法，value表示增加的魔力值，beyondLimit表示能否超过上限
@@ -388,8 +414,7 @@ public class MagicPower extends Buff implements ActionIndicator.Action {
 
         @Override
         public int icon() {
-            // 正式图标暂缺，使用现有冰霜图标作为占位
-            return BuffIndicator.FROST;
+            return BuffIndicator.MAGIC_POWER_ICE_MAGIC;
         }
 
         @Override

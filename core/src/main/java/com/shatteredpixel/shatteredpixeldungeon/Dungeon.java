@@ -67,7 +67,6 @@ import com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion;
 import com.shatteredpixel.shatteredpixeldungeon.items.quest.SmallLightHeader;
 import com.shatteredpixel.shatteredpixeldungeon.items.rings.Ring;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.Scroll;
-import com.shatteredpixel.shatteredpixeldungeon.items.thanks.CelestialBrush;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfRegrowth;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfSun;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfWarding;
@@ -742,24 +741,7 @@ public class Dungeon {
 			}
 		}
 
-		LighS lights = hero.buff( LighS.class );
-		Light light = hero.buff( Light.class );
-		MagicTorch.MagicLight magicLight = hero.buff( MagicTorch.MagicLight.class );
-
-		if(lights != null){
-			hero.viewDistance = Math.max( LighS.DISTANCE, level.viewDistance );
-		} else if(light != null) {
-			hero.viewDistance = Math.max(Light.DISTANCE, level.viewDistance);
-		} else if(magicLight != null){
-			hero.viewDistance = Math.max( MagicTorch.MagicLight.DISTANCE, level.viewDistance );
-		} else {
-			hero.viewDistance = level.viewDistance;
-		}
-
-		// ===== CelestialBrush天界画笔诅咒，视野下降1格 =====
-		if (CelestialBrush.isEquippedAndCursed()) {
-			hero.viewDistance -= 1;
-		}
+		hero.refreshViewDistance();
 
 		hero.clearPendingActionsForLevelSwitch();
 		LevelSwitchListener.onLevelSwitch();

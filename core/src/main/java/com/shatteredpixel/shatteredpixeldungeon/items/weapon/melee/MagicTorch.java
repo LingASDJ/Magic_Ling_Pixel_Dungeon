@@ -127,7 +127,11 @@ public class MagicTorch extends MeleeWeapon {
 
         @Override
         public void detach() {
-            target.viewDistance = Dungeon.level.viewDistance;
+            if (Dungeon.level != null && Dungeon.hero != null && target == Dungeon.hero) {
+                Dungeon.hero.refreshViewDistance();
+            } else {
+                target.viewDistance = Dungeon.level.viewDistance;
+            }
             Dungeon.observe();
             super.detach();
         }
@@ -139,7 +143,11 @@ public class MagicTorch extends MeleeWeapon {
         public boolean attachTo( Char target ) {
             if (super.attachTo( target )) {
                 if (Dungeon.level != null) {
-                    target.viewDistance = Math.max( Dungeon.level.viewDistance, DISTANCE );
+                    if (Dungeon.hero != null && target == Dungeon.hero) {
+                        Dungeon.hero.refreshViewDistance();
+                    } else {
+                        target.viewDistance = Math.max( Dungeon.level.viewDistance, DISTANCE );
+                    }
                     Dungeon.observe();
                 }
                 return true;
