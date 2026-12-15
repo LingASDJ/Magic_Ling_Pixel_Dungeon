@@ -57,7 +57,10 @@ import com.shatteredpixel.shatteredpixeldungeon.items.bags.VelvetPouch;
 import com.shatteredpixel.shatteredpixeldungeon.items.bombs.Bomb;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.SmallRation;
 import com.shatteredpixel.shatteredpixeldungeon.items.lightblack.OilPotion;
-import com.shatteredpixel.shatteredpixeldungeon.items.potions.*;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.AlcoholMixture;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.BottledMarigoldWine;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfNoWater;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.brews.BlizzardBrew;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.brews.CausticBrew;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.brews.InfernalBrew;
@@ -66,7 +69,6 @@ import com.shatteredpixel.shatteredpixeldungeon.items.potions.elixirs.WaterSoul;
 import com.shatteredpixel.shatteredpixeldungeon.items.quest.DogStick;
 import com.shatteredpixel.shatteredpixeldungeon.items.quest.EasterEgg;
 import com.shatteredpixel.shatteredpixeldungeon.items.quest.SakaFishSketon;
-import com.shatteredpixel.shatteredpixeldungeon.items.quest.SoulEmber;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfIdentify;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfMagicMapping;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfRemoveCurse;
@@ -87,6 +89,7 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.RegularLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
+import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.tiles.CustomTilemap;
 import com.watabou.noosa.Tilemap;
 import com.watabou.utils.Point;
@@ -101,7 +104,7 @@ public class ShopRoom extends SpecialRoom {
 	protected ArrayList<Item> itemsToSpawn;
 
 	/** 祭坛房固定尺寸（含墙）。 */
-	private static final int ALTAR_SIZE = 5;
+	private static final int ALTAR_SIZE = 7;
 	/** 祭坛房底边与商店顶边之间的墙行数。 */
 	private static final int TUNNEL_GAP = 1;
 	/** 商店右侧附加宽度：1 列间隔 + 祭坛房宽度。 */
@@ -202,12 +205,20 @@ public class ShopRoom extends SpecialRoom {
 				shop - 2, shop - 2, Terrain.EMPTY_SP );
 		Painter.fill( level, altarLeft + 1, altarTop + 1,
 				ALTAR_SIZE - 2, ALTAR_SIZE - 2, Terrain.EMPTY_SP );
+		// 祭坛房内部四角放置雕像（不可通行），中间留出十字形空地
+		Painter.set( level, altarLeft + 1, altarTop + 1, Terrain.STATUE_SP );
+		Painter.set( level, right - 1, altarTop + 1, Terrain.STATUE_SP );
+		Painter.set( level, altarLeft + 1, altarTop + ALTAR_SIZE - 2, Terrain.STATUE_SP );
+		Painter.set( level, right - 1, altarTop + ALTAR_SIZE - 2, Terrain.STATUE_SP );
 
 		// 隧道：从商店内部顶行右侧向右，再向上接入祭坛房底部中心
 		int tunnelX = altarLeft + ALTAR_SIZE / 2;
 		int tunnelY = shopTop + 1;
 		Painter.fill( level, shopRight, tunnelY, tunnelX - shopRight + 1, 1, Terrain.EMPTY );
 		Painter.fill( level, tunnelX, altarBottom, 1, tunnelY - altarBottom + 1, Terrain.EMPTY );
+		// 隧道两端连接处放置门
+		Painter.set( level, shopRight, tunnelY, Terrain.DOOR );
+		Painter.set( level, tunnelX, altarBottom, Terrain.DOOR );
 
 		placeShopkeeper( level );
 
@@ -683,6 +694,16 @@ public class ShopRoom extends SpecialRoom {
 		}
 
 		final int TEX_WIDTH = 48;
+
+		@Override
+		public String name(int tileX, int tileY) {
+			return Messages.get(this, "name");
+		}
+
+		@Override
+		public String desc(int tileX, int tileY) {
+			return Messages.get(this, "desc");
+		}
 
 		@Override
 		public Tilemap create() {
