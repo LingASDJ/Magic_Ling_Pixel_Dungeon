@@ -1,0 +1,29 @@
+name: Auto Sync Desktop and Multiplayer-Dev to MDP Android
+
+# 逻辑全部在 .github/scripts/sync-mdp-android.sh 里，本文件只负责触发。
+# 把脚本拆出去的原因：bash 不在乎缩进，粘贴时丢缩进也照样能跑；
+# 这里刻意保持极短、单行，避免 YAML 缩进被复制工具改坏。
+
+on:
+  push:
+    branches:
+      - DesktopMaster
+      - Multiplayer-Dev
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-mdp-android
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Sync
+        run: bash .github/scripts/sync-mdp-android.sh
