@@ -34,6 +34,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChampionEnemy;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Regeneration;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ShadowSight;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Slow;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.SoulEmberSight;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.SoulHunt;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Speed;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Venom;
@@ -518,8 +519,11 @@ public class Mp {
      * 156：ALTAR_EVENT（魂火祭坛复活等）。
      * 157：GOLD_GIVE 增加 kind 字段（0=金币汇款，1=炼金能量分享）；
      *      炼金炉界面新增分享炼金能量按钮。
+     * 158：投票/等待统一浮层：BOSS_STAIRS_STATE 增加 initiator/leftMs；
+     *      CROSS_READY_STATE 增加 readyNames/initiator/leftMs（30 秒倒计时、
+     *      发起者、已准备名单；超时默认取消）。
      */
-    public static final int MP_PROTOCOL_VERSION = 157;
+    public static final int MP_PROTOCOL_VERSION = 158;
 
     /** 大同步线调试日志开关：-Dmlpd.sync.debug=true。默认关闭，避免正常联机刷屏。 */
     public static final boolean SYNC_DEBUG = Boolean.getBoolean("mlpd.sync.debug");
@@ -664,6 +668,9 @@ public class Mp {
         /** 对端当前血量/上限（-1=尚未收到 STATS）。 */
         volatile int hp = -1;
         volatile int ht = -1;
+        /** 对端玩家已死亡：隐藏其幽灵精灵/名牌/血条，复活或 STATS 恢复 HP>0 后清除。 */
+        volatile boolean remoteDead = false;
+        volatile long remoteDeadAt = 0L;
         /** 对端最近一次上报的完整英雄 bundle（/list 点击与放大镜查看详情用；null=尚未收到）。 */
         // skipcq: JAVA-E0027  只需引用跨线程可见：数组整体只在接收线程写入、渲染线程替换读取，元素发布后不再修改
         volatile byte[] heroInfo = null;
@@ -1752,6 +1759,10 @@ public class Mp {
         int lastWaitReady = -1;
         int lastWaitTotal = -1;
         String lastWaitMissing = "";
+        int lastWaitInitiator = Integer.MIN_VALUE;
+        /** 等待发起者（第一个点击楼梯的人）与 30 秒截止时间。 */
+        int initiator = -1;
+        long waitDeadline = 0L;
 
         CrossGroup(int bossDepth) {
             this.bossDepth = bossDepth;
@@ -1770,6 +1781,16 @@ public class Mp {
     private volatile int crossLocalWaitReady = 0;
     private volatile int crossLocalWaitTotal = 0;
     private volatile String crossLocalWaitMissing = "";
+    // 统一 Boss 楼梯等待浮层展示快照（联合对抗/异界同战共用；所有玩家都显示）
+    private volatile boolean bossWaitViewActive = false;
+    private volatile int bossWaitViewDepth = 0;
+    private volatile int bossWaitViewBranch = 0;
+    private volatile int bossWaitViewInitiator = -1;
+    private volatile long bossWaitViewDeadline = 0L;
+    private volatile int bossWaitViewReady = 0;
+    private volatile int bossWaitViewTotal = 0;
+    private volatile String bossWaitViewReadyNames = "";
+    private volatile String bossWaitViewWaitingNames = "";
     /** 等待窗口（只能在渲染线程创建/操作；其他线程通过 Game.runOnRenderThread 访问）。 */
     private volatile WndCrossBossWait crossWaitWindow = null;
     /** 本机点击楼梯时暂存的 transition，收到 CROSS_ENTER 后重新执行。 */
@@ -1804,8 +1825,10 @@ public class Mp {
     private volatile boolean crossCreatingWorld = false;
 
     // ---------------------------------------------------------------- 副本 Boss 进入投票（CROSS / COOP）
-    /** 投票时长：20 秒。 */
-    private static final long SPECIAL_BOSS_VOTE_MS = 20_000L;
+    /** 统一投票/等待倒计时：30 秒，倒计时结束默认取消。 */
+    private static final long VOTE_TIMEOUT_MS = 30_000L;
+    /** 副本 Boss 投票时长（与统一倒计时一致）。 */
+    private static final long SPECIAL_BOSS_VOTE_MS = VOTE_TIMEOUT_MS;
     /** 副本 Boss 共享血量的合成 key 基数（避免与普通层号冲突）。 */
     private static final int SPECIAL_BOSS_KEY_BASE = 100_000;
 
@@ -1860,6 +1883,13 @@ public class Mp {
     private int coopStairsDepth = 0;
     private int coopStairsBranch = 0;
     private int[] coopStairsParticipants = new int[0];
+    /** 房主：等待发起者（第一个点击楼梯的人）与 30 秒截止时间。 */
+    private int coopStairsInitiator = -1;
+    private volatile long coopStairsDeadline = 0L;
+    /** 上次播报的 COOP Boss 楼梯等待提示（去重：只在等待状态更新后播报一次）。 */
+    private int coopWaitNoticeDepth = 0;
+    private int coopWaitNoticeReady = -1;
+    private int coopWaitNoticeTotal = -1;
     /** 本机正在 Boss 楼梯等待（用于弹窗与文字）。 */
     private volatile boolean coopStairsLocalWaiting = false;
     private volatile int coopStairsLocalDepth = 0;
@@ -6066,7 +6096,13 @@ public class Mp {
                             HashSet<Integer> eligible = crossEligibleIds(depth);
                             if (eligible.contains(p.id)) {
                                 CrossGroup g = crossGroup(depth);
-                                synchronized (g) { g.ready.add(p.id); }
+                                synchronized (g) {
+                                    if (g.ready.isEmpty() || g.initiator < 0) {
+                                        g.initiator = p.id;
+                                        g.waitDeadline = System.currentTimeMillis() + VOTE_TIMEOUT_MS;
+                                    }
+                                    g.ready.add(p.id);
+                                }
                                 final int fd = depth;
                                 Game.runOnRenderThread(() -> refreshCrossWait(fd));
                             }
@@ -6078,16 +6114,33 @@ public class Mp {
                     if (role == Role.CLIENT) {
                         try {
                             CrossWaitState s = decodeCrossWaitState(data);
-                            if (crossLocalWaitDepth == s.depth) {
-                                crossLocalWaitReady = s.ready;
-                                crossLocalWaitTotal = s.total;
-                                crossLocalWaitMissing = s.missing;
-                                Game.runOnRenderThread(() -> {
-                                    if (crossWaitWindow != null) crossWaitWindow.refreshText();
-                                });
+                            if (s.ready <= 0 || s.total <= 0) {
+                                // 等待取消/超时：收起浮层并清空本机等待状态（留在原地）
+                                if (bossWaitViewActive && bossWaitViewDepth == s.depth) {
+                                    clearBossWaitView();
+                                }
+                                if (crossLocalWaitDepth == s.depth) {
+                                    crossLocalWaitDepth = 0;
+                                    crossLocalWaitReady = 0;
+                                    crossLocalWaitTotal = 0;
+                                    crossLocalWaitMissing = "";
+                                    crossPendingTransition = null;
+                                    crossWaitSrcDepth = 0;
+                                    resetCrossWaitNotice();
+                                }
+                                notifyCrossWaitNotice(s.depth, 0, 0);
+                            } else {
+                                if (crossLocalWaitDepth == s.depth) {
+                                    crossLocalWaitReady = s.ready;
+                                    crossLocalWaitTotal = s.total;
+                                    crossLocalWaitMissing = s.missing;
+                                }
+                                // 所有玩家都显示/刷新等待浮层（不再只给已点楼梯的人）
+                                setBossWaitView(s.depth, 0, s.initiator, s.ready, s.total,
+                                        s.readyNames, s.missing, s.leftMs);
+                                // 全局播报：同大层有人在等 Boss 时，所有人都能看到人数
+                                notifyCrossWaitNotice(s.depth, s.ready, s.total);
                             }
-                            // 全局播报：同大层有人在等 Boss 时，所有人都能看到人数
-                            notifyCrossWaitNotice(s.depth, s.ready, s.total);
                         } catch (Throwable ignored) {}
                     }
                     break;
@@ -6114,9 +6167,18 @@ public class Mp {
                                 crossBossMob = null;
                                 crossBossDeathAllowed = false;
                                 Game.runOnRenderThread(() -> enterCrossBossFloor());
-                            } else if (crossLocalWaitDepth == depth) {
-                                crossLocalWaitDepth = 0;
-                                hideCrossWaitWindow();
+                            } else {
+                                if (crossLocalWaitDepth == depth) {
+                                    crossLocalWaitDepth = 0;
+                                    crossLocalWaitReady = 0;
+                                    crossLocalWaitTotal = 0;
+                                    crossLocalWaitMissing = "";
+                                    crossPendingTransition = null;
+                                    crossWaitSrcDepth = 0;
+                                }
+                                if (bossWaitViewActive && bossWaitViewDepth == depth) {
+                                    clearBossWaitView();
+                                }
                             }
                         } catch (Throwable ignored) {}
                     }
@@ -6127,8 +6189,18 @@ public class Mp {
                         try {
                             int depth = decodeCrossDepth(data);
                             CrossGroup g = crossGroup(depth);
-                            synchronized (g) { g.ready.remove(p.id); }
-                            refreshCrossWait(depth);
+                            boolean cancelWhole = false;
+                            synchronized (g) {
+                                if (g.initiator == p.id) {
+                                    // 发起者取消整场等待
+                                    cancelWhole = true;
+                                } else {
+                                    // 其他玩家只把自己移出等待队伍
+                                    g.ready.remove(p.id);
+                                }
+                            }
+                            if (cancelWhole) cancelCrossWaitGroup(depth);
+                            else refreshCrossWait(depth);
                         } catch (Throwable ignored) {}
                     }
                     break;
@@ -6618,6 +6690,11 @@ public class Mp {
                             p.proxyDead = false;
                             p.proxyDeadAt = 0L;
                         }
+                        if (p.hp > 0 && p.remoteDead
+                                && System.currentTimeMillis() - p.remoteDeadAt > 3000L) {
+                            p.remoteDead = false;
+                            p.remoteDeadAt = 0L;
+                        }
                         sendToOthers(p, Proto.STATS,
                                 encodeStats(p.id, p.hp, p.ht, p.tier, p.invisible,
                                         sp.defSkill, sp.dr));
@@ -6642,6 +6719,11 @@ public class Mp {
                                 && System.currentTimeMillis() - tp.proxyDeadAt > 3000L) {
                             tp.proxyDead = false;
                             tp.proxyDeadAt = 0L;
+                        }
+                        if (tp.hp > 0 && tp.remoteDead
+                                && System.currentTimeMillis() - tp.remoteDeadAt > 3000L) {
+                            tp.remoteDead = false;
+                            tp.remoteDeadAt = 0L;
                         }
                     }
                     break;
@@ -6709,6 +6791,8 @@ public class Mp {
                         dp.id = p.id;
                         p.proxyDead = true;
                         p.proxyDeadAt = System.currentTimeMillis();
+                        p.remoteDead = true;
+                        p.remoteDeadAt = p.proxyDeadAt;
                         crossDeadIds.add(p.id);
                         removeGuestProxy(p);
                         onBattlePeerLost(p.id);
@@ -6719,6 +6803,9 @@ public class Mp {
                         sendToOthers(p, Proto.DEATH, encodeDeath(dp.id, dp.kind, dp.name));
                     } else if (dp.id != myId) {
                         Peer dead = peerFor(dp.id);
+                        dead.remoteDead = true;
+                        dead.remoteDeadAt = System.currentTimeMillis();
+                        dead.hp = 0;
                         deathNotice(deathNoticeText(dp, dead.name, false));
                     }
                     break;
@@ -8658,7 +8745,7 @@ public class Mp {
             modeVoteInitiator = initiatorId;
             modeVoteMode = mode;
             modeVoteDifficulty = difficulty;
-            modeVoteDeadline = 0L;
+            modeVoteDeadline = System.currentTimeMillis() + VOTE_TIMEOUT_MS;
             modeVoteParticipants.clear();
             modeVoteParticipants.addAll(parts);
             modeVoteJoined.clear();
@@ -8671,11 +8758,12 @@ public class Mp {
         }
         try {
             byte[] payload = encodeModeVoteStart(modeVoteId, modeVoteInitiator,
-                    modeVoteMode, modeVoteDifficulty, 0,
+                    modeVoteMode, modeVoteDifficulty, (int) VOTE_TIMEOUT_MS,
                     modeVoteParticipants, modeVoteJoined);
             sendToAll(Proto.MODE_VOTE_START, payload);
         } catch (Throwable ignored) {}
-        if (modeVoteJoined.contains(HOST_ID)) showModeVoteWindow();
+        // 投票发起后所有参与者都显示浮层（包括尚未到楼梯加入等待的玩家）。
+        showModeVoteWindow();
         broadcastModeVoteChat(Messages.get(Mp.class, "mode_vote_notice_start",
                 modeVotePlayerName(initiatorId), modeVoteName(mode, difficulty),
                 modeVoteJoined.size(), modeVoteParticipants.size()));
@@ -8823,12 +8911,26 @@ public class Mp {
                 voteId, cancelled, mode, difficulty);
     }
 
-    /** 房主每帧维护参与名单；全员到齐自动通过。 */
+    /** 每帧：所有参与者显示浮层；房主维护参与名单，全员到齐自动通过，30 秒超时默认取消。 */
     private void tickModeVote() {
+        boolean show = false;
+        boolean active;
+        synchronized (modeVoteLock) {
+            active = modeVoteId != 0;
+            show = active && modeVoteParticipants.contains(myVoteId());
+        }
+        if (show) {
+            if (modeVoteWindow == null || modeVoteWindow.parent == null) {
+                showModeVoteWindow();
+            }
+        } else if (modeVoteWindow != null) {
+            hideModeVoteWindow();
+        }
         if (role != Role.HOST) return;
         boolean changed = false;
         boolean complete = false;
         boolean cancelled;
+        boolean expired = false;
         synchronized (modeVoteLock) {
             if (modeVoteId == 0) return;
             HashSet<Integer> parts = new HashSet<>();
@@ -8847,6 +8949,12 @@ public class Mp {
             cancelled = modeVoteCancelled;
             complete = !modeVoteParticipants.isEmpty()
                     && modeVoteJoined.containsAll(modeVoteParticipants);
+            if (!cancelled && !complete && modeVoteDeadline > 0L
+                    && System.currentTimeMillis() >= modeVoteDeadline) {
+                expired = true;
+                modeVoteCancelled = true;
+                cancelled = true;
+            }
         }
         if (cancelled) {
             resolveModeVote(true);
@@ -8864,14 +8972,14 @@ public class Mp {
             if (id == myId) { included = true; break; }
         }
         if (!included) return;
-        boolean joinedHere = false;
         synchronized (modeVoteLock) {
             if (modeVoteId != 0 && modeVoteId != s.voteId) return;
             modeVoteId = s.voteId;
             modeVoteInitiator = s.initiator;
             modeVoteMode = s.mode;
             modeVoteDifficulty = s.difficulty;
-            modeVoteDeadline = 0L;
+            long remain = s.remainingMs > 0 ? s.remainingMs : VOTE_TIMEOUT_MS;
+            modeVoteDeadline = System.currentTimeMillis() + remain;
             modeVoteParticipants.clear();
             for (int id : s.participants) modeVoteParticipants.add(id);
             modeVoteJoined.clear();
@@ -8883,31 +8991,24 @@ public class Mp {
             modeVoteAnswered = false;
             modeVoteCancelled = false;
             modeVoteLocalInitiator = s.initiator == myId;
-            joinedHere = modeVoteJoined.contains(myId);
         }
-        if (joinedHere) showModeVoteWindow();
+        // 投票发起后所有参与者都显示浮层（不要求已加入等待队伍）。
+        showModeVoteWindow();
     }
 
-    /** 应用房主下发的等待队伍变化；只有队伍内玩家显示浮层。 */
+    /** 应用房主下发的等待队伍变化；浮层对全部参与者始终显示。 */
     private void applyModeVoteState(ModeVoteState s) {
         if (s == null || !connected) return;
-        boolean joinedHere;
-        boolean wasJoined;
+        boolean show;
         synchronized (modeVoteLock) {
             if (modeVoteId == 0 || s.voteId != modeVoteId) return;
-            wasJoined = modeVoteJoined.contains(myId);
             modeVoteParticipants.clear();
             for (int id : s.participants) modeVoteParticipants.add(id);
             modeVoteJoined.clear();
             for (int id : s.joined) modeVoteJoined.add(id);
-            joinedHere = modeVoteJoined.contains(myId);
+            show = modeVoteParticipants.contains(myId);
         }
-        if (!joinedHere) {
-            hideModeVoteWindow();
-        } else if (!wasJoined) {
-            // 只有“刚刚加入队伍”才自动弹窗；玩家点关闭后不再被后续更新重新拉起。
-            showModeVoteWindow();
-        }
+        if (show) showModeVoteWindow();
     }
 
     private void applyModeVoteResult(int voteId, boolean passed, int mode, int difficulty) {
@@ -9002,34 +9103,60 @@ public class Mp {
         }
     }
 
-    /** 投票窗口文本。 */
+    /** 统一投票名册用的玩家显示名（房主 0 / 访客 id）。 */
+    private String votePlayerName(int id) {
+        if (id < 0) return "?";
+        if (id == HOST_ID) {
+            if (isHost()) return getMyName();
+            Peer hp = findPeerById(HOST_ID);
+            return hp == null ? "?" : displayName(hp.name);
+        }
+        Peer p = findPeerById(id);
+        return p == null ? ("#" + id) : displayName(p.name);
+    }
+
+    /** 把玩家 id 列表拼成“、”分隔的名字串；空列表返回“无”。 */
+    private String voteNames(List<Integer> ids) {
+        if (ids == null || ids.isEmpty()) {
+            return Messages.get(Mp.class, "mode_vote_none_missing");
+        }
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < ids.size(); i++) {
+            if (i > 0) sb.append("、");
+            sb.append(votePlayerName(ids.get(i)));
+        }
+        return sb.toString();
+    }
+
+    /** 等待人数后面的括号名单（无人等待时为空串）。 */
+    private String voteWaitingPart(List<Integer> waiting) {
+        if (waiting == null || waiting.isEmpty()) return "";
+        return "（" + voteNames(waiting) + "）";
+    }
+
+    /** 投票窗口文本：显示等待人数、已准备玩家、剩余秒数。 */
     public String getModeVoteText() {
         int initiator;
         int mode;
         int difficulty;
-        ArrayList<Integer> missing = new ArrayList<>();
-        int joined;
         int total;
+        ArrayList<Integer> ready = new ArrayList<>();
+        ArrayList<Integer> waiting = new ArrayList<>();
         synchronized (modeVoteLock) {
             if (modeVoteId == 0) return "";
             initiator = modeVoteInitiator;
             mode = modeVoteMode;
             difficulty = modeVoteDifficulty;
-            joined = modeVoteJoined.size();
             total = modeVoteParticipants.size();
             for (Integer id : modeVoteParticipants) {
-                if (!modeVoteJoined.contains(id)) missing.add(id);
+                if (modeVoteJoined.contains(id)) ready.add(id); else waiting.add(id);
             }
         }
-        StringBuilder names = new StringBuilder();
-        for (int i = 0; i < missing.size(); i++) {
-            if (i > 0) names.append("、");
-            names.append(modeVotePlayerName(missing.get(i)));
-        }
-        if (names.length() == 0) names.append(Messages.get(Mp.class, "mode_vote_none_missing"));
-        return Messages.get(Mp.class, "mode_vote_body_joined",
-                modeVotePlayerName(initiator), modeVoteName(mode, difficulty),
-                joined, total, names.toString());
+        return Messages.get(Mp.class, "mode_vote_popup_body",
+                modeVoteName(mode, difficulty), votePlayerName(initiator),
+                ready.size(), total, voteNames(ready),
+                waiting.size(), voteWaitingPart(waiting),
+                getModeVoteSeconds());
     }
 
     /** 本地玩家是否为本次投票发起者（决定是否显示取消投票按钮）。 */
@@ -9040,9 +9167,12 @@ public class Mp {
         }
     }
 
-    /** 剩余秒数（协议 151 起投票不再计时，保留兼容返回 0）。 */
+    /** 剩余秒数（30 秒倒计时，倒计时结束默认取消）。 */
     public int getModeVoteSeconds() {
-        return 0;
+        long deadline = modeVoteDeadline;
+        if (deadline <= 0L) return 0;
+        long left = deadline - System.currentTimeMillis();
+        return (int) Math.max(0L, (left + 999L) / 1000L);
     }
 
     /** 本机是否已投票。 */
@@ -10894,6 +11024,58 @@ public class Mp {
                 && Dungeon.hero.buff(ShadowSight.class) != null;
     }
 
+    /** 本机是否处于“魂火灵视”效果中（5 回合，仅显示魂火）。 */
+    public boolean isSoulEmberRevealedToLocalHero() {
+        return !spectating && Dungeon.hero != null
+                && Dungeon.hero.buff(SoulEmberSight.class) != null;
+    }
+
+    /** 该物品堆是否含有魂火且本机正受魂火灵视影响（供 ItemSprite 每帧决定显隐）。 */
+    public boolean isSoulEmberHeapRevealed(Heap heap) {
+        if (heap == null || heap.items == null) return false;
+        if (!isSoulEmberRevealedToLocalHero()) return false;
+        for (Item it : heap.items) {
+            if (it instanceof SoulEmber) return true;
+        }
+        return false;
+    }
+
+    /**
+     * 魂火灵视：只把魂火周围 3×3 标为已探索（让迷雾变暗但不遮住精灵），
+     * 不写 heroFOV，避免影响自然视野与共享回合判定。
+     */
+    public void updateSoulEmberRevealVisibility() {
+        if (!isSoulEmberRevealedToLocalHero() || Dungeon.level == null) return;
+        boolean[] visited = Dungeon.level.visited;
+        if (visited == null || visited.length != Dungeon.level.length()) return;
+        int w = Dungeon.level.width();
+        int h = Dungeon.level.height();
+        for (Heap heap : Dungeon.level.heaps.valueList()) {
+            if (heap == null || heap.items == null) continue;
+            boolean hasEmber = false;
+            for (Item it : heap.items) {
+                if (it instanceof SoulEmber) { hasEmber = true; break; }
+            }
+            if (!hasEmber) continue;
+            int p = heap.pos;
+            if (p < 0 || p >= Dungeon.level.length()) continue;
+            if (heap.sprite != null) heap.sprite.visible = true;
+            int cx = p % w;
+            int cy = p / w;
+            boolean changed = false;
+            for (int y = Math.max(0, cy - 1); y <= Math.min(h - 1, cy + 1); y++) {
+                for (int x = Math.max(0, cx - 1); x <= Math.min(w - 1, cx + 1); x++) {
+                    int c = x + y * w;
+                    if (c >= 0 && c < visited.length && !visited[c]) {
+                        visited[c] = true;
+                        changed = true;
+                    }
+                }
+            }
+            if (changed) GameScene.updateFog(p, 2);
+        }
+    }
+
     /** 本机是否是这只暗影的权威模拟端（会真正行动/计时）。 */
     public boolean isLocalShadowAuthority(PlayerShadow shadow) {
         if (shadow == null || !isCoopMode() || !connected || !isInRoom()) return false;
@@ -12241,10 +12423,11 @@ public class Mp {
         st.ankhPlaced = false;
         st.warnPending = false;
         st.warnCells = new int[0];
-        // 魂火已经放在祭坛中心：护送怪改为守魂火，直到十字架放上去。
+        // 魂火已经放在祭坛中心：护送怪改为守魂火，并在魂火归位时立即删除。
         int carrierForEvent = st.carrierId;
         st.carrierId = -1;
         st.emberFloorPos = st.centerPos;
+        clearSoulHorde(st);
 
         AltarEventPayload ev = new AltarEventPayload();
         ev.sub = ALTAR_ARRIVED;
@@ -12284,7 +12467,7 @@ public class Mp {
             }
         }
 
-        // 十字架放上魂火之前：不删除护送怪、不开始雷击。
+        // 十字架放上魂火之前不开始雷击（护送怪已在魂火归位时删除）。
         // 先清掉可能残留的旧雷击 Actor（重试/异常恢复），等 checkAltarAnkh
         // 检测到十字架后再真正启动。
         if (altarLightningActor != null) {
@@ -12355,8 +12538,7 @@ public class Mp {
         if (placed && !st.ankhPlaced) {
             st.ankhPlaced = true;
             st.countTurns = 0;
-            // 仪式真正开始：清掉护送怪，启动雷击。
-            clearSoulHorde(st);
+            // 仪式真正开始：启动雷击（护送怪已在魂火归位时删除）。
             if (altarLightningActor != null) {
                 Actor.remove(altarLightningActor);
                 altarLightningActor = null;
@@ -12432,7 +12614,10 @@ public class Mp {
         return true;
     }
 
-    /** 在祭坛地板内选 10 格，尽量分散，避免 2×2 全中/被完全包围。 */
+    /**
+     * 在祭坛地板内选 11 格可站立地板作为雷击目标，避免 2×2 全中/被完全包围。
+     * 四角雕像（Terrain.STATUE_SP）等不可站立格不会被选中，也不参与“可躲避相邻格”判定。
+     */
     private int[] pickAltarLightningCells(ShopRoom room) {
         if (room == null || Dungeon.level == null) return new int[0];
         int[] b = room.altarBounds();
@@ -12440,73 +12625,98 @@ public class Mp {
         ArrayList<Integer> all = new ArrayList<>();
         for (int y = b[1]; y <= b[3]; y++) {
             for (int x = b[0]; x <= b[2]; x++) {
-                all.add(x + y * w);
+                int cell = x + y * w;
+                if (cell < 0 || cell >= Dungeon.level.length()) continue;
+                if (!Dungeon.level.passable[cell]) continue; // 跳过雕像等不可站立格
+                all.add(cell);
             }
         }
         if (all.isEmpty()) return new int[0];
-        int want = Math.min(15, all.size());
-        int[] best = null;
-        for (int attempt = 0; attempt < 20; attempt++) {
+        int want = Math.min(11, all.size());
+        if (all.size() <= want) {
+            int[] res = new int[all.size()];
+            for (int i = 0; i < res.length; i++) res[i] = all.get(i);
+            return res;
+        }
+        // 5×5 地板去掉四角雕像后只剩 21 格可站立，雷击格超过一半，
+        // 逐个挑“分散”容易产生无处可躲的格子；改为先随机选安全格
+        // （可站立地板 - 雷击格），校验有效图案后其余全部雷击。
+        int safeCount = all.size() - want;
+        for (int attempt = 0; attempt < 200; attempt++) {
             ArrayList<Integer> shuffled = new ArrayList<>(all);
-            java.util.Collections.shuffle(shuffled);
-            ArrayList<Integer> picked = new ArrayList<>();
-            for (int cell : shuffled) {
-                if (picked.size() >= want) break;
-                int neighbours = 0;
-                int cx = cell % w, cy = cell / w;
-                for (int p : picked) {
-                    int px = p % w, py = p / w;
-                    if (Math.max(Math.abs(px - cx), Math.abs(py - cy)) <= 1) neighbours++;
-                }
-                if (neighbours >= 2) continue;
-                picked.add(cell);
-            }
-            for (int cell : shuffled) {
-                if (picked.size() >= want) break;
-                if (!picked.contains(cell)) picked.add(cell);
-            }
-            if (!hasUnavoidableClump(picked, b, w)) {
-                best = new int[picked.size()];
-                for (int i = 0; i < best.length; i++) best[i] = picked.get(i);
-                break;
-            }
-            if (best == null) {
-                best = new int[picked.size()];
-                for (int i = 0; i < best.length; i++) best[i] = picked.get(i);
+            Collections.shuffle(shuffled);
+            ArrayList<Integer> struck = new ArrayList<>(shuffled.subList(0, want));
+            if (!hasUnavoidableClump(struck, b, w)) {
+                return toIntArray(struck);
             }
         }
-        return best == null ? new int[0] : best;
+        // 保底图案：中心 + 四边中点作安全格（对 5×5 地板必然覆盖所有其他可站立格），
+        // 再随机补足安全格数量（增加安全格只会让图案更宽松）。
+        int cx = (b[0] + b[2]) / 2;
+        int cy = (b[1] + b[3]) / 2;
+        HashSet<Integer> safe = new HashSet<>();
+        int[] anchors = { cx + cy * w, cx + b[1] * w, cx + b[3] * w,
+                b[0] + cy * w, b[2] + cy * w };
+        for (int c : anchors) {
+            if (all.contains(c)) safe.add(c);
+        }
+        ArrayList<Integer> rest = new ArrayList<>(all);
+        Collections.shuffle(rest);
+        for (int c : rest) {
+            if (safe.size() >= safeCount) break;
+            safe.add(c);
+        }
+        ArrayList<Integer> struck = new ArrayList<>();
+        for (int c : all) {
+            if (!safe.contains(c)) struck.add(c);
+        }
+        return toIntArray(struck);
+    }
+
+    private static int[] toIntArray(List<Integer> list) {
+        int[] res = new int[list.size()];
+        for (int i = 0; i < res.length; i++) res[i] = list.get(i);
+        return res;
     }
 
     private boolean hasUnavoidableClump(ArrayList<Integer> picked, int[] b, int w) {
-        // 2×2 全中 → 角上玩家可能无处可躲
+        HashSet<Integer> struck = new HashSet<>(picked);
+        // 可站立的 2×2 区域全部被雷击 → 区域内玩家可能无处可躲
         for (int y = b[1]; y < b[3]; y++) {
             for (int x = b[0]; x < b[2]; x++) {
                 int c = x + y * w;
-                if (picked.contains(c) && picked.contains(c + 1)
-                        && picked.contains(c + w) && picked.contains(c + 1 + w)) {
-                    return true;
-                }
-            }
-        }
-        // 某格自身 + 所有在祭坛内的相邻格全中 → 站在该格无法躲避
-        for (int y = b[1]; y <= b[3]; y++) {
-            for (int x = b[0]; x <= b[2]; x++) {
-                int c = x + y * w;
-                if (!picked.contains(c)) continue;
-                boolean all = true;
-                for (int dy = -1; dy <= 1 && all; dy++) {
-                    for (int dx = -1; dx <= 1; dx++) {
-                        int nx = x + dx, ny = y + dy;
-                        if (nx < b[0] || nx > b[2] || ny < b[1] || ny > b[3]) continue;
-                        if (!picked.contains(nx + ny * w)) {
-                            all = false;
-                            break;
-                        }
+                int[] cells = { c, c + 1, c + w, c + 1 + w };
+                boolean allWalkableStruck = true;
+                for (int cc : cells) {
+                    if (cc < 0 || cc >= Dungeon.level.length()
+                            || !Dungeon.level.passable[cc]
+                            || !struck.contains(cc)) {
+                        allWalkableStruck = false;
+                        break;
                     }
                 }
-                if (all) return true;
+                if (allWalkableStruck) return true;
             }
+        }
+        // 某雷击格的所有可站立相邻格（祭坛地板内、八方向）也全被雷击 → 站在该格无法躲避
+        for (int c : picked) {
+            int x = c % w, y = c / w;
+            boolean all = true;
+            for (int dy = -1; dy <= 1 && all; dy++) {
+                for (int dx = -1; dx <= 1; dx++) {
+                    if (dx == 0 && dy == 0) continue; // 自身已在 picked 中
+                    int nx = x + dx, ny = y + dy;
+                    if (nx < b[0] || nx > b[2] || ny < b[1] || ny > b[3]) continue;
+                    int nc = nx + ny * w;
+                    if (nc < 0 || nc >= Dungeon.level.length()
+                            || !Dungeon.level.passable[nc]) continue; // 雕像等不可站立格不算
+                    if (!struck.contains(nc)) {
+                        all = false;
+                        break;
+                    }
+                }
+            }
+            if (all) return true;
         }
         return false;
     }
@@ -12694,6 +12904,15 @@ public class Mp {
                     addMpLogLine(Messages.get(Mp.class, "altar_ember_spawned",
                             displayName(ev.name)), MPLOG_WARNING);
                 }
+                // 魂火生成后：所有存活玩家获得 5 回合“仅生效于魂火”的灵视效果。
+                if (Dungeon.hero != null && Dungeon.hero.isAlive()) {
+                    Buff.affect(Dungeon.hero, SoulEmberSight.class, SoulEmberSight.DURATION);
+                    if (Dungeon.level != null) {
+                        updateSoulEmberRevealVisibility();
+                        Dungeon.observe();
+                        GameScene.updateFog();
+                    }
+                }
                 break;
             case ALTAR_PICKUP:
                 if (ev.deadId == selfPlayerId()) {
@@ -12744,6 +12963,14 @@ public class Mp {
             case ALTAR_REVIVED:
                 addMpLogLine(Messages.get(Mp.class, "altar_revived",
                         displayName(ev.name)), MPLOG_POSITIVE);
+                if (ev.deadId != selfPlayerId()) {
+                    // 复活成功：清除对端玩家的死亡隐藏状态（随后 STATS/POS 会同步新血量与位置）
+                    Peer revivedPeer = findPeerById(ev.deadId);
+                    if (revivedPeer != null) {
+                        revivedPeer.remoteDead = false;
+                        revivedPeer.remoteDeadAt = 0L;
+                    }
+                }
                 if (ev.deadId == selfPlayerId()) {
                     // 3 秒复活倒计时；如果本地不在祭坛层，先观战祭坛内玩家拉取快照，
                     // 倒计时结束且快照就绪后真正复活。
@@ -12978,6 +13205,7 @@ public class Mp {
         Dungeon.observe();
         GameScene.updateFog();
         GameScene.afterObserve();
+        sendStatsNow();
         syncLog("local altar revive pos=%d depth=%d gold=%d",
                 cell, Dungeon.depth, Dungeon.gold);
     }
@@ -22680,73 +22908,146 @@ public class Mp {
     private void refreshCrossWait(int bossDepth) {
         if (!isHost()) return;
         CrossGroup g = crossGroup(bossDepth);
+        boolean broadcastState = false;
+        boolean broadcastClear = false;
+        boolean enterNow = false;
+        int ready = 0;
+        int total = 0;
+        int initiator = -1;
+        String missingNames = "";
+        String readyNames = "";
+        long leftMs = 0L;
+        HashSet<Integer> enterParticipants = null;
         synchronized (g) {
             if (g.encounterActive) return;
             HashSet<Integer> eligible = crossEligibleIds(bossDepth);
             g.ready.retainAll(eligible);
-            if (eligible.isEmpty()) {
+            if (g.initiator >= 0 && !g.ready.contains(g.initiator)) {
+                // 发起者离开/死亡：交给仍在等待的玩家
+                int next = -1;
+                for (Integer id : g.ready) { next = id; break; }
+                g.initiator = next;
+                if (next < 0) g.waitDeadline = 0L;
+            }
+            if (g.ready.isEmpty()) {
+                boolean hadWait = g.lastWaitReady >= 0 || g.lastWaitTotal >= 0
+                        || g.initiator >= 0 || g.waitDeadline > 0L;
                 g.ready.clear();
-                return;
-            }
-            int ready = g.ready.size();
-            int total = eligible.size();
-            StringBuilder missing = new StringBuilder();
-            for (Integer id : eligible) {
-                if (g.ready.contains(id)) continue;
-                if (missing.length() > 0) missing.append("、");
-                missing.append(crossPlayerName(id));
-            }
-            String missingNames = missing.toString();
-            // 每 500ms 心跳都会走到这里；只在状态真正变化时广播/播报，
-            // 避免重复的全局播报和日志刷屏。
-            boolean countChanged = ready != g.lastWaitReady || total != g.lastWaitTotal;
-            boolean changed = countChanged || !missingNames.equals(g.lastWaitMissing);
-            if (changed) {
-                g.lastWaitReady = ready;
-                g.lastWaitTotal = total;
-                g.lastWaitMissing = missingNames;
-                broadcastCrossWaitState(bossDepth, ready, total, missingNames);
-            }
-            if (crossLocalWaitDepth == bossDepth) {
-                crossLocalWaitReady = ready;
-                crossLocalWaitTotal = total;
-                crossLocalWaitMissing = missingNames;
-            }
-            if (countChanged) {
-                notifyCrossWaitNotice(bossDepth, ready, total);
-            }
-            if (ready >= total && total > 0) {
-                g.participants.clear();
-                g.participants.addAll(eligible);
-                g.encounterActive = true;
-                g.bossDead = false;
-                g.baseHT = 0;
-                g.maxHP = 0;
-                g.hp = 0;
-                g.encounterStartedAt = System.currentTimeMillis();
-                g.lastActivityAt = g.encounterStartedAt;
-                g.ready.clear();
-                byte[] payload = encodeCrossEnter(bossDepth, g.participants);
-                synchronized (peers) {
-                    for (Peer p : peers) {
-                        if (p.versionOk && g.participants.contains(p.id)) {
-                            try { sendTo(p, Proto.CROSS_ENTER, payload); } catch (Throwable ignored) {}
-                        }
+                g.initiator = -1;
+                g.waitDeadline = 0L;
+                g.lastWaitReady = -1;
+                g.lastWaitTotal = -1;
+                g.lastWaitMissing = "";
+                g.lastWaitInitiator = Integer.MIN_VALUE;
+                if (crossLocalWaitDepth == bossDepth) {
+                    crossLocalWaitDepth = 0;
+                    crossLocalWaitReady = 0;
+                    crossLocalWaitTotal = 0;
+                    crossLocalWaitMissing = "";
+                    crossPendingTransition = null;
+                    crossWaitSrcDepth = 0;
+                }
+                if (hadWait) broadcastClear = true;
+            } else {
+                if (g.initiator < 0) {
+                    for (Integer id : g.ready) { g.initiator = id; break; }
+                }
+                if (g.waitDeadline <= 0L) {
+                    g.waitDeadline = System.currentTimeMillis() + VOTE_TIMEOUT_MS;
+                }
+                ready = g.ready.size();
+                total = eligible.size();
+                StringBuilder missing = new StringBuilder();
+                StringBuilder readySb = new StringBuilder();
+                for (Integer id : eligible) {
+                    if (g.ready.contains(id)) {
+                        if (readySb.length() > 0) readySb.append("、");
+                        readySb.append(crossPlayerName(id));
+                    } else {
+                        if (missing.length() > 0) missing.append("、");
+                        missing.append(crossPlayerName(id));
                     }
                 }
-                if (g.participants.contains(crossMyId())) {
-                    crossBossDepth = bossDepth;
-                    crossBossParticipants.clear();
-                    crossBossParticipants.addAll(g.participants);
-                    crossBossParticipantCount = g.participants.size();
-                    crossBossBaseHT = 0;
-                    crossBossMaxHP = 0;
-                    crossBossHP = 0;
-                    crossBossMob = null;
-                    crossBossDeathAllowed = false;
-                    Game.runOnRenderThread(this::enterCrossBossFloor);
+                missingNames = missing.toString();
+                readyNames = readySb.toString();
+                initiator = g.initiator;
+                leftMs = Math.max(0L, g.waitDeadline - System.currentTimeMillis());
+                // 每 500ms 心跳都会走到这里；只在状态真正变化时广播/播报，
+                // 避免重复的全局播报和日志刷屏。
+                boolean changed = ready != g.lastWaitReady || total != g.lastWaitTotal
+                        || !missingNames.equals(g.lastWaitMissing)
+                        || initiator != g.lastWaitInitiator;
+                if (changed) {
+                    g.lastWaitReady = ready;
+                    g.lastWaitTotal = total;
+                    g.lastWaitMissing = missingNames;
+                    g.lastWaitInitiator = initiator;
+                    broadcastState = true;
+                }
+                if (crossLocalWaitDepth == bossDepth) {
+                    crossLocalWaitReady = ready;
+                    crossLocalWaitTotal = total;
+                    crossLocalWaitMissing = missingNames;
+                }
+                if (ready >= total && total > 0) {
+                    enterParticipants = new HashSet<>(eligible);
+                    g.participants.clear();
+                    g.participants.addAll(eligible);
+                    g.encounterActive = true;
+                    g.bossDead = false;
+                    g.baseHT = 0;
+                    g.maxHP = 0;
+                    g.hp = 0;
+                    g.encounterStartedAt = System.currentTimeMillis();
+                    g.lastActivityAt = g.encounterStartedAt;
+                    g.ready.clear();
+                    g.initiator = -1;
+                    g.waitDeadline = 0L;
+                    g.lastWaitReady = -1;
+                    g.lastWaitTotal = -1;
+                    g.lastWaitMissing = "";
+                    g.lastWaitInitiator = Integer.MIN_VALUE;
+                    enterNow = true;
                 }
             }
+        }
+        if (enterNow) {
+            // 先广播清空所有玩家的等待浮层，再发送进入通知。
+            broadcastCrossWaitClear(bossDepth);
+            byte[] payload = encodeCrossEnter(bossDepth, enterParticipants);
+            synchronized (peers) {
+                for (Peer p : peers) {
+                    if (p.versionOk && enterParticipants.contains(p.id)) {
+                        try { sendTo(p, Proto.CROSS_ENTER, payload); } catch (Throwable ignored) {}
+                    }
+                }
+            }
+            if (enterParticipants.contains(crossMyId())) {
+                crossBossDepth = bossDepth;
+                crossBossParticipants.clear();
+                crossBossParticipants.addAll(enterParticipants);
+                crossBossParticipantCount = enterParticipants.size();
+                crossBossBaseHT = 0;
+                crossBossMaxHP = 0;
+                crossBossHP = 0;
+                crossBossMob = null;
+                crossBossDeathAllowed = false;
+                Game.runOnRenderThread(this::enterCrossBossFloor);
+            } else {
+                clearBossWaitView();
+            }
+            return;
+        }
+        if (broadcastClear) {
+            broadcastCrossWaitClear(bossDepth);
+            clearBossWaitView();
+            notifyCrossWaitNotice(bossDepth, 0, 0);
+        } else if (broadcastState) {
+            broadcastCrossWaitState(bossDepth, ready, total, missingNames,
+                    readyNames, initiator, leftMs);
+            setBossWaitView(bossDepth, 0, initiator, ready, total,
+                    readyNames, missingNames, leftMs);
+            notifyCrossWaitNotice(bossDepth, ready, total);
         }
     }
 
@@ -22762,14 +23063,54 @@ public class Mp {
         for (Integer d : depths) refreshCrossWait(d);
     }
 
-    private void broadcastCrossWaitState(int bossDepth, int ready, int total, String missing) {
-        byte[] payload = encodeCrossWaitState(bossDepth, ready, total, missing);
+    private void broadcastCrossWaitState(int bossDepth, int ready, int total, String missing,
+                                         String readyNames, int initiator, long leftMs) {
+        byte[] payload = encodeCrossWaitState(bossDepth, ready, total, missing,
+                readyNames, initiator, leftMs);
         synchronized (peers) {
             for (Peer p : peers) {
                 if (!p.versionOk) continue;
                 try { sendTo(p, Proto.CROSS_READY_STATE, payload); } catch (Throwable ignored) {}
             }
         }
+    }
+
+    /** 房主：广播“本次等待已取消/清空”，所有玩家据此收起浮层。 */
+    private void broadcastCrossWaitClear(int bossDepth) {
+        byte[] payload = encodeCrossWaitState(bossDepth, 0, 0, "", "", -1, 0L);
+        synchronized (peers) {
+            for (Peer p : peers) {
+                if (!p.versionOk) continue;
+                try { sendTo(p, Proto.CROSS_READY_STATE, payload); } catch (Throwable ignored) {}
+            }
+        }
+    }
+
+    /** 房主：发起者取消整场 CROSS Boss 楼梯等待（或超时默认取消）。 */
+    private void cancelCrossWaitGroup(int bossDepth) {
+        if (!isHost()) return;
+        CrossGroup g = crossGroup(bossDepth);
+        synchronized (g) {
+            if (g.encounterActive) return;
+            g.ready.clear();
+            g.initiator = -1;
+            g.waitDeadline = 0L;
+            g.lastWaitReady = -1;
+            g.lastWaitTotal = -1;
+            g.lastWaitMissing = "";
+            g.lastWaitInitiator = Integer.MIN_VALUE;
+        }
+        if (crossLocalWaitDepth == bossDepth) {
+            crossLocalWaitDepth = 0;
+            crossLocalWaitReady = 0;
+            crossLocalWaitTotal = 0;
+            crossLocalWaitMissing = "";
+            crossPendingTransition = null;
+            crossWaitSrcDepth = 0;
+            resetCrossWaitNotice();
+        }
+        broadcastCrossWaitClear(bossDepth);
+        clearBossWaitView();
     }
 
     /**
@@ -22821,7 +23162,14 @@ public class Mp {
         showCrossWaitWindow();
         if (isHost()) {
             CrossGroup g = crossGroup(bossDepth);
-            synchronized (g) { g.ready.add(HOST_ID); }
+            synchronized (g) {
+                if (g.ready.isEmpty() || g.initiator < 0) {
+                    // 第一个点击楼梯的人为本次等待发起者（只有发起者可取消本次等待）
+                    g.initiator = HOST_ID;
+                    g.waitDeadline = System.currentTimeMillis() + VOTE_TIMEOUT_MS;
+                }
+                g.ready.add(HOST_ID);
+            }
             refreshCrossWait(bossDepth);
         } else {
             try {
@@ -22930,10 +23278,21 @@ public class Mp {
                 // 另一个楼层的等待已在进行：把当前状态告诉发起者即可。
                 otherFloor = true;
             } else {
+                boolean newWait = coopStairsDepth == 0;
                 coopStairsDepth = depth;
                 coopStairsBranch = branch;
                 coopStairsParticipants = parts;
                 coopStairsReady.retainAll(partSet);
+                if (newWait) {
+                    // 第一个点击楼梯的人为本次等待的发起者（只有发起者可取消本次等待）
+                    coopStairsInitiator = id;
+                    coopStairsDeadline = System.currentTimeMillis() + VOTE_TIMEOUT_MS;
+                } else if (coopStairsInitiator < 0 || !partSet.contains(coopStairsInitiator)) {
+                    coopStairsInitiator = id;
+                    if (coopStairsDeadline <= 0L) {
+                        coopStairsDeadline = System.currentTimeMillis() + VOTE_TIMEOUT_MS;
+                    }
+                }
                 coopStairsReady.add(id);
                 start = coopStairsReady.containsAll(partSet);
             }
@@ -22959,13 +23318,15 @@ public class Mp {
         }
     }
 
-    /** 房主：广播当前楼梯等待状态（顺便刷新本机弹窗文字）。 */
+    /** 房主：广播当前楼梯等待状态（顺便刷新本机浮层快照）。 */
     private void broadcastCoopStairsState() {
         if (!isHost() || !connected) return;
         int depth;
         int branch;
         int[] parts;
         int[] ready;
+        int initiator;
+        long leftMs;
         synchronized (coopStairsLock) {
             depth = coopStairsDepth;
             branch = coopStairsBranch;
@@ -22976,30 +23337,41 @@ public class Mp {
             }
             ready = new int[readyList.size()];
             for (int i = 0; i < ready.length; i++) ready[i] = readyList.get(i);
+            initiator = coopStairsInitiator;
+            leftMs = coopStairsDeadline > 0L
+                    ? Math.max(0L, coopStairsDeadline - System.currentTimeMillis()) : 0L;
             long sig = depth * 131071L + branch * 8191L + parts.length * 131L + ready.length;
             for (int id : parts) sig = sig * 31 + id;
             for (int id : ready) sig = sig * 31 + id;
+            sig = sig * 31 + initiator;
             if (sig == coopStairsSig) return;
             coopStairsSig = sig;
         }
         if (depth > 0) {
-            // 本机（房主同时也是等待者）刷新弹窗文字；名字解析放在锁外，
-            // 避免 coopStairsLock 与 peers 锁形成锁序反转。
+            // 房主本机浮层快照：所有玩家（包括没点楼梯的房主/其他玩家）都显示。
+            // 名字解析放在锁外，避免 coopStairsLock 与 peers 锁形成锁序反转。
+            HashSet<Integer> rset = new HashSet<>();
+            for (int id : ready) rset.add(id);
+            List<Integer> readyIds = new ArrayList<>();
+            List<Integer> waitIds = new ArrayList<>();
+            for (int id : parts) {
+                if (rset.contains(id)) readyIds.add(id); else waitIds.add(id);
+            }
+            String readyNames = voteNames(readyIds);
+            String waitingNames = waitIds.isEmpty() ? "" : voteNames(waitIds);
+            setBossWaitView(depth, branch, initiator, ready.length, parts.length,
+                    readyNames, waitingNames, leftMs);
             coopStairsLocalDepth = depth;
             coopStairsLocalBranch = branch;
             coopStairsLocalReady = ready.length;
             coopStairsLocalTotal = parts.length;
-            coopStairsLocalMissing = coopStairsMissingNames(parts, ready);
-            if (coopStairsLocalWaiting) {
-                final WndCrossBossWait w = crossWaitWindow;
-                if (w != null) {
-                    Game.runOnRenderThread(w::refreshText);
-                }
-            } else {
-                // 房主自己没点楼梯时也要知道有人在等：写入联机日志/状态栏。
-                systemNotice(Messages.get(Mp.class, "cross_wait_notice",
-                        depth, ready.length, parts.length));
+            coopStairsLocalMissing = waitingNames;
+            if (!coopStairsLocalWaiting) {
+                notifyCoopWaitNotice(depth, ready.length, parts.length);
             }
+        } else {
+            clearBossWaitView();
+            notifyCoopWaitNotice(0, 0, 0);
         }
         try {
             BossStairsStatePayload p = new BossStairsStatePayload();
@@ -23007,9 +23379,12 @@ public class Mp {
             p.branch = branch;
             p.participants = parts;
             p.ready = ready;
+            p.initiator = initiator;
+            p.leftMs = (int) Math.min(Integer.MAX_VALUE, leftMs);
             final byte[] payload = encodeBossStairsState(p);
             SYNC_SEND_EXECUTOR.execute(() -> sendToAll(Proto.BOSS_STAIRS_STATE, payload));
-            syncLog("boss stairs state d=%d ready=%d/%d", depth, ready.length, parts.length);
+            syncLog("boss stairs state d=%d ready=%d/%d init=%d left=%dms",
+                    depth, ready.length, parts.length, initiator, leftMs);
         } catch (Throwable t) {
             syncWarn("boss stairs state send failed: %s", t.getMessage());
         }
@@ -23038,35 +23413,46 @@ public class Mp {
             coopStairsBranch = 0;
             coopStairsReady.clear();
             coopStairsParticipants = new int[0];
+            coopStairsInitiator = -1;
+            coopStairsDeadline = 0L;
             coopStairsSig = Long.MIN_VALUE;
         }
         coopStairsLocalWaiting = false;
         coopStairsTransition = null;
         coopStairsSrcDepth = 0;
-        closeBossWaitWindow();
+        clearBossWaitView();
         markCoopBossEntryDone(depth, branch);
         addChatLine(Messages.get(Mp.class, "server_name"),
                 Messages.get(Mp.class, "coop_boss_vote_passed", depth), CHAT_TYPE_SYSTEM);
         Game.runOnRenderThread(() -> hostStartCoopBossEntry(depth, branch, parts));
     }
 
-    /** 访客：收到房主的楼梯等待状态。 */
+    /** 访客：收到房主的楼梯等待状态（所有玩家都刷新浮层快照）。 */
     private void handleBossStairsState(BossStairsStatePayload s) {
         if (isHost() || s == null) return;
         if (s.depth <= 0 || s.participants.length == 0) {
+            clearBossWaitView();
+            notifyCoopWaitNotice(0, 0, 0);
             if (coopStairsLocalWaiting) {
                 clearCoopStairsLocal();
                 closeBossWaitWindow();
             }
             return;
         }
+        HashSet<Integer> rset = new HashSet<>();
+        for (int id : s.ready) rset.add(id);
+        List<Integer> readyIds = new ArrayList<>();
+        List<Integer> waitIds = new ArrayList<>();
+        for (int id : s.participants) {
+            if (rset.contains(id)) readyIds.add(id); else waitIds.add(id);
+        }
+        String readyNames = voteNames(readyIds);
+        String waitingNames = waitIds.isEmpty() ? "" : voteNames(waitIds);
+        // 只要有人发起等待，所有玩家都显示浮层（不再只给已点楼梯的玩家）。
+        setBossWaitView(s.depth, s.branch, s.initiator, readyIds.size(),
+                s.participants.length, readyNames, waitingNames, s.leftMs);
         if (!coopStairsLocalWaiting) {
-            // 没点楼梯的玩家不显示弹窗，但在联机日志里提示有人在等，
-            // 避免“别人在楼梯等、自己完全不知道”。
-            if (s.ready.length < s.participants.length) {
-                systemNotice(Messages.get(Mp.class, "cross_wait_notice",
-                        s.depth, s.ready.length, s.participants.length));
-            }
+            notifyCoopWaitNotice(s.depth, s.ready.length, s.participants.length);
             return;
         }
         if (s.depth != coopStairsLocalDepth
@@ -23075,7 +23461,7 @@ public class Mp {
         }
         coopStairsLocalReady = s.ready.length;
         coopStairsLocalTotal = s.participants.length;
-        coopStairsLocalMissing = coopStairsMissingNames(s.participants, s.ready);
+        coopStairsLocalMissing = waitingNames;
         showCrossWaitWindow();
         final WndCrossBossWait w = crossWaitWindow;
         if (w != null) {
@@ -23083,15 +23469,24 @@ public class Mp {
         }
     }
 
-    /** 房主：队友取消楼梯等待。 */
+    /** 房主：发起者取消整场等待；其他人取消只把自己移出等待队伍。 */
     private void handleBossStairsCancel(Peer from, int depth, int branch) {
         if (!isHost() || from == null) return;
+        boolean cancelWhole = false;
         synchronized (coopStairsLock) {
             if (coopStairsDepth != depth || coopStairsBranch != branch) return;
-            coopStairsReady.remove(from.id);
-            coopStairsSig = Long.MIN_VALUE;
+            if (from.id == coopStairsInitiator) {
+                cancelWhole = true;
+            } else {
+                coopStairsReady.remove(from.id);
+                coopStairsSig = Long.MIN_VALUE;
+            }
         }
-        broadcastCoopStairsState();
+        if (cancelWhole) {
+            clearCoopStairsWait(true);
+        } else {
+            broadcastCoopStairsState();
+        }
     }
 
     /** 取消本机 Boss 楼梯等待（房主取消 = 解散整组等待）。 */
@@ -23108,6 +23503,7 @@ public class Mp {
             int branch = coopStairsLocalBranch;
             clearCoopStairsLocal();
             closeBossWaitWindow();
+            resetBossWaitViewFields();
             try {
                 final byte[] payload = encodeIntPair(depth, branch);
                 SYNC_SEND_EXECUTOR.execute(() -> sendToAll(Proto.BOSS_STAIRS_CANCEL, payload));
@@ -23123,10 +23519,13 @@ public class Mp {
             coopStairsBranch = 0;
             coopStairsReady.clear();
             coopStairsParticipants = new int[0];
+            coopStairsInitiator = -1;
+            coopStairsDeadline = 0L;
             coopStairsSig = Long.MIN_VALUE;
         }
         clearCoopStairsLocal();
-        closeBossWaitWindow();
+        clearBossWaitView();
+        notifyCoopWaitNotice(0, 0, 0);
         if (notifyGuests && isHost() && connected) {
             try {
                 BossStairsStatePayload p = new BossStairsStatePayload();
@@ -23150,18 +23549,52 @@ public class Mp {
         HashSet<Integer> partSet = new HashSet<>();
         for (int id : parts) partSet.add(id);
         boolean tooFew;
+        boolean changed = false;
         synchronized (coopStairsLock) {
             if (coopStairsDepth == 0) return;
+            if (!java.util.Arrays.equals(coopStairsParticipants, parts)) changed = true;
             coopStairsParticipants = parts;
+            int readyBefore = coopStairsReady.size();
             coopStairsReady.retainAll(partSet);
-            coopStairsSig = Long.MIN_VALUE;
+            if (coopStairsReady.size() != readyBefore) changed = true;
+            if (coopStairsInitiator >= 0 && !partSet.contains(coopStairsInitiator)) {
+                // 发起者离开/死亡：交给仍在等待的玩家；无人等待则等待结束后清空
+                int next = -1;
+                for (int id : parts) {
+                    if (coopStairsReady.contains(id)) { next = id; break; }
+                }
+                coopStairsInitiator = next;
+                if (next < 0) coopStairsDeadline = 0L;
+                changed = true;
+            }
+            // 只有参与名单/已准备玩家/发起者真的变化时才重发广播，
+            // 避免访客每个 POS 都触发一轮等待状态广播和聊天框提示。
+            if (changed) coopStairsSig = Long.MIN_VALUE;
             tooFew = parts.length < 2;
         }
         if (tooFew) {
             clearCoopStairsWait(true);
             return;
         }
-        broadcastCoopStairsState();
+        if (changed) broadcastCoopStairsState();
+    }
+
+    /** COOP Boss 楼梯等待的聊天/日志提示：同一状态只播一次（状态更新后才再次播报）。 */
+    private void notifyCoopWaitNotice(int depth, int ready, int total) {
+        if (depth <= 0 || ready <= 0 || total <= 0 || ready >= total) {
+            coopWaitNoticeDepth = 0;
+            coopWaitNoticeReady = -1;
+            coopWaitNoticeTotal = -1;
+            return;
+        }
+        if (coopWaitNoticeDepth == depth && coopWaitNoticeReady == ready
+                && coopWaitNoticeTotal == total) {
+            return;
+        }
+        coopWaitNoticeDepth = depth;
+        coopWaitNoticeReady = ready;
+        coopWaitNoticeTotal = total;
+        systemNotice(Messages.get(Mp.class, "cross_wait_notice", depth, ready, total));
     }
 
     /** 显示统一的 Boss 楼梯等待窗口（联合对抗/异界同战共用）。 */
@@ -23282,25 +23715,14 @@ public class Mp {
         return p == null ? ("#" + id) : displayName(p.name);
     }
 
-    /** 独立窗口：明确提示“同意后会直接传送”，不是询问是否愿意打 Boss。 */
+    /** 统一投票浮层：顶部小窗、非阻塞。 */
     private void showCoopBossVoteWindow() {
-        if (ShatteredPixelDungeon.scene() == null) return;
-        if (coopBossVoteWindow != null) {
-            if (coopBossVoteWindow.parent == null) {
-                if (Game.scene() instanceof GameScene) {
-                    GameScene.show(coopBossVoteWindow);
-                } else {
-                    Game.scene().addToFront(coopBossVoteWindow);
-                }
-            }
-            return;
-        }
+        if (!isCoopBossVoteActive()) return;
+        if (!(Game.scene() instanceof GameScene)) return;
+        if (coopBossVoteWindow != null && coopBossVoteWindow.parent != null) return;
         coopBossVoteWindow = new WndCoopBossEntryVote();
-        if (Game.scene() instanceof GameScene) {
-            GameScene.show(coopBossVoteWindow);
-        } else {
-            Game.scene().addToFront(coopBossVoteWindow);
-        }
+        ((GameScene) Game.scene()).addToFront(coopBossVoteWindow);
+        coopBossVoteWindow.raisePointerPriority();
     }
 
     private void closeCoopBossVoteWindow() {
@@ -23315,6 +23737,10 @@ public class Mp {
     }
 
     public void answerCoopBossVote(boolean agree) {
+        if (!agree) {
+            cancelCoopBossVote();
+            return;
+        }
         int voteId;
         synchronized (coopBossVoteLock) {
             if (coopBossVoteId == 0 || coopBossVoteAnswered) return;
@@ -23323,37 +23749,64 @@ public class Mp {
             voteId = coopBossVoteId;
         }
         if (isHost()) {
-            handleCoopBossVoteAnswer(HOST_ID, voteId, agree);
+            handleCoopBossVoteAnswer(HOST_ID, voteId, true);
         } else {
             try {
                 sendToAll(Proto.COOP_BOSS_VOTE_ANSWER,
-                        encodeIntPair(voteId, agree ? 1 : 0));
+                        encodeIntPair(voteId, 1));
             } catch (Throwable ignored) {
             }
         }
-        syncLog("coop boss vote answer id=%d agree=%s", voteId, agree);
+        syncLog("coop boss vote ready id=%d", voteId);
     }
 
-    /** 房主：记录投票；全员同意才通过，任一拒绝立即失败。 */
+    /** 本地「取消投票」：只有发起者可以取消整场普通 Boss 进入投票。 */
+    public void cancelCoopBossVote() {
+        int self = myVoteId();
+        int voteId;
+        synchronized (coopBossVoteLock) {
+            if (coopBossVoteId == 0 || coopBossVoteInitiator != self) return;
+            voteId = coopBossVoteId;
+        }
+        if (isHost()) {
+            Game.runOnRenderThread(() -> finishCoopBossVote(false));
+        } else {
+            try {
+                sendToAll(Proto.COOP_BOSS_VOTE_ANSWER, encodeIntPair(voteId, 0));
+            } catch (Throwable ignored) {
+            }
+        }
+        syncLog("coop boss vote cancel requested id=%d", voteId);
+    }
+
+    /** 房主：记录准备状态；全员准备才通过；只有发起者可以取消（agree=false）。 */
     private void handleCoopBossVoteAnswer(int id, int voteId, boolean agree) {
         if (!isHost()) return;
         boolean finish = false;
+        boolean cancel = false;
         synchronized (coopBossVoteLock) {
             if (coopBossVoteId == 0 || voteId != coopBossVoteId) return;
-            if (!participantIn(coopBossVoteParticipants, id)) return;
-            if (id == coopBossVoteInitiator) return;   // 发起者已默认同意
-            if (coopBossVoteAnswers.containsKey(id)) return;
-            coopBossVoteAnswers.put(id, agree);
-            finish = !agree || coopBossVoteAnswers.size() >= coopBossVoteParticipants.length;
+            if (id == coopBossVoteInitiator) {
+                if (!agree) cancel = true;            // 发起者默认已准备，只能取消
+            } else {
+                if (!agree) return;                   // 非发起者的拒绝无效
+                if (!participantIn(coopBossVoteParticipants, id)) return;
+                if (coopBossVoteAnswers.containsKey(id)) return;
+                coopBossVoteAnswers.put(id, true);
+                finish = coopBossVoteAnswers.size() >= coopBossVoteParticipants.length;
+            }
         }
-        if (finish) finishCoopBossVote();
+        if (cancel) finishCoopBossVote(false);
+        else if (finish) finishCoopBossVote(true);
     }
 
-    /** 每帧：房主处理超时；访客超时只关窗等待结果。 */
+    /** 每帧：房主处理超时（30 秒到点默认取消）；访客超时只关窗等待结果。 */
     private void tickCoopBossVote() {
-        if (coopBossVoteId != 0 && coopBossVoteWindow == null
+        if (coopBossVoteId != 0
+                && (coopBossVoteWindow == null || coopBossVoteWindow.parent == null)
                 && !coopBossVoteUiSuppressed
-                && participantIn(coopBossVoteParticipants, myVoteId())) {
+                && participantIn(coopBossVoteParticipants, myVoteId())
+                && Game.scene() instanceof GameScene) {
             showCoopBossVoteWindow();
         }
         long now = System.currentTimeMillis();
@@ -23363,15 +23816,15 @@ public class Mp {
         }
         if (!expired) return;
         if (isHost()) {
-            finishCoopBossVote();
+            finishCoopBossVote(false);
         } else {
             coopBossVoteUiSuppressed = true;
             if (coopBossVoteWindow != null) closeCoopBossVoteWindow();
         }
     }
 
-    /** 房主：结算并广播。 */
-    private void finishCoopBossVote() {
+    /** 房主：结算并广播。仅全员已准备且 allowPass=true 时通过。 */
+    private void finishCoopBossVote(boolean allowPass) {
         if (!isHost()) return;
         int voteId, depth, branch, initiator;
         int[] parts;
@@ -23385,7 +23838,7 @@ public class Mp {
             initiator = coopBossVoteInitiator;
             parts = coopBossVoteParticipants == null ? new int[0] : coopBossVoteParticipants;
             total = parts.length;
-            passed = total > 0 && coopBossVoteAnswers.size() >= total
+            passed = allowPass && total > 0 && coopBossVoteAnswers.size() >= total
                     && hostInGame && Dungeon.hero != null && Dungeon.hero.isAlive();
             if (passed) {
                 for (Integer id : parts) {
@@ -23531,6 +23984,7 @@ public class Mp {
         }
         Game.runOnRenderThread(() -> {
             closeCoopBossVoteWindow();
+            resetBossWaitViewFields();
             closeBossWaitWindow();
             clearCoopStairsLocal();
             if (Dungeon.level != null && Dungeon.depth == depth
@@ -23564,28 +24018,42 @@ public class Mp {
         return Math.max(0, (int) ((left + 999L) / 1000L));
     }
 
+    /** 普通 Boss 投票窗口正文：显示等待人数、已准备玩家、30 秒倒计时。 */
     public String getCoopBossVoteText() {
         int initiator;
         int depth;
         int total;
+        ArrayList<Integer> ready = new ArrayList<>();
+        ArrayList<Integer> waiting = new ArrayList<>();
         synchronized (coopBossVoteLock) {
+            if (coopBossVoteId == 0) return "";
             initiator = coopBossVoteInitiator;
             depth = coopBossVoteDepth;
-            total = coopBossVoteParticipants == null ? 0 : coopBossVoteParticipants.length;
+            int[] parts = coopBossVoteParticipants == null ? new int[0] : coopBossVoteParticipants;
+            total = parts.length;
+            for (int id : parts) {
+                if (Boolean.TRUE.equals(coopBossVoteAnswers.get(id))) ready.add(id);
+                else waiting.add(id);
+            }
         }
-        int secs = getCoopBossVoteSeconds();
-        if (coopBossVoteInitiatorLocal) {
-            return Messages.get(Mp.class, "coop_boss_vote_body_initiator", depth, secs);
+        return Messages.get(Mp.class, "coop_boss_vote_popup_body",
+                depth, votePlayerName(initiator),
+                ready.size(), total, voteNames(ready),
+                waiting.size(), voteWaitingPart(waiting),
+                getCoopBossVoteSeconds());
+    }
+
+    /** 本地玩家是否为普通 Boss 进入投票发起者。 */
+    public boolean isCoopBossVoteInitiatorLocal() {
+        int self = myVoteId();
+        synchronized (coopBossVoteLock) {
+            return coopBossVoteId != 0 && coopBossVoteInitiator == self;
         }
-        if (coopBossVoteAnswered) {
-            return Messages.get(Mp.class, "coop_boss_vote_body_answered", depth, secs);
-        }
-        return Messages.get(Mp.class, "coop_boss_vote_body",
-                coopBossVotePlayerName(initiator), depth, secs);
     }
 
     private void resetCoopBossEntryState() {
         closeCoopBossVoteWindow();
+        clearBossWaitView();
         synchronized (coopBossVoteLock) {
             coopBossVoteId = 0;
             coopBossVoteInitiator = -1;
@@ -23604,9 +24072,26 @@ public class Mp {
         coopBossEnterParticipants = new int[0];
     }
 
-    /** 取消当前 Boss 等待（玩家可以走下楼梯稍后再来）。 */
+    /** 取消当前 Boss 等待：发起者取消整场等待；其他人只把自己移出等待队伍。 */
     public void cancelCrossBossWait() {
         int depth = crossLocalWaitDepth;
+        boolean initiator = bossWaitViewActive && bossWaitViewDepth > 0
+                && bossWaitViewInitiator == myVoteId();
+        if (depth <= 0) {
+            // 可能通过浮层「取消投票」取消（发起者本地通常也在等待，这里兜底）
+            if (initiator) {
+                int viewDepth = bossWaitViewDepth;
+                if (isHost()) {
+                    cancelCrossWaitGroup(viewDepth);
+                } else {
+                    try {
+                        sendToAll(Proto.CROSS_CANCEL, encodeCrossDepth(viewDepth));
+                    } catch (Throwable ignored) {}
+                    clearBossWaitView();
+                }
+            }
+            return;
+        }
         crossLocalWaitDepth = 0;
         crossLocalWaitReady = 0;
         crossLocalWaitTotal = 0;
@@ -23615,15 +24100,23 @@ public class Mp {
         crossWaitSrcDepth = 0;
         resetCrossWaitNotice();
         hideCrossWaitWindow();
-        if (depth <= 0) return;
         if (isHost()) {
             CrossGroup g = crossGroup(depth);
-            synchronized (g) { g.ready.remove(HOST_ID); }
-            refreshCrossWait(depth);
+            boolean cancelWhole;
+            synchronized (g) {
+                cancelWhole = g.initiator == HOST_ID;
+                if (!cancelWhole) g.ready.remove(HOST_ID);
+            }
+            if (cancelWhole) cancelCrossWaitGroup(depth);
+            else refreshCrossWait(depth);
         } else {
             try {
+                // 房主根据发送者是否为本次等待发起者，决定整场取消还是移出等待队伍
                 sendToAll(Proto.CROSS_CANCEL, encodeCrossDepth(depth));
             } catch (Throwable ignored) {}
+            if (initiator) {
+                resetBossWaitViewFields();
+            }
         }
     }
 
@@ -23643,6 +24136,7 @@ public class Mp {
         WndCrossBossWait w = crossWaitWindow;
         crossWaitWindow = null;
         if (w != null) w.hide();
+        resetBossWaitViewFields();
 
         if (t == null || Dungeon.level == null || Dungeon.hero == null) return;
         if (srcDepth > 0 && Dungeon.depth != srcDepth) {
@@ -23686,18 +24180,13 @@ public class Mp {
     }
 
     private void showCrossWaitWindowOnRenderThread() {
-        // 排队期间可能已经收到 CROSS_ENTER/取消等待，过期请求直接丢弃
-        if ((crossLocalWaitDepth <= 0 && !coopStairsLocalWaiting) || !connected) return;
-        if (ShatteredPixelDungeon.scene() == null) return;
-        if (crossWaitWindow != null) {
-            if (crossWaitWindow.parent == null) {
-                ShatteredPixelDungeon.scene().addToFront(crossWaitWindow);
-                crossWaitWindow.refreshText();
-            }
-            return;
-        }
+        // 浮层等待快照有效时所有玩家都显示（不再要求本机已点楼梯）
+        if (!bossWaitViewActive || !connected) return;
+        if (!(Game.scene() instanceof GameScene)) return;
+        if (crossWaitWindow != null && crossWaitWindow.parent != null) return;
         crossWaitWindow = new WndCrossBossWait();
-        ShatteredPixelDungeon.scene().addToFront(crossWaitWindow);
+        ((GameScene) Game.scene()).addToFront(crossWaitWindow);
+        crossWaitWindow.raisePointerPriority();
     }
 
     private void hideCrossWaitWindow() {
@@ -23708,6 +24197,96 @@ public class Mp {
             Game.runOnRenderThread(w::hide);
         } catch (Throwable ignored) {
             w.hide();
+        }
+    }
+
+    /** 只清空浮层快照字段（不操作窗口；用于渲染线程内直接隐藏的场景）。 */
+    private void resetBossWaitViewFields() {
+        bossWaitViewActive = false;
+        bossWaitViewDepth = 0;
+        bossWaitViewBranch = 0;
+        bossWaitViewInitiator = -1;
+        bossWaitViewReady = 0;
+        bossWaitViewTotal = 0;
+        bossWaitViewReadyNames = "";
+        bossWaitViewWaitingNames = "";
+        bossWaitViewDeadline = 0L;
+    }
+
+    /** 清空等待浮层快照并关闭浮层。 */
+    private void clearBossWaitView() {
+        resetBossWaitViewFields();
+        hideCrossWaitWindow();
+    }
+
+    /**
+     * 设置 Boss 楼梯等待浮层快照（房主/访客共用）。
+     * leftMs 为距 30 秒倒计时结束的剩余毫秒，本机按收到/设置时刻折算本地截止时间。
+     */
+    private void setBossWaitView(int depth, int branch, int initiator,
+                                 int ready, int total, String readyNames,
+                                 String waitingNames, long leftMs) {
+        if (depth <= 0 || total <= 0) {
+            clearBossWaitView();
+            return;
+        }
+        bossWaitViewDepth = depth;
+        bossWaitViewBranch = branch;
+        bossWaitViewInitiator = initiator;
+        bossWaitViewReady = ready;
+        bossWaitViewTotal = total;
+        bossWaitViewReadyNames = (readyNames == null || readyNames.isEmpty())
+                ? Messages.get(Mp.class, "mode_vote_none_missing") : readyNames;
+        bossWaitViewWaitingNames = waitingNames == null ? "" : waitingNames;
+        bossWaitViewDeadline = System.currentTimeMillis() + Math.max(0L, leftMs);
+        bossWaitViewActive = true;
+        showCrossWaitWindow();
+    }
+
+    /** Boss 楼梯等待剩余秒数（30 秒倒计时）。 */
+    public int getBossWaitSeconds() {
+        long deadline = bossWaitViewDeadline;
+        if (deadline <= 0L) return 0;
+        long left = deadline - System.currentTimeMillis();
+        return (int) Math.max(0L, (left + 999L) / 1000L);
+    }
+
+    /** 每帧：维护等待浮层显示；房主检查 COOP/CROSS 等待的 30 秒超时（超时默认取消）。 */
+    private void tickBossWaitOverlay() {
+        if (!connected) {
+            if (bossWaitViewActive) clearBossWaitView();
+            return;
+        }
+        if (bossWaitViewActive) {
+            if (crossWaitWindow == null || crossWaitWindow.parent == null) {
+                showCrossWaitWindow();
+            }
+        } else if (crossWaitWindow != null) {
+            hideCrossWaitWindow();
+        }
+        if (!isHost()) return;
+        long now = System.currentTimeMillis();
+        // 联合对抗（COOP）楼梯等待：30 秒未全员到齐 → 取消等待
+        boolean coopExpired;
+        synchronized (coopStairsLock) {
+            coopExpired = coopStairsDepth > 0 && coopStairsDeadline > 0L
+                    && now >= coopStairsDeadline;
+        }
+        if (coopExpired) {
+            clearCoopStairsWait(true);
+        }
+        // 异界同战（CROSS）Boss 组等待：30 秒未全员到齐 → 取消该组等待
+        if (isCrossMode()) {
+            ArrayList<Integer> expiredDepths = new ArrayList<>();
+            synchronized (crossGroups) {
+                for (CrossGroup g : crossGroups.values()) {
+                    if (!g.encounterActive && !g.ready.isEmpty()
+                            && g.waitDeadline > 0L && now >= g.waitDeadline) {
+                        expiredDepths.add(g.bossDepth);
+                    }
+                }
+            }
+            for (int depth : expiredDepths) cancelCrossWaitGroup(depth);
         }
     }
 
@@ -23737,53 +24316,158 @@ public class Mp {
         crossNoticeTotal = -1;
     }
 
-    /** 等待窗口每帧读取。 */
+    /** 等待窗口每帧读取（兼容旧接口，返回统一浮层正文）。 */
     public String getCrossWaitText() {
-        if (crossLocalWaitDepth <= 0) return "";
-        int total = Math.max(crossLocalWaitTotal, crossLocalWaitReady);
-        if (total <= 0) {
-            // 房主的等待状态还没回来（访客刚点击楼梯）
-            return Messages.get(Mp.class, "cross_wait_loading");
-        }
-        String missing = crossLocalWaitMissing == null ? "" : crossLocalWaitMissing;
-        if (crossLocalWaitReady >= total) {
-            return Messages.get(Mp.class, "boss_wait_ready_all",
-                    crossLocalWaitDepth, crossLocalWaitReady, total);
-        }
-        return Messages.get(Mp.class, "boss_wait_body",
-                crossLocalWaitDepth, crossLocalWaitReady, total, missing);
+        return getBossWaitText();
     }
 
-    /**
-     * Boss 楼梯等待窗口文字：联合对抗 / 异界同战共用。
-     * 只显示楼层、已到楼梯人数、未到玩家。
-     */
+    /** Boss 楼梯等待浮层正文：等待人数、已准备玩家、30 秒倒计时。 */
     public String getBossWaitText() {
-        if (coopStairsLocalWaiting) {
-            int depth = coopStairsLocalDepth;
-            int total = Math.max(coopStairsLocalTotal, coopStairsLocalReady);
-            if (total <= 0) {
-                return Messages.get(Mp.class, "cross_wait_loading");
-            }
-            if (coopStairsLocalReady >= total) {
-                return Messages.get(Mp.class, "boss_wait_ready_all",
-                        depth, coopStairsLocalReady, total);
-            }
-            String missing = coopStairsLocalMissing == null
-                    ? "" : coopStairsLocalMissing;
-            return Messages.get(Mp.class, "boss_wait_body",
-                    depth, coopStairsLocalReady, total, missing);
-        }
-        return getCrossWaitText();
+        if (!bossWaitViewActive) return "";
+        String waitingPart = bossWaitViewWaitingNames == null || bossWaitViewWaitingNames.isEmpty()
+                ? "" : "（" + bossWaitViewWaitingNames + "）";
+        String readyNames = bossWaitViewReadyNames == null || bossWaitViewReadyNames.isEmpty()
+                ? Messages.get(Mp.class, "mode_vote_none_missing") : bossWaitViewReadyNames;
+        return Messages.get(Mp.class, "boss_wait_popup_body",
+                bossWaitViewDepth, votePlayerName(bossWaitViewInitiator),
+                bossWaitViewReady, bossWaitViewTotal, readyNames,
+                Math.max(0, bossWaitViewTotal - bossWaitViewReady),
+                waitingPart, getBossWaitSeconds());
     }
 
     public int getCrossWaitDepth() {
-        return crossLocalWaitDepth;
+        return bossWaitViewActive ? bossWaitViewDepth : crossLocalWaitDepth;
+    }
+
+    // ---------------------------------------------------------------- 统一投票浮层接口（WndVoteOverlay）
+
+    public String getVoteOverlayTitle(WndVoteOverlay.Kind kind) {
+        switch (kind) {
+            case MODE_VOTE: return Messages.get(Mp.class, "vote_title_mode");
+            case SPECIAL_BOSS_VOTE: return Messages.get(Mp.class, "vote_title_special_boss");
+            case COOP_BOSS_VOTE: return Messages.get(Mp.class, "vote_title_coop_boss");
+            case BOSS_WAIT:
+            default: return Messages.get(Mp.class, "vote_title_boss_wait");
+        }
+    }
+
+    public String getVoteOverlayBody(WndVoteOverlay.Kind kind) {
+        switch (kind) {
+            case MODE_VOTE: return getModeVoteText();
+            case SPECIAL_BOSS_VOTE: return getSpecialVoteText();
+            case COOP_BOSS_VOTE: return getCoopBossVoteText();
+            case BOSS_WAIT:
+            default: return getBossWaitText();
+        }
+    }
+
+    public int getVoteOverlaySeconds(WndVoteOverlay.Kind kind) {
+        switch (kind) {
+            case MODE_VOTE: return getModeVoteSeconds();
+            case SPECIAL_BOSS_VOTE: return getSpecialVoteSeconds();
+            case COOP_BOSS_VOTE: return getCoopBossVoteSeconds();
+            case BOSS_WAIT:
+            default: return getBossWaitSeconds();
+        }
+    }
+
+    public String getVoteOverlayMini(WndVoteOverlay.Kind kind) {
+        int ready = 0;
+        int total = 0;
+        switch (kind) {
+            case MODE_VOTE: {
+                synchronized (modeVoteLock) {
+                    if (modeVoteId == 0) return "";
+                    total = modeVoteParticipants.size();
+                    for (Integer id : modeVoteParticipants) {
+                        if (modeVoteJoined.contains(id)) ready++;
+                    }
+                }
+                break;
+            }
+            case SPECIAL_BOSS_VOTE: {
+                synchronized (specialVoteLock) {
+                    if (specialVoteId == 0) return "";
+                    int[] parts = specialVoteParticipants == null
+                            ? new int[0] : specialVoteParticipants;
+                    total = parts.length;
+                    for (int id : parts) {
+                        if (Boolean.TRUE.equals(specialVoteAnswers.get(id))) ready++;
+                    }
+                }
+                break;
+            }
+            case COOP_BOSS_VOTE: {
+                synchronized (coopBossVoteLock) {
+                    if (coopBossVoteId == 0) return "";
+                    int[] parts = coopBossVoteParticipants == null
+                            ? new int[0] : coopBossVoteParticipants;
+                    total = parts.length;
+                    for (int id : parts) {
+                        if (Boolean.TRUE.equals(coopBossVoteAnswers.get(id))) ready++;
+                    }
+                }
+                break;
+            }
+            case BOSS_WAIT:
+            default: {
+                if (!bossWaitViewActive) return "";
+                ready = bossWaitViewReady;
+                total = bossWaitViewTotal;
+                break;
+            }
+        }
+        return Messages.get(Mp.class, "vote_mini",
+                getVoteOverlayTitle(kind), ready, total, getVoteOverlaySeconds(kind));
+    }
+
+    public boolean isVoteOverlayActive(WndVoteOverlay.Kind kind) {
+        switch (kind) {
+            case MODE_VOTE: return isModeVoteActive();
+            case SPECIAL_BOSS_VOTE: return isSpecialVoteActive();
+            case COOP_BOSS_VOTE: return isCoopBossVoteActive();
+            case BOSS_WAIT:
+            default: return bossWaitViewActive && connected;
+        }
+    }
+
+    public boolean isVoteOverlayInitiator(WndVoteOverlay.Kind kind) {
+        switch (kind) {
+            case MODE_VOTE: return isModeVoteInitiator();
+            case SPECIAL_BOSS_VOTE: return isSpecialVoteActive() && specialVoteInitiatorLocal;
+            case COOP_BOSS_VOTE: return isCoopBossVoteInitiatorLocal();
+            case BOSS_WAIT:
+            default: return bossWaitViewActive && bossWaitViewInitiator == myVoteId();
+        }
+    }
+
+    public void cancelVoteOverlay(WndVoteOverlay.Kind kind) {
+        switch (kind) {
+            case MODE_VOTE: cancelModeVote(); break;
+            case SPECIAL_BOSS_VOTE: cancelSpecialBossVote(); break;
+            case COOP_BOSS_VOTE: cancelCoopBossVote(); break;
+            case BOSS_WAIT:
+            default:
+                if (bossWaitViewActive) cancelBossStairsWait();
+                break;
+        }
+    }
+
+    public String getVoteOverlayCloseLabel() {
+        return Messages.get(Mp.class, "vote_btn_close");
+    }
+
+    public String getVoteOverlayExpandLabel() {
+        return Messages.get(Mp.class, "vote_btn_expand");
+    }
+
+    public String getVoteOverlayCancelLabel() {
+        return Messages.get(Mp.class, "vote_btn_cancel");
     }
 
     /** 房间返回/断线时清空异界同战的等待与共享 Boss 状态。 */
     private void resetCrossState() {
-        hideCrossWaitWindow();
+        clearBossWaitView();
         resetSpecialBossVoteState();
         crossLocalWaitDepth = 0;
         crossLocalWaitReady = 0;
@@ -23996,6 +24680,8 @@ public class Mp {
             return;
         }
         int voteId;
+        boolean hostOnBoss = Dungeon.hero != null && Dungeon.hero.isAlive()
+                && Dungeon.depth == depth && Dungeon.branch == branch;
         synchronized (specialVoteLock) {
             if (specialVoteId != 0) return;
             specialVoteSeq++;
@@ -24008,10 +24694,15 @@ public class Mp {
             specialVoteParticipants = participants;
             specialVoteDeadline = System.currentTimeMillis() + SPECIAL_BOSS_VOTE_MS;
             specialVoteAnswers.clear();
-            specialVoteAnswers.put(initiatorId, true);   // 发起者默认同意
+            specialVoteAnswers.put(initiatorId, true);   // 发起者默认已准备
             specialVoteAnswered = initiatorId == HOST_ID;
             specialVoteInitiatorLocal = initiatorId == HOST_ID;
             specialVoteUiSuppressed = false;
+            // 房主本人若已在目标副本 Boss 层，同样视为已准备。
+            if (hostOnBoss && !specialVoteAnswers.containsKey(HOST_ID)) {
+                specialVoteAnswers.put(HOST_ID, true);
+                specialVoteAnswered = true;
+            }
         }
         syncLog("special boss vote start id=%d initiator=%d boss=%s d=%d b=%d parts=%d",
                 voteId, initiatorId, bossName, depth, branch, participants.length);
@@ -24030,6 +24721,7 @@ public class Mp {
         if (s == null || s.voteId <= 0) return;
         // 非参与者（房间内/不在局内）不跟踪这次投票
         if (s.participants == null || !participantIn(s.participants, myVoteId())) return;
+        boolean autoReady = false;
         synchronized (specialVoteLock) {
             if (specialVoteId != 0) return;
             specialVoteId = s.voteId;
@@ -24043,8 +24735,36 @@ public class Mp {
             specialVoteAnswered = s.initiatorId == myVoteId();
             specialVoteInitiatorLocal = s.initiatorId == myVoteId();
             specialVoteUiSuppressed = false;
+            // 本机已在目标副本 Boss 层（例如与发起者同时进入）：直接视为已准备。
+            autoReady = !specialVoteAnswered && Dungeon.hero != null && Dungeon.hero.isAlive()
+                    && Dungeon.depth == s.depth && Dungeon.branch == s.branch;
         }
         showSpecialVoteLocal(s.initiatorId, s.depth, s.branch, s.boss, s.participants);
+        if (autoReady) answerSpecialBossVote(true);
+    }
+
+    /**
+     * 玩家点击通往副本 Boss 层的楼梯时调用：若该目标层（depth|branch）正在进行
+     * 副本 Boss 投票，点击即视为“已准备”并拦截本次换层（与第 0 层模式投票 /
+     * Boss 楼梯等待一致：需要到达楼梯才算已准备）。
+     *
+     * @return true 表示已加入等待/已准备，调用方不要继续换层
+     */
+    public boolean tryJoinSpecialBossVote(LevelTransition transition) {
+        if (!connected || transition == null || Dungeon.hero == null) return false;
+        boolean already;
+        synchronized (specialVoteLock) {
+            if (specialVoteId == 0) return false;
+            if (!participantIn(specialVoteParticipants, myVoteId())) return false;
+            if (transition.destDepth != specialVoteDepth
+                    || transition.destBranch != specialVoteBranch) return false;
+            already = specialVoteAnswered;
+        }
+        if (!already) {
+            answerSpecialBossVote(true);
+        }
+        showSpecialVoteWindow();
+        return true;
     }
 
     /** 在事件栏播报并弹出投票窗口（仅参与者）。 */
@@ -24059,23 +24779,11 @@ public class Mp {
 
     private void showSpecialVoteWindow() {
         if (!isSpecialVoteActive()) return;
-        if (Game.scene() == null) return;
-        if (specialVoteWindow != null) {
-            if (specialVoteWindow.parent == null) {
-                if (Game.scene() instanceof GameScene) {
-                    GameScene.show(specialVoteWindow);
-                } else {
-                    Game.scene().addToFront(specialVoteWindow);
-                }
-            }
-            return;
-        }
+        if (!(Game.scene() instanceof GameScene)) return;
+        if (specialVoteWindow != null && specialVoteWindow.parent != null) return;
         specialVoteWindow = new WndCrossBossVote();
-        if (Game.scene() instanceof GameScene) {
-            GameScene.show(specialVoteWindow);
-        } else {
-            Game.scene().addToFront(specialVoteWindow);
-        }
+        ((GameScene) Game.scene()).addToFront(specialVoteWindow);
+        specialVoteWindow.raisePointerPriority();
     }
 
     private void closeSpecialVoteWindow() {
@@ -24099,8 +24807,12 @@ public class Mp {
         return p == null ? ("#" + id) : displayName(p.name);
     }
 
-    /** 玩家点击同意/拒绝（渲染线程）。 */
+    /** 玩家到达通往副本 Boss 层的楼梯/已在 Boss 层：标记本机已准备（agree=true）。 */
     public void answerSpecialBossVote(boolean agree) {
+        if (!agree) {
+            cancelSpecialBossVote();
+            return;
+        }
         int voteId;
         synchronized (specialVoteLock) {
             if (specialVoteId == 0 || specialVoteAnswered) return;
@@ -24109,36 +24821,73 @@ public class Mp {
             voteId = specialVoteId;
         }
         if (isHost()) {
-            handleSpecialBossVoteAnswer(HOST_ID, voteId, agree);
+            handleSpecialBossVoteAnswer(HOST_ID, voteId, true);
         } else {
             try {
                 sendToAll(Proto.SPECIAL_BOSS_VOTE_ANSWER,
-                        encodeSpecialBossVoteAnswer(voteId, agree));
+                        encodeSpecialBossVoteAnswer(voteId, true));
             } catch (Throwable ignored) {}
         }
-        syncLog("special boss vote answer id=%d agree=%s", voteId, agree);
+        syncLog("special boss vote ready id=%d", voteId);
     }
 
-    /** 房主：记录一名玩家的投票；全部到齐立即结算。 */
+    /** 本地「取消投票」按钮：只有发起者可以取消整场副本 Boss 投票。 */
+    public void cancelSpecialBossVote() {
+        int self = myVoteId();
+        int voteId;
+        synchronized (specialVoteLock) {
+            if (specialVoteId == 0 || specialVoteInitiator != self) return;
+            voteId = specialVoteId;
+        }
+        if (isHost()) {
+            Game.runOnRenderThread(() -> finishSpecialBossVote(false));
+        } else {
+            try {
+                sendToAll(Proto.SPECIAL_BOSS_VOTE_ANSWER,
+                        encodeSpecialBossVoteAnswer(voteId, false));
+            } catch (Throwable ignored) {}
+        }
+        syncLog("special boss vote cancel requested id=%d", voteId);
+    }
+
+    /** 房主：记录准备状态；全员准备立即通过；只有发起者可以取消（agree=false）。 */
     private void handleSpecialBossVoteAnswer(int id, int voteId, boolean agree) {
         if (!isHost()) return;
         boolean finish = false;
+        boolean cancel = false;
         synchronized (specialVoteLock) {
             if (specialVoteId == 0 || voteId != specialVoteId) return;
-            if (!participantIn(specialVoteParticipants, id)) return;
-            if (id == specialVoteInitiator) return;   // 发起者已默认同意
-            if (specialVoteAnswers.containsKey(id)) return;
-            specialVoteAnswers.put(id, agree);
-            finish = specialVoteAnswers.size() >= specialVoteParticipants.length;
+            if (id == specialVoteInitiator) {
+                if (!agree) cancel = true;           // 发起者默认已准备，只能取消
+            } else {
+                if (!agree) return;                  // 非发起者的拒绝无效
+                if (!participantIn(specialVoteParticipants, id)) return;
+                if (specialVoteAnswers.containsKey(id)) return;
+                specialVoteAnswers.put(id, true);
+                finish = specialVoteAnswers.size() >= specialVoteParticipants.length;
+            }
         }
-        if (finish) finishSpecialBossVote();
+        if (cancel) {
+            finishSpecialBossVote(false);
+        } else if (finish) {
+            finishSpecialBossVote(true);
+        }
     }
 
-    /** 每帧：房主处理超时结算；访客超时只关窗等待结果。 */
+    /** 每帧：房主处理超时（30 秒到点默认取消）；访客超时只关窗等待结果。 */
     private void tickSpecialBossVote() {
+        // 本机已在该副本 Boss 层（刚加载完/同时进入）：自动视为已准备
+        boolean autoReady = false;
+        synchronized (specialVoteLock) {
+            autoReady = specialVoteId != 0 && !specialVoteAnswered
+                    && participantIn(specialVoteParticipants, myVoteId())
+                    && Dungeon.hero != null && Dungeon.hero.isAlive()
+                    && Dungeon.depth == specialVoteDepth && Dungeon.branch == specialVoteBranch;
+        }
+        if (autoReady) answerSpecialBossVote(true);
         // 投票开始于 InterlevelScene（进入副本 Boss 层），窗口会随旧场景销毁；
         // 进入 GameScene 后在下一帧自动重建。
-        if (specialVoteId != 0 && specialVoteWindow == null
+        if (specialVoteId != 0 && (specialVoteWindow == null || specialVoteWindow.parent == null)
                 && !specialVoteUiSuppressed && isLocalSpecialVoteParticipant()) {
             showSpecialVoteWindow();
         }
@@ -24149,7 +24898,8 @@ public class Mp {
         }
         if (!expired) return;
         if (isHost()) {
-            finishSpecialBossVote();
+            // 倒计时结束默认取消（不再按过半同意通过）。
+            finishSpecialBossVote(false);
         } else {
             // 结果帧通常稍后到达；先关闭窗口，避免倒计时结束后仍挡操作。
             specialVoteUiSuppressed = true;
@@ -24157,8 +24907,8 @@ public class Mp {
         }
     }
 
-    /** 房主：结算投票并广播结果。 */
-    private void finishSpecialBossVote() {
+    /** 房主：结算投票并广播结果。仅全员已准备且 allowPass=true 时通过，否则取消/失败。 */
+    private void finishSpecialBossVote(boolean allowPass) {
         if (!isHost()) return;
         int voteId;
         int depth;
@@ -24186,13 +24936,13 @@ public class Mp {
             specialVoteDeadline = 0;
             specialVoteAnswered = false;
         }
-        // 2 人房间必须全部同意；3~4 人过半即可
-        boolean passed = total > 0 && (total <= 2 ? agrees >= total : agrees > total / 2);
+        // 全员准备才通过；取消/超时一律失败。
+        boolean passed = allowPass && total > 0 && agrees >= total;
         if (passed) {
             setupSpecialBossGroup(specialBossKeyOf(depth, branch), parts);
         }
-        syncLog("special boss vote done id=%d passed=%s agrees=%d/%d",
-                voteId, passed, agrees, total);
+        syncLog("special boss vote done id=%d passed=%s agrees=%d/%d allowPass=%s",
+                voteId, passed, agrees, total, allowPass);
         try {
             byte[] payload = encodeSpecialBossVoteResult(voteId, passed, agrees, total);
             sendToAll(Proto.SPECIAL_BOSS_VOTE_RESULT, payload);
@@ -24442,26 +25192,30 @@ public class Mp {
         return (int) Math.max(0L, (left + 999L) / 1000L);
     }
 
-    /** 投票窗口正文。 */
+    /** 投票窗口正文：显示等待人数、已准备玩家、30 秒倒计时。 */
     public String getSpecialVoteText() {
         String boss;
         int total;
         int initiator;
+        ArrayList<Integer> ready = new ArrayList<>();
+        ArrayList<Integer> waiting = new ArrayList<>();
         synchronized (specialVoteLock) {
             if (specialVoteId == 0) return "";
             boss = specialVoteBoss;
             total = specialVoteParticipants == null ? 0 : specialVoteParticipants.length;
             initiator = specialVoteInitiator;
+            if (specialVoteParticipants != null) {
+                for (int id : specialVoteParticipants) {
+                    if (Boolean.TRUE.equals(specialVoteAnswers.get(id))) ready.add(id);
+                    else waiting.add(id);
+                }
+            }
         }
-        int secs = specialVoteSecondsLeft();
-        if (specialVoteInitiatorLocal) {
-            return Messages.get(Mp.class, "boss_vote_body_initiator", boss, total, secs);
-        }
-        if (specialVoteAnswered) {
-            return Messages.get(Mp.class, "boss_vote_body_answered", boss, secs);
-        }
-        return Messages.get(Mp.class, "boss_vote_body",
-                specialVotePlayerName(initiator), boss, total, secs);
+        return Messages.get(Mp.class, "boss_vote_popup_body",
+                boss, votePlayerName(initiator),
+                ready.size(), total, voteNames(ready),
+                waiting.size(), voteWaitingPart(waiting),
+                specialVoteSecondsLeft());
     }
 
     /** 距离投票结束的秒数（窗口倒计时）。 */
@@ -24926,14 +25680,18 @@ public class Mp {
         return di.readInt();
     }
 
-    private static byte[] encodeCrossWaitState(int depth, int ready, int total, String missing) {
-        ByteArrayOutputStream bos = new ByteArrayOutputStream(64);
+    private static byte[] encodeCrossWaitState(int depth, int ready, int total, String missing,
+                                               String readyNames, int initiator, long leftMs) {
+        ByteArrayOutputStream bos = new ByteArrayOutputStream(96);
         DataOutputStream dos = new DataOutputStream(bos);
         try {
             dos.writeInt(depth);
             dos.writeInt(ready);
             dos.writeInt(total);
             writeNetString(dos, missing == null ? "" : missing, 512);
+            writeNetString(dos, readyNames == null ? "" : readyNames, 512);
+            dos.writeInt(initiator);
+            dos.writeInt((int) Math.min(Integer.MAX_VALUE, Math.max(0L, leftMs)));
         } catch (IOException ignored) {}
         return bos.toByteArray();
     }
@@ -24954,6 +25712,9 @@ public class Mp {
         int ready;
         int total;
         String missing = "";
+        String readyNames = "";
+        int initiator = -1;
+        int leftMs = 0;
     }
 
     private static CrossWaitState decodeCrossWaitState(byte[] data) throws IOException {
@@ -24963,6 +25724,9 @@ public class Mp {
         s.ready = di.readInt();
         s.total = di.readInt();
         s.missing = readNetString(di, 512);
+        s.readyNames = readNetString(di, 512);
+        s.initiator = di.readInt();
+        s.leftMs = Math.max(0, di.readInt());
         return s;
     }
 
@@ -25387,6 +26151,7 @@ public class Mp {
         tickSpecialBossVote();
         tickCoopBossVote();
         tickModeVote();
+        tickBossWaitOverlay();
 
         updateChatButton(gs);
         updateMpLogPane(gs);
@@ -26064,10 +26829,13 @@ public class Mp {
         p.remoteStale = !sameFloor;
 
         // 视野遮挡：远端玩家不在本地英雄视野内时不渲染（heroFOV 随英雄移动逐帧更新）
+        // 已死亡的远端玩家在其他人眼里隐藏精灵/名字/血条，复活（HP>0 或 ALTAR_REVIVED）后再显示。
+        boolean remoteAlive = !p.remoteDead && p.hp != 0;
         boolean inFov = sameFloor && Dungeon.hero != null
                 && p.remotePos < Dungeon.level.heroFOV.length
                 && Dungeon.level.heroFOV[p.remotePos];
-        p.remoteSprite.visible = inFov;
+        boolean visibleNow = inFov && remoteAlive;
+        p.remoteSprite.visible = visibleNow;
 
         // 名字在上、血量条在下，都悬在幽灵正上方（不显示自己的名字）
         if (p.nameLabel == null) {
@@ -26082,7 +26850,7 @@ public class Mp {
             gs.addRemotePlayerOverlay(p.hpFill);
         }
         float barY = p.remoteSprite.y - HP_BAR_HEIGHT - 2f;
-        boolean showHp = inFov && p.hp >= 0 && p.ht > 0;
+        boolean showHp = visibleNow && p.hp > 0 && p.ht > 0;
         p.hpBg.visible = showHp;
         p.hpFill.visible = showHp;
         if (showHp) {
@@ -26095,7 +26863,7 @@ public class Mp {
         p.nameLabel.setPos(
                 p.remoteSprite.x + (p.remoteSprite.width() - p.nameLabel.width()) / 2f,
                 barY - p.nameLabel.height() - 1f);
-        p.nameLabel.visible = inFov;
+        p.nameLabel.visible = visibleNow;
     }
 
     /** 远端幽灵该显示的职业：对端职业优先，兜底本地英雄职业 */
@@ -26449,7 +27217,7 @@ public class Mp {
         public int branch;
     }
 
-    /** BOSS_STAIRS_STATE 帧载荷：Boss 楼梯等待状态。 */
+    /** BOSS_STAIRS_STATE 帧载荷：Boss 楼梯等待状态（协议 158 增加发起者与剩余时间）。 */
     public static class BossStairsStatePayload {
         /** 层数。 */
         public int depth;
@@ -26459,6 +27227,10 @@ public class Mp {
         public int[] participants = new int[0];
         /** 已到达楼梯的玩家 id。 */
         public int[] ready = new int[0];
+        /** 等待发起者 id（-1=无/已清空）。 */
+        public int initiator = -1;
+        /** 距 30 秒倒计时结束的剩余毫秒（0=已清空）。 */
+        public int leftMs = 0;
     }
 
     /** HERO_EVENT 帧载荷：远端玩家攻击动画。 */
@@ -28224,7 +28996,7 @@ public class Mp {
 
     /** 编码 BOSS_STAIRS_STATE。 */
     public static byte[] encodeBossStairsState(BossStairsStatePayload p) throws IOException {
-        ByteArrayOutputStream bos = new ByteArrayOutputStream(32 + p.participants.length * 8);
+        ByteArrayOutputStream bos = new ByteArrayOutputStream(40 + p.participants.length * 8);
         DataOutputStream dos = new DataOutputStream(bos);
         dos.writeInt(p.depth);
         dos.writeInt(p.branch);
@@ -28232,6 +29004,8 @@ public class Mp {
         for (int id : p.participants) dos.writeInt(id);
         dos.writeInt(p.ready.length);
         for (int id : p.ready) dos.writeInt(id);
+        dos.writeInt(p.initiator);
+        dos.writeInt(Math.max(0, p.leftMs));
         dos.flush();
         return bos.toByteArray();
     }
@@ -28250,6 +29024,8 @@ public class Mp {
         if (r < 0 || r > MAX_PLAYERS) r = 0;
         p.ready = new int[r];
         for (int i = 0; i < r; i++) p.ready[i] = di.readInt();
+        p.initiator = di.readInt();
+        p.leftMs = Math.max(0, di.readInt());
         return p;
     }
 

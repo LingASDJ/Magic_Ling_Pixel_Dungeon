@@ -816,6 +816,12 @@ public abstract class Level implements Bundlable {
 			return false;
 		}
 
+		// 副本 Boss 投票：投票进行中，到达通往该 Boss 层的楼梯并点击即视为已准备。
+		if (com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp.get()
+				.tryJoinSpecialBossVote(transition)) {
+			return false;
+		}
+
 		// 异界同战：前往 Boss 层前先等待同大层其他玩家（由 Mp 决定是否拦截）。
 		if (com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp.get()
 				.requestCrossBossEntry(transition)) {

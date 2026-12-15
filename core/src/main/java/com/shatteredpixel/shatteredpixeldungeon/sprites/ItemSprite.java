@@ -30,6 +30,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.levels.NormalZeroFiveLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
+import com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
 import com.shatteredpixel.shatteredpixeldungeon.tiles.DungeonTilemap;
@@ -560,7 +561,8 @@ public class ItemSprite extends MovieClip {
 			}
 		}
 
-		visible = (heap == null || heap.seen);
+		// 魂火灵视：选中魂火时暂时显示魂火堆（不改变 heap.seen，效果结束后自动恢复隐藏）。
+		visible = (heap == null || heap.seen || Mp.get().isSoulEmberHeapRevealed(heap));
 
 		// 快捷栏/背包/世界上的物品图标也要显示物品自带的粒子（如法杖、书籍）。
 		// 投掷物精灵在 reset() 中自行挂载，这里通过 emitter != null 跳过。
