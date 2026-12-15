@@ -2,12 +2,14 @@ package com.shatteredpixel.shatteredpixeldungeon.actors.hero.spellsoword;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Bleeding;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Burning;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Cripple;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.HalomethaneBurning;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Hex;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Poison;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Vertigo;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Vulnerable;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Weakness;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
@@ -37,7 +39,8 @@ public class OverlimitForm extends Buff {
     /// 每持续多少回合获得1层精神集中
     public static final int FOCUS_INTERVAL = 10;
 
-    private float consumed = 0f;
+    private float consumed = 0f;       // 尚未扣除的累计小数
+    private float totalConsumed = 0f;  // 实际累计消耗，用于描述显示
     private int turnsActive = 0;
     private int focusTurns = 0;
 
@@ -94,6 +97,7 @@ public class OverlimitForm extends Buff {
         int points = hero.pointsInTalent(Talent.MAGIC_POWER_BURST);
         float costPerTurn = points >= 1 ? 0.4f : 0.5f;
         consumed += costPerTurn;
+        totalConsumed += costPerTurn;
         int whole = (int) consumed;
         if (whole > 0) {
             consumed -= whole;
@@ -107,17 +111,7 @@ public class OverlimitForm extends Buff {
 
         // 持续免费维持冰澪附魔
         Buff.affect(hero, MagicPower.MagicPowerIceMagic.class, 5f);
-
-        // 附魔身躯+2：额外免疫残废/幻惑/弱化
-        if (hero.pointsInTalent(Talent.ENCHANTED_BODY) >= 2) {
-            Buff.detach(hero, Cripple.class);
-            Buff.detach(hero, Vertigo.class);
-            Buff.detach(hero, Vulnerable.class);
-        }
-        // 灵触延伸+1：免疫失明
-        if (hero.pointsInTalent(Talent.SPIRIT_TOUCH) >= 1) {
-            Buff.detach(hero, Blindness.class);
-        }
+        updateTalentImmunities(hero);
 
         turnsActive++;
         focusTurns++;
@@ -130,6 +124,44 @@ public class OverlimitForm extends Buff {
         }
 
         spend(TICK);
+        return true;
+    }
+    //记录免疫方法
+    private void updateTalentImmunities(Hero hero) {
+        if (hero.pointsInTalent(Talent.SPIRIT_TOUCH) >= 1) {
+            immunities.add(Blindness.class);
+        }
+
+        if (hero.pointsInTalent(Talent.ENCHANTED_BODY) >= 2) {
+            immunities.add(Cripple.class);
+            immunities.add(HalomethaneBurning.class);
+            immunities.add(Hex.class);
+            immunities.add(Vulnerable.class);
+        }
+    }
+    // 附魔身躯+2：额外免疫残废/幻惑/弱化
+    // 灵触延伸+1：免疫失明
+    @Override
+    public boolean attachTo(Char target) {
+        if (!super.attachTo(target)) {
+            return false;
+        }
+
+        if (target instanceof Hero) {
+            Hero hero = (Hero) target;
+            updateTalentImmunities(hero);
+
+            if (hero.pointsInTalent(Talent.SPIRIT_TOUCH) >= 1) {
+                Buff.detach(hero, Blindness.class);
+            }
+            if (hero.pointsInTalent(Talent.ENCHANTED_BODY) >= 2) {
+                Buff.detach(hero, Cripple.class);
+                Buff.detach(hero, HalomethaneBurning.class);
+                Buff.detach(hero, Hex.class);
+                Buff.detach(hero, Vulnerable.class);
+            }
+        }
+
         return true;
     }
 
@@ -150,15 +182,16 @@ public class OverlimitForm extends Buff {
 
     @Override
     public int icon() {
-        return BuffIndicator.MOMENTUM;
+        return BuffIndicator.OVERLIMIT_FORM;
     }
 
     @Override
     public String desc() {
-        return Messages.get(this, "desc", turnsActive, (int)Math.floor((double)consumed * 10) / 10.0);
+        return Messages.get(this, "desc", turnsActive, (int) Math.floor(totalConsumed * 10) / 10.0);
     }
 
     private static final String CONSUMED = "consumed";
+    private static final String TOTAL_CONSUMED = "totalconsumed";
     private static final String TURNS = "turns";
     private static final String FOCUS = "focus";
 
@@ -166,6 +199,7 @@ public class OverlimitForm extends Buff {
     public void storeInBundle(Bundle bundle) {
         super.storeInBundle(bundle);
         bundle.put(CONSUMED, consumed);
+        bundle.put(TOTAL_CONSUMED, totalConsumed);
         bundle.put(TURNS, turnsActive);
         bundle.put(FOCUS, focusTurns);
     }
@@ -174,6 +208,7 @@ public class OverlimitForm extends Buff {
     public void restoreFromBundle(Bundle bundle) {
         super.restoreFromBundle(bundle);
         consumed = bundle.getFloat(CONSUMED);
+        totalConsumed = bundle.contains(TOTAL_CONSUMED) ? bundle.getFloat(TOTAL_CONSUMED) : 0f;
         turnsActive = bundle.getInt(TURNS);
         focusTurns = bundle.getInt(FOCUS);
     }

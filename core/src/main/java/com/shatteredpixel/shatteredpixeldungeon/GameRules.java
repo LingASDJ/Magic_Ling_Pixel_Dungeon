@@ -59,7 +59,7 @@ public class GameRules {
                             InterlevelScene.mode = InterlevelScene.Mode.DESCEND;
                             InterlevelScene.curTransition = new LevelTransition();
                             InterlevelScene.curTransition.destDepth = depth+1;
-                            InterlevelScene.curTransition.destType = LevelTransition.Type.REGULAR_ENTRANCE;
+                            InterlevelScene.curTransition.destType = LevelTransition.Type.REGULAR_EXIT;
                             InterlevelScene.curTransition.destBranch = 0;
                             InterlevelScene.curTransition.type = LevelTransition.Type.REGULAR_EXIT;
                             InterlevelScene.curTransition.centerCell = -1;
@@ -77,7 +77,7 @@ public class GameRules {
                             InterlevelScene.mode = InterlevelScene.Mode.DESCEND;
                             InterlevelScene.curTransition = new LevelTransition();
                             InterlevelScene.curTransition.destDepth = depth + 1;
-                            InterlevelScene.curTransition.destType = LevelTransition.Type.REGULAR_ENTRANCE;
+                            InterlevelScene.curTransition.destType = LevelTransition.Type.REGULAR_EXIT;
                             InterlevelScene.curTransition.destBranch = 0;
                             InterlevelScene.curTransition.type = LevelTransition.Type.REGULAR_EXIT;
                             InterlevelScene.curTransition.centerCell = -1;
@@ -94,7 +94,7 @@ public class GameRules {
                             InterlevelScene.mode = InterlevelScene.Mode.DESCEND;
                             InterlevelScene.curTransition = new LevelTransition();
                             InterlevelScene.curTransition.destDepth = depth + 1;
-                            InterlevelScene.curTransition.destType = LevelTransition.Type.REGULAR_ENTRANCE;
+                            InterlevelScene.curTransition.destType = LevelTransition.Type.REGULAR_EXIT;
                             InterlevelScene.curTransition.destBranch = 0;
                             InterlevelScene.curTransition.type = LevelTransition.Type.REGULAR_EXIT;
                             InterlevelScene.curTransition.centerCell = -1;
@@ -112,7 +112,7 @@ public class GameRules {
                                 InterlevelScene.mode = InterlevelScene.Mode.DESCEND;
                                 InterlevelScene.curTransition = new LevelTransition();
                                 InterlevelScene.curTransition.destDepth = depth + 1;
-                                InterlevelScene.curTransition.destType = LevelTransition.Type.REGULAR_ENTRANCE;
+                                InterlevelScene.curTransition.destType = LevelTransition.Type.REGULAR_EXIT;
                                 InterlevelScene.curTransition.destBranch = 0;
                                 InterlevelScene.curTransition.type = LevelTransition.Type.REGULAR_EXIT;
                                 InterlevelScene.curTransition.centerCell = -1;
@@ -186,7 +186,7 @@ public class GameRules {
         InterlevelScene.mode = InterlevelScene.Mode.DESCEND;
         InterlevelScene.curTransition = new LevelTransition();
         InterlevelScene.curTransition.destDepth = depth + 1;
-        InterlevelScene.curTransition.destType = LevelTransition.Type.REGULAR_ENTRANCE;
+        InterlevelScene.curTransition.destType = LevelTransition.Type.REGULAR_EXIT;
         InterlevelScene.curTransition.destBranch = 0;
         InterlevelScene.curTransition.type = LevelTransition.Type.REGULAR_EXIT;
         InterlevelScene.curTransition.centerCell = -1;

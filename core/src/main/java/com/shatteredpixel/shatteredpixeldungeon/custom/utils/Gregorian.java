@@ -23,16 +23,19 @@ import java.util.List;
  * - 春节
  * - 元宵节
  * - 开发者生日
+ * - 圣诞节（公历）
  * - 万圣节等
  *
  * 使用前需在core级gradle中导入依赖：
  * implementation 'cn.6tail:lunar:1.7.4'
  *
- * 示例用法：在RegularLevel.java中调用 Gregorian.LunarCheckDate();
+ * 示例用法：在ShatteredPixelDungeon.create()中调用 Gregorian.refreshIfNeeded();
+ * 节日检测完全基于本地时间，不再依赖 NTP 联网校验（联网校验只用于防时间篡改提示）。
  *
  * @see <a href="https://mvnrepository.com/artifact/cn.6tail/lunar">Lunar Maven</a>
  * @see <a href="https://github.com/6tail/lunar-java">Lunar Github</a>
  * @since 2024.1.9 加入NTP验证系统时间
+ * @since 2026.12.14 节日检测与NTP解耦，补回公历节日（圣诞），修复硬编码年份与农历小月结束时间
  */
 public class Gregorian {
 
@@ -66,6 +69,9 @@ public class Gregorian {
     // 存储全部当前生效节日（支持多节日共存）
     private static final List<HolidayMeta> activeHolidayList = new ArrayList<>();
 
+    // 最近一次计算的日期（yyyyMMdd），用于跨天后自动重算
+    private static int lastCheckDayKey = 0;
+
     private static final int MID_AUTUMN_PRE_DAYS = 10;    // 中秋节前天数
     private static final int MID_AUTUMN_POST_DAYS = 13;   // 中秋节后天数
     private static final int DEV_BIRTHDAY_START = 19;     // 开发者生日开始日
@@ -74,10 +80,14 @@ public class Gregorian {
     private static final int SPRING_FESTIVAL_POST_DAYS = 13; // 春节后天数
     private static final int LANTERN_FESTIVAL_POST_DAYS = 7; // 元宵节后天数
 
-    public static void LunarCheckDate() {
+    /**
+     * 重新计算当前生效的节日。
+     * 本方法只读取本地时间，因此离线、飞行模式或 NTP 校验失败时也能正常工作。
+     * 任意节日计算异常都不会影响其它节日，也不会中断游戏启动。
+     */
+    public static synchronized void LunarCheckDate() {
         Calendar calendar = Calendar.getInstance();
-        Solar solarDate = Solar.fromDate(calendar.getTime());
-        Lunar lunarDate = solarDate.getLunar();
+        int gregorianYear = calendar.get(Calendar.YEAR);
         int gregorianMonth = calendar.get(Calendar.MONTH) + 1; // 转换为1-12月
         int gregorianDay = calendar.get(Calendar.DAY_OF_MONTH);
 
@@ -88,19 +98,79 @@ public class Gregorian {
         holiday = RegularLevel.WestHoliday.NONE;
         birthday = RegularLevel.DevBirthday.NONE;
 
-        checkLanternFestival(lunarDate);
-        checkSpringFestival(lunarDate);
-        checkFiveFestival(lunarDate);
-        checkMidAutumnFestival(lunarDate);
-        checkDeveloperBirthday(lunarDate);
-        checkDragonBoatFestival(lunarDate);
-        checkZYFestival(lunarDate);
-        checkChongYang(lunarDate);
-        checkFukePQJ(gregorianMonth, gregorianDay);
-        checkChinaBirthday(gregorianMonth, gregorianDay);
-        checkMageSkin(gregorianMonth, gregorianDay);
-        checkQingMingFestival(gregorianMonth,gregorianDay);
-        checkMLPDFPBirthday(gregorianMonth,gregorianDay);
+        try {
+            // 公历节日优先计算：不依赖农历库，即使农历解析失败也能生效
+            checkWesternHoliday(calendar, gregorianYear, gregorianMonth, gregorianDay);
+            checkFukePQJ(gregorianYear, gregorianMonth, gregorianDay);
+            checkChinaBirthday(gregorianYear, gregorianMonth, gregorianDay);
+            checkMageSkin(gregorianYear, gregorianMonth, gregorianDay);
+            checkQingMingFestival(gregorianYear, gregorianMonth, gregorianDay);
+            checkMLPDFPBirthday(gregorianYear, gregorianMonth, gregorianDay);
+
+            // 农历节日
+            try {
+                Solar solarDate = Solar.fromDate(calendar.getTime());
+                Lunar lunarDate = solarDate.getLunar();
+                checkLanternFestival(lunarDate);
+                checkSpringFestival(lunarDate);
+                checkFiveFestival(lunarDate);
+                checkMidAutumnFestival(lunarDate);
+                checkDeveloperBirthday(lunarDate);
+                checkDragonBoatFestival(lunarDate);
+                checkZYFestival(lunarDate);
+                checkChongYang(lunarDate);
+            } catch (Throwable t) {
+                // 农历库异常时保留已计算的公历节日
+            }
+        } catch (Throwable t) {
+            // 节日系统异常不得影响游戏启动
+        } finally {
+            lastCheckDayKey = dayKey(calendar);
+        }
+    }
+
+    /**
+     * 跨天后自动重新计算节日，供界面打开前调用。
+     *
+     * @return 是否执行了重新计算
+     */
+    public static synchronized boolean refreshIfNeeded() {
+        if (lastCheckDayKey == dayKey(Calendar.getInstance())) {
+            return false;
+        }
+        LunarCheckDate();
+        return true;
+    }
+
+    private static int dayKey(Calendar calendar) {
+        return calendar.get(Calendar.YEAR) * 10000
+                + (calendar.get(Calendar.MONTH) + 1) * 100
+                + calendar.get(Calendar.DAY_OF_MONTH);
+    }
+
+    /**
+     * 公历节日检测（圣诞、万圣节等），与 RegularLevel 静态初始化块中的规则保持一致。
+     * 该规则原来只写在 RegularLevel 的 static 块里，而 LunarCheckDate 会把 holiday 重置为 NONE，
+     * 导致圣诞等公历节日被清空、活动板显示“无活动”。
+     */
+    private static void checkWesternHoliday(Calendar calendar, int year, int month, int day) {
+        if (month == 12 && calendar.get(Calendar.WEEK_OF_MONTH) >= 3) {
+            holiday = RegularLevel.WestHoliday.XMAS;
+            activeHolidayList.add(new HolidayMeta(
+                    RegularLevel.WestHoliday.XMAS,
+                    calculateSolarEventEndTime(year + 1, 1, 7)));
+        } else if (month == 1 && calendar.get(Calendar.WEEK_OF_MONTH) == 1) {
+            holiday = RegularLevel.WestHoliday.XMAS;
+            activeHolidayList.add(new HolidayMeta(
+                    RegularLevel.WestHoliday.XMAS,
+                    calculateSolarEventEndTime(year, 1, 7)));
+        }
+        // 万圣节活动尚未启用，启用时在这里放开：
+        // if (month == 10 && day >= 24 && day <= 31) {
+        //     holiday = RegularLevel.WestHoliday.HWEEN;
+        //     activeHolidayList.add(new HolidayMeta(RegularLevel.WestHoliday.HWEEN,
+        //             calculateSolarEventEndTime(year, 11, 1)));
+        // }
     }
 
     /**
@@ -126,18 +196,21 @@ public class Gregorian {
                 lunar.getDay() <= 1 + SPRING_FESTIVAL_POST_DAYS) {
             RegularLevel.ChinaHoliday h = RegularLevel.ChinaHoliday.CJ;
             chinaHoliday = h;
-            long endTs = calculateSolarEventEndTime(2026, 3, 2);
+            long endTs = calculateLunarEventEndTime(lunar, 1, 1 + SPRING_FESTIVAL_POST_DAYS);
             activeHolidayList.add(new HolidayMeta(h, endTs));
         }
     }
 
+    /**
+     * 检查是否为腊月春节预热期间（农历12月整月）
+     */
     private static void checkFiveFestival(Lunar lunar) {
         if (lunar.getMonth() == 12 &&
                 lunar.getDay() >= 1 &&
                 lunar.getDay() <= 1 + 30) {
             RegularLevel.ChinaHoliday h = RegularLevel.ChinaHoliday.CJ;
             chinaHoliday = h;
-            long endTs = calculateSolarEventEndTime(2026, 3, 2);
+            long endTs = calculateLunarEventEndTime(lunar, 12, 30); // 小月自动回退到29日
             activeHolidayList.add(new HolidayMeta(h, endTs));
         }
     }
@@ -153,13 +226,13 @@ public class Gregorian {
         if (isRegularMidAutumn) {
             RegularLevel.ChinaHoliday h = RegularLevel.ChinaHoliday.ZQJ;
             chinaHoliday = h;
-            long endTs = calculateLunarEventEndTime(lunar, 8, 21);
+            long endTs = calculateLunarEventEndTime(lunar, 8, 8 + MID_AUTUMN_POST_DAYS - 1);
             activeHolidayList.add(new HolidayMeta(h, endTs));
         }
     }
 
     /**
-     * 检查是否为开发者生日期间（农历8月22日至28日）
+     * 检查是否为开发者生日期间（农历8月19日至29日）
      */
     private static void checkDeveloperBirthday(Lunar lunar) {
         if (lunar.getMonth() == 8 &&
@@ -167,7 +240,7 @@ public class Gregorian {
                 lunar.getDay() <= DEV_BIRTHDAY_END) {
             RegularLevel.DevBirthday h = RegularLevel.DevBirthday.DEV_BIRTHDAY;
             birthday = h;
-            long endTs = calculateLunarEventEndTime(lunar, 8, 29);
+            long endTs = calculateLunarEventEndTime(lunar, 8, DEV_BIRTHDAY_END);
             activeHolidayList.add(new HolidayMeta(h, endTs));
         }
     }
@@ -175,59 +248,59 @@ public class Gregorian {
     /**
      * 检查是否为国庆节期间（阳历10月1日至10.10）
      */
-    private static void checkChinaBirthday(int month, int day) {
+    private static void checkChinaBirthday(int year, int month, int day) {
         if (month == 10) {
             if(day >= 1 &&  day < 10){
                 RegularLevel.ChinaHoliday h = RegularLevel.ChinaHoliday.GQJ;
                 chinaHoliday = h;
-                long endTs = calculateSolarEventEndTime(2026, 10, 10);
+                long endTs = calculateSolarEventEndTime(year, 10, 10);
                 activeHolidayList.add(new HolidayMeta(h, endTs));
             }
         }
     }
 
-    private static void checkMLPDFPBirthday(int month, int day) {
+    private static void checkMLPDFPBirthday(int year, int month, int day) {
         if (month == 8) {
             if(day >= 14 &&  day <=30){
                 RegularLevel.ChinaHoliday h = RegularLevel.ChinaHoliday.MSJ;
                 chinaHoliday = h;
-                long endTs = calculateSolarEventEndTime(2026, 8, 31);
+                long endTs = calculateSolarEventEndTime(year, 8, 31);
                 activeHolidayList.add(new HolidayMeta(h, endTs));
             }
         }
     }
 
-    private static void checkMageSkin(int month, int day) {
+    private static void checkMageSkin(int year, int month, int day) {
         if (month == 12) {
             if(day >= 24 &&  day <=31){
                 RegularLevel.ChinaHoliday h = RegularLevel.ChinaHoliday.MEJ;
                 chinaHoliday = h;
-                long endTs = calculateSolarEventEndTime(2025, 12, 31);
+                long endTs = calculateSolarEventEndTime(year, 12, 31);
                 activeHolidayList.add(new HolidayMeta(h, endTs));
             }
         }
     }
 
-    private static void checkQingMingFestival(int month, int day) {
+    private static void checkQingMingFestival(int year, int month, int day) {
         if (month == 4) {
             if(day >= 8 &&  day <=27){
                 RegularLevel.ChinaHoliday cH = RegularLevel.ChinaHoliday.QMJ;
                 RegularLevel.WestHoliday wH = RegularLevel.WestHoliday.EASTER;
                 chinaHoliday = cH;
                 holiday = wH;
-                long endTs = calculateSolarEventEndTime(2026, 4, 28);
+                long endTs = calculateSolarEventEndTime(year, 4, 28);
                 activeHolidayList.add(new HolidayMeta(cH, endTs));
                 activeHolidayList.add(new HolidayMeta(wH, endTs));
             }
         }
     }
 
-    private static void checkFukePQJ(int month, int day) {
+    private static void checkFukePQJ(int year, int month, int day) {
         if (month == 11) {
             if(day >= 1 &&  day <=30){
                 RegularLevel.ChinaHoliday h = RegularLevel.ChinaHoliday.PQJ;
                 chinaHoliday = h;
-                long endTs = calculateSolarEventEndTime(2025, 12, 1);
+                long endTs = calculateSolarEventEndTime(year, 12, 1);
                 activeHolidayList.add(new HolidayMeta(h, endTs));
             }
         }
@@ -242,7 +315,7 @@ public class Gregorian {
                         lunar.getDay() <= 5 + DRAGON_BOAT_POST_DAYS)) {
             RegularLevel.ChinaHoliday h = RegularLevel.ChinaHoliday.DWJ;
             chinaHoliday = h;
-            long endTs = calculateLunarEventEndTime(lunar, 5, 12);
+            long endTs = calculateLunarEventEndTime(lunar, 5, 5 + DRAGON_BOAT_POST_DAYS);
             activeHolidayList.add(new HolidayMeta(h, endTs));
         }
     }
@@ -253,7 +326,7 @@ public class Gregorian {
                         lunar.getDay() <= 15)) {
             RegularLevel.ChinaHoliday h = RegularLevel.ChinaHoliday.ZYJ;
             chinaHoliday = h;
-            long endTs = calculateLunarEventEndTime(lunar, 7, 19);
+            long endTs = calculateLunarEventEndTime(lunar, 7, 15);
             activeHolidayList.add(new HolidayMeta(h, endTs));
         }
     }
@@ -270,14 +343,15 @@ public class Gregorian {
     }
 
     /**
-     * 获取当前全部激活节日列表，供HolidayWindows读取
+     * 获取当前全部激活节日列表，供HolidayWindows读取。
+     * 返回副本，避免调用方遍历时被其它线程的重算打断。
      */
-    public static List<HolidayMeta> getActiveHolidayList(){
-        return activeHolidayList;
+    public static synchronized List<HolidayMeta> getActiveHolidayList(){
+        return new ArrayList<>(activeHolidayList);
     }
 
     // ============ 三个重载getRemainingTime，给窗口调用 ============
-    public static String getRemainingTime(RegularLevel.ChinaHoliday targetHoliday){
+    public static synchronized String getRemainingTime(RegularLevel.ChinaHoliday targetHoliday){
         for(HolidayMeta meta : activeHolidayList){
             if(meta.china != null && meta.china == targetHoliday){
                 return getTimeString(meta.endTime);
@@ -285,7 +359,7 @@ public class Gregorian {
         }
         return Messages.get(Gregorian.class, "no_activity");
     }
-    public static String getRemainingTime(RegularLevel.WestHoliday targetHoliday){
+    public static synchronized String getRemainingTime(RegularLevel.WestHoliday targetHoliday){
         for(HolidayMeta meta : activeHolidayList){
             if(meta.west != null && meta.west == targetHoliday){
                 return getTimeString(meta.endTime);
@@ -293,7 +367,7 @@ public class Gregorian {
         }
         return Messages.get(Gregorian.class, "no_activity");
     }
-    public static String getRemainingTime(RegularLevel.DevBirthday targetHoliday){
+    public static synchronized String getRemainingTime(RegularLevel.DevBirthday targetHoliday){
         for(HolidayMeta meta : activeHolidayList){
             if(meta.dev != null && meta.dev == targetHoliday){
                 return getTimeString(meta.endTime);
@@ -303,7 +377,7 @@ public class Gregorian {
     }
 
     // 旧无参方法，兼容老代码（返回第一个节日倒计时）
-    public static String getRemainingTime() {
+    public static synchronized String getRemainingTime() {
         if(activeHolidayList.isEmpty()){
             return Messages.get(Gregorian.class, "no_activity");
         }
@@ -323,33 +397,33 @@ public class Gregorian {
     }
 
     /**
-     * 计算农历事件结束时间戳
+     * 计算农历事件结束时间戳。
+     * 农历月有大小月之分（29/30天），传入的日期在该年该月不存在时自动向前回退，
+     * 避免出现 endTime=0 导致活动板显示“无活动”。
+     *
      * @param currentLunar 当前农历日期
      * @param endMonth 结束月份（农历）
      * @param endDay 结束日期（农历）
      * @return 结束时间戳（毫秒），失败返回0
      */
     private static long calculateLunarEventEndTime(Lunar currentLunar, int endMonth, int endDay) {
-        try {
-            // 构造结束当天的农历对象（23:59:59）
-            Lunar endLunar = new Lunar(
-                    currentLunar.getYear(),
-                    endMonth,
-                    endDay,
-                    23, 59, 59
-            );
-
-            // 转换为公历并生成时间戳
-            Solar endSolar = endLunar.getSolar();
-            return getCalendarTimeInMillis(
-                    endSolar.getYear(),
-                    endSolar.getMonth() - 1, // 转换为Calendar的0-11月
-                    endSolar.getDay()
-            );
-        } catch (IllegalArgumentException e) {
-            // 捕获无效日期异常
-            return 0;
+        int lunarYear = currentLunar.getYear();
+        for (int day = endDay; day >= 1; day--) {
+            try {
+                // 构造结束当天的农历对象（23:59:59）
+                Lunar endLunar = new Lunar(lunarYear, endMonth, day, 23, 59, 59);
+                // 转换为公历并生成时间戳
+                Solar endSolar = endLunar.getSolar();
+                return getCalendarTimeInMillis(
+                        endSolar.getYear(),
+                        endSolar.getMonth() - 1, // 转换为Calendar的0-11月
+                        endSolar.getDay()
+                );
+            } catch (RuntimeException ignored) {
+                // 该农历月没有这一天（小月），继续回退
+            }
         }
+        return 0;
     }
 
     /**

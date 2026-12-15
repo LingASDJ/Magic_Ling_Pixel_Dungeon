@@ -50,6 +50,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.lb.BlackSoul;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Blacksmith;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.DragonGirlBlue;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Ghost;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.zero.normal.Choco;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Imp;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.RedDragon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Wandmaker;
@@ -677,6 +678,9 @@ public class Dungeon {
 		Dungeon.level = level;
 		hero.pos = pos;
 
+		// 委托怪在换层时加入，避免改变 Level.create() 的随机序列及查种结果。
+		Choco.Quest.spawnIfNeeded(level);
+
 		if (hero.buff(AscensionChallenge.class) != null){
 			hero.buff(AscensionChallenge.class).onLevelSwitch();
 		}
@@ -1056,6 +1060,7 @@ public class Dungeon {
 		chapters = new HashSet<>();
 
 		Ghost.Quest.reset();
+		Choco.Quest.reset();
 		Wandmaker.Quest.reset();
 		Blacksmith.Quest.reset();
 
@@ -1561,6 +1566,7 @@ public class Dungeon {
 
 			Bundle quests = new Bundle();
 			Ghost		.Quest.storeInBundle( quests );
+			Choco		.Quest.storeInBundle( quests );
 			Wandmaker	.Quest.storeInBundle( quests );
 			Blacksmith	.Quest.storeInBundle( quests );
 			DragonGirlBlue .Quest.storeInBundle( quests );
@@ -1677,6 +1683,7 @@ public class Dungeon {
 			Bundle quests = bundle.getBundle( QUESTS );
 			if (!quests.isNull()) {
 				Ghost.Quest.restoreFromBundle( quests );
+				Choco.Quest.restoreFromBundle( quests );
 				RedDragon.Quest.restoreFromBundle( quests );
 				Wandmaker.Quest.restoreFromBundle( quests );
 				Blacksmith.Quest.restoreFromBundle( quests );
@@ -1686,6 +1693,7 @@ public class Dungeon {
 				Imp.Quest.restoreFromBundle( quests );
 			} else {
 				Ghost.Quest.reset();
+				Choco.Quest.reset();
 				RedDragon.Quest.reset();
 				Wandmaker.Quest.reset();
 				Blacksmith.Quest.reset();

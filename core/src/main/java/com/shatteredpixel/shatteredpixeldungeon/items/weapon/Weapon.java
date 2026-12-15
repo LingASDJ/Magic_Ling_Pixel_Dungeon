@@ -242,10 +242,18 @@ abstract public class Weapon extends KindOfWeapon {
 		String info = super.info();
 		if (hasImperialBlade()) {
 			info += "\n\n" + Messages.get(Weapon.class, "imperial_attached", buffedLvl());
+			if (Dungeon.hero != null) {
+				if (Dungeon.hero.subClass == HeroSubClass.ARCANE_SWORD_SAINT) {
+					info += "\n\n" + Messages.get(Weapon.class, "imperial_attached_arcane");
+				} else if (Dungeon.hero.subClass == HeroSubClass.OVERLIMIT_MAGIC_WARRIOR) {
+					info += "\n\n" + Messages.get(Weapon.class, "imperial_attached_overlimit");
+				}
+			}
 			if (imperialBlade.enchantment != null) {
 				info += "\n" + Messages.get(Weapon.class, "imperial_enchanted", imperialBlade.enchantment.name());
 			}
 		}
+
 		return info;
 	}
 

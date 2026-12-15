@@ -281,7 +281,6 @@ import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfLivingEarth;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfSun;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.SpiritBow;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Chilling;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Crossbow;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.EndingBlade;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff;
@@ -635,46 +634,37 @@ public class Hero extends Char {
 		Dungeon.observe();
 		GameScene.updateFog();
 
+		hero.belongings.identify();
+
 		int pos = hero.pos;
 
+		ArrayList<Integer> passable = new ArrayList<>();
+		for (Integer ofs : PathFinder.NEIGHBOURS8) {
+			int cell = pos + ofs;
+			if ((level.passable[cell] || level.avoid[cell]) && level.heaps.get( cell ) == null) {
+				passable.add( cell );
+			}
+		}
+		Collections.shuffle( passable );
+
+		// 联机死亡只掉落“寻常物品”：升级卷轴/力量药水/背包扩展/神器/职业专属等
+		// 不掉；单人/每日挑战保持原版全部掉落。
 		boolean mpDeath = Mp.get().isInRoom() && !Dungeon.daily;
-		// 联合对抗：死亡后进入魂火祭坛复活流程（暗影方案已单独保存）。
-		// 物品保留在背包里，只有三次祭坛仪式都失败才永久死亡并掉落。
-		boolean altarRevive = mpDeath && Mp.get().isAltarReviveAvailable();
-		if (altarRevive) {
-			Mp.get().onLocalHeroReallyDiedAltar();
-		} else if (mpDeath) {
-			// 联机普通死亡：掉落身上全部装备与背包物品（不再只掉 8 件/只掉寻常物品）。
-			if (hero != null) hero.pos = pos;
-			dropItemsOnFinalDeath(pos);
-		} else {
-			// 单人/每日挑战保持原版行为：背包物品掉在周围格子。
-			hero.belongings.identify();
-			ArrayList<Integer> passable = new ArrayList<>();
-			for (Integer ofs : PathFinder.NEIGHBOURS8) {
-				int cell = pos + ofs;
-				if ((level.passable[cell] || level.avoid[cell]) && level.heaps.get( cell ) == null) {
-					passable.add( cell );
-				}
+		ArrayList<Item> items = new ArrayList<>();
+		for (Item it : hero.belongings.backpack.items) {
+			if (it != null && (!mpDeath || Mp.isOrdinaryDeathDrop(it))) {
+				items.add(it);
 			}
-			Collections.shuffle( passable );
-
-			ArrayList<Item> items = new ArrayList<>();
-			for (Item it : hero.belongings.backpack.items) {
-				if (it != null) {
-					items.add(it);
-				}
+		}
+		for (Integer cell : passable) {
+			if (items.isEmpty()) {
+				break;
 			}
-			for (Integer cell : passable) {
-				if (items.isEmpty()) {
-					break;
-				}
 
-				Item item = Random.element( items );
-				level.drop( item, cell ).sprite.drop( pos );
+			Item item = Random.element( items );
+			level.drop( item, cell ).sprite.drop( pos );
 
-				items.remove( item );
-			}
+			items.remove( item );
 		}
 
 		for (Char c : Actor.chars()){
@@ -683,25 +673,13 @@ public class Hero extends Char {
 			}
 		}
 
-		if (altarRevive) {
-			// 魂火祭坛复活流程：显示死亡界面，但主按钮改为“观战”；
-			// 祭坛复活成功由 Mp 负责收界面并复活。
-			Game.runOnRenderThread(new Callback() {
-				@Override
-				public void call() {
-					GameScene.gameOver();
-					Sample.INSTANCE.play( Assets.Sounds.DEATH );
-				}
-			});
-		} else {
-			Game.runOnRenderThread(new Callback() {
-				@Override
-				public void call() {
-					GameScene.gameOver();
-					Sample.INSTANCE.play( Assets.Sounds.DEATH );
-				}
-			});
-		}
+		Game.runOnRenderThread(new Callback() {
+			@Override
+			public void call() {
+				GameScene.gameOver();
+				Sample.INSTANCE.play( Assets.Sounds.DEATH );
+			}
+		});
 
 		if (cause instanceof Doom) {
 			((Doom)cause).onDeath();
@@ -712,104 +690,6 @@ public class Hero extends Char {
 		// 每日挑战保持原规则（固定种子，不允许重生）。
 		if (!(Mp.get().isInRoom() && !Dungeon.daily)) {
 			Dungeon.deleteGame(GamesInProgress.curSlot, true);
-		}
-	}
-
-	/**
-	 * 联合对抗暗影复活失败：把死亡时保留在背包里的物品掉在死亡位置附近。
-	 * 掉落规则与原版联机死亡一致（只掉寻常物品）。
-	 *
-	 * @param dropPos 死亡位置（&lt;0 时退回英雄当前位置）
-	 */
-	/** 联机永久死亡时不掉落的职业特殊物品/背包扩展。 */
-	private static boolean isKeptClassItem(Item it) {
-		if (it == null) return false;
-		return it instanceof com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag
-				|| it instanceof com.shatteredpixel.shatteredpixeldungeon.items.BrokenSeal
-				|| it instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.SpiritBow
-				|| it instanceof com.shatteredpixel.shatteredpixeldungeon.items.artifacts.CloakOfShadows
-				|| it instanceof com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor
-				|| it instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff;
-	}
-
-	/** 背包扩展本身不掉落，但里面的东西要逐件取出并掉落（嵌套背包递归）。 */
-	private static void collectDroppableFromBag(
-			com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag bag, ArrayList<Item> out) {
-		if (bag == null || bag.items == null) return;
-		for (Item it : new ArrayList<>(bag.items)) {
-			if (it == null) continue;
-			if (it instanceof com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag) {
-				collectDroppableFromBag(
-						(com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag) it, out);
-			} else if (!isKeptClassItem(it)) {
-				if (it instanceof com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor) {
-					try {
-						((com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor) it).clearSeal();
-					} catch (Throwable ignored) {}
-				}
-				Item detached = it.detachAll(bag);
-				if (detached != null) out.add(detached);
-			}
-		}
-	}
-
-	public static void dropItemsOnFinalDeath( int dropPos ) {
-		if (hero == null || level == null || hero.belongings == null) return;
-		hero.belongings.identify();
-		int pos = dropPos >= 0 && dropPos < level.length() ? dropPos : hero.pos;
-		if (pos < 0 || pos >= level.length()) return;
-
-		// 联机永久死亡：掉落身上全部装备、背包扩展内的物品、金币与炼金能量。
-		// 不掉落：背包扩展本身（Bag）、职业特殊物品（盗贼斗篷/女猎弓/破碎徽章/
-		// 职业护甲/法师法杖）。护甲上附着的破碎徽章会先被清掉（保留升级/刻印），
-		// 护甲照常掉落。
-		com.shatteredpixel.shatteredpixeldungeon.actors.hero.Belongings b = hero.belongings;
-		ArrayList<Item> items = new ArrayList<>();
-		if (b.armor != null) {
-			try {
-				b.armor.clearSeal();
-			} catch (Throwable ignored) {}
-		}
-		com.shatteredpixel.shatteredpixeldungeon.items.KindOfWeapon primary = b.weapon;
-		com.shatteredpixel.shatteredpixeldungeon.items.KindOfWeapon offhand = b.secondWep;
-		if (primary != null && !isKeptClassItem(primary)) {
-			items.add(primary);
-			b.weapon = null;
-		}
-		if (offhand != null && offhand != primary && !isKeptClassItem(offhand)) {
-			items.add(offhand);
-			b.secondWep = null;
-		}
-		if (b.armor != null && !isKeptClassItem(b.armor)) {
-			items.add(b.armor);
-			b.armor = null;
-		}
-		if (b.artifact != null && !isKeptClassItem(b.artifact)) {
-			items.add(b.artifact);
-			b.artifact = null;
-		}
-		if (b.ring != null && !isKeptClassItem(b.ring)) {
-			items.add(b.ring);
-			b.ring = null;
-		}
-		if (b.misc != null && !isKeptClassItem(b.misc)) {
-			items.add(b.misc);
-			b.misc = null;
-		}
-		collectDroppableFromBag(b.backpack, items);
-		for (Item item : items) {
-			level.drop(item, pos).sprite.drop(pos);
-		}
-		// 金币与炼金能量也掉落在地上，供队友拾取。
-		if (Dungeon.gold > 0) {
-			int g = Dungeon.gold;
-			Dungeon.gold = 0;
-			level.drop(new com.shatteredpixel.shatteredpixeldungeon.items.Gold(g), pos);
-		}
-		if (Dungeon.energy > 0) {
-			int e = Dungeon.energy;
-			Dungeon.energy = 0;
-			level.drop(new com.shatteredpixel.shatteredpixeldungeon.items.EnergyCrystal(e), pos);
 		}
 	}
 
@@ -1737,16 +1617,6 @@ public class Hero extends Char {
 			return false;
 		}
 
-		// 联合对抗房主死亡：世界必须继续模拟（其他玩家还在战斗）。
-		// 时间由 Mp 的 DeadHostPulse 每 1 秒推进；死亡英雄若被换层重新加入
-		// Actor，就把它推到很远的未来，避免它抢在怪物/心跳之前空转。
-		if (!isAlive() && Mp.get().shouldKeepLocalWorldRunningWhileDead()) {
-			curAction = null;
-			postpone(100000f);
-			next();
-			return false;
-		}
-
 		// 大同步线共享回合：轮不到自己时丢弃输入并等待。
 		Mp.get().onHeroActStart(this);
 		if (Mp.get().shouldBlockLocalHeroAct(this)) {
@@ -2283,9 +2153,7 @@ public class Hero extends Char {
 	}
 
 	public void ready() {
-		// 联机：换层/重建场景的瞬间 hero 已有实例但 sprite 尚未挂载，
-		// 网络线程投递的 ready() 会在这里 NPE。sprite 为空时只需恢复逻辑状态。
-		if (sprite != null && sprite.looping()) sprite.idle();
+		if (sprite.looping()) sprite.idle();
 		curAction = null;
 		damageInterrupt = true;
 		waitOrPickup = false;
@@ -2967,26 +2835,6 @@ public class Hero extends Char {
 			}
 		}
 
-		// 耀魔利刃只对近战攻击生效：投掷武器（含魔法飞刃）属于远程攻击，不吃这个加成
-		KindOfWeapon attackingWith = belongings.attackingWeapon();
-		if(hasTalent(Talent.MAGICDAMAGE_MELEE) && !(attackingWith instanceof MissileWeapon)){
-			// 耀魔利刃：附带当前魔力 6%/12% 的魔法伤害（其他职业为固定 2/3 点魔法伤害）
-			int points = pointsInTalent(Talent.MAGICDAMAGE_MELEE);
-			int bonus = 0;
-			if (heroClass == HeroClass.SPELLSWORD) {
-				MagicPower mp = buff(MagicPower.class);
-				if (mp != null) {
-					bonus = Math.round(mp.getMagic() * 0.06f * points
-							* magicDamageMultiplier(this));
-				}
-			} else {
-				bonus = points + 1;
-			}
-			if (bonus > 0) {
-				enemy.damage(bonus, this, DamageType.MAGIC);
-			}
-		}
-
 		// 剑意：近战攻击会消耗全部剑意（伤害加成已在 damageRoll 中结算）
 		if (subClass == HeroSubClass.ARCANE_SWORD_SAINT && wep != null
 				&& !(wep instanceof MissileWeapon)) {
@@ -3009,13 +2857,6 @@ public class Hero extends Char {
 			if (mp != null) {
 				mp.getCountMagic(0.1f, false);
 			}
-		}
-
-		// 蚀骨寒意：暴风雪中的目标受到的伤害提高
-		FrostBite bite =
-				enemy.buff(FrostBite.class);
-		if (bite != null) {
-			damage = Math.round(damage * (1f + bite.bonusDamage()));
 		}
 
 		if (hero.belongings.weapon() instanceof Break) {
@@ -3090,49 +2931,49 @@ public class Hero extends Char {
 	}
 
 	@Override
-	public boolean attack( Char enemy, float dmgMulti, float dmgBonus, float accMulti, DamageType type, int armorIgnore ) {
+	public boolean attack(Char enemy, float dmgMulti, float dmgBonus, float accMulti, DamageType type, int armorIgnore) {
 		// 超限魔武：超魔武装期间物理近战/投掷伤害转变为魔法伤害
-		if (type == DamageType.PHYSICAL
-				&& buff(OverlimitForm.class) != null) {
+		if (type == DamageType.PHYSICAL && buff(OverlimitForm.class) != null) {
 			type = DamageType.MAGIC;
 		}
-		return super.attack( enemy, dmgMulti, dmgBonus, accMulti, type, armorIgnore );
+		KindOfWeapon attackingWith = belongings == null ? null : belongings.attackingWeapon();
+		boolean applyMagicMeleeBonus = hasTalent(Talent.MAGICDAMAGE_MELEE) && !(attackingWith instanceof MissileWeapon);
+		boolean hit = super.attack(enemy, dmgMulti, dmgBonus, accMulti, type,armorIgnore);
+
+		if (hit && applyMagicMeleeBonus) {
+			applyMagicDamageMelee(enemy);
+		}
+
+		return hit;
+	}
+
+	private void applyMagicDamageMelee(Char enemy) {
+		if (enemy == null || !enemy.isAlive()) {
+			return;
+		}
+		int points = pointsInTalent(Talent.MAGICDAMAGE_MELEE);
+		if (points <= 0) {
+			return;
+		}
+		int bonus;
+		if (heroClass == HeroClass.SPELLSWORD) {
+			MagicPower mp = buff(MagicPower.class);
+			if (mp == null) {
+				return;
+			}
+			// 魔力迸发+2 的魔法伤害增幅已统一在 Char.damage() 中处理
+			bonus = Math.round(mp.getMagic() * 0.06f * points);
+		} else {
+			// 其他职业通过蜕变获得：固定 2/3 点魔法伤害
+			bonus = points + 1;
+		}
+		if (bonus > 0) {
+			enemy.damage(bonus, this, DamageType.MAGIC);
+		}
 	}
 
 	@Override
 	public int defenseProc( Char enemy, int damage ) {
-
-		// 识破：闪避下一次攻击，并让世界短暂停滞
-		if (damage > 0
-				&& buff(SwordInsight.class) != null) {
-			Buff.detach(this, SwordInsight.class);
-			int stop = buff(ArcaneSwordSaintUltimate.class) != null ? 4 : 2;
-			Buff.affect(this, Swiftthistle.TimeBubble.class).reset(stop);
-			GLog.i(Messages.get(this, "insight_dodge"));
-			return 0;
-		}
-
-		// 振刀：格挡回合，免疫近战伤害并反击
-		SwordParry parry = buff(SwordParry.class);
-		if (parry != null && damage > 0 && enemy != null && enemy != this) {
-			boolean ultimate = buff(ArcaneSwordSaintUltimate.class) != null;
-			boolean melee = Dungeon.level.adjacent(enemy.pos, pos);
-
-			if (melee || ultimate) {
-				int counter = Random.NormalIntRange(STR, STR * 2);
-				if (ultimate) counter *= 2;
-				enemy.damage(counter, this, DamageType.PHYSICAL);
-				if (!ultimate) {
-					Buff.affect(enemy, Paralysis.class, 3f);
-				} else if (!melee) {
-					Buff.affect(enemy, Vertigo.class, 3f);
-				}
-				Buff.detach(this,
-						SwordParry.class);
-				damage = 0;
-			}
-		}
-
 		// 精神集中：格挡下一次物理攻击（与怪物的 Focus 效果一致，同时只存在一层）
 		OverlimitFocus focus = buff(OverlimitFocus.class);
 		if (focus != null && damage > 0) {
@@ -3196,6 +3037,44 @@ public class Hero extends Char {
 				&& (type == DamageType.PHYSICAL
 				|| (type == null && src instanceof Bleeding))) {
 			return;
+		}
+		//识破与振刀
+		if (dmg > 0 && src instanceof Char && src != this
+				&& buff(SwordInsight.class) != null) {
+			Buff.detach(this, SwordInsight.class);
+
+			int stop = buff(ArcaneSwordSaintUltimate.class) != null
+					? SwordMoves.INSIGHT_ULT_STOP_DURATION
+					: SwordMoves.INSIGHT_STOP_DURATION;
+
+			Buff.affect(this, Swiftthistle.TimeBubble.class).reset(stop);
+			GLog.i(Messages.get(this, "insight_dodge"));
+			return;
+		}
+
+		SwordParry parry = buff(SwordParry.class);
+		if (parry != null) {
+			Char enemy = src instanceof Char ? (Char) src : null;
+			boolean ultimate = buff(ArcaneSwordSaintUltimate.class) != null;
+			boolean melee = enemy != null
+					&& enemy != this
+					&& (type == null || type == DamageType.PHYSICAL)
+					&& Dungeon.level.adjacent(enemy.pos, pos);
+
+			if (ultimate || melee) {
+				if (enemy != null && enemy != this) {
+					int counter = Random.NormalIntRange(STR, STR * 2);
+					if (ultimate) counter *= SwordMoves.PARRY_ULT_DAMAGE_MULT;
+
+					enemy.damage(counter, this, DamageType.PHYSICAL);
+					if (!ultimate) {
+						Buff.affect(enemy, Paralysis.class, SwordMoves.PARRY_PARALYSIS_DURATION);
+					} else if (!melee) {
+						Buff.affect(enemy, Vertigo.class, SwordMoves.PARRY_ULT_HEX_DURATION);
+					}
+				}
+				return;
+			}
 		}
 
 		// 联机：被怪物攻击时强制进入共享回合（不依赖双方同时看见怪物）。
@@ -3342,16 +3221,20 @@ public class Hero extends Char {
 				//Buff.affect(hero, CapeOfThorns.HeroThorns.class,2);
 			}
 		}
-
-		// 高魔护体：每 18/12 点当前魔力使最终受到的任意非真实伤害 -1
+		// 高魔护体：每 16/10 点当前魔力使最终受到的非真实伤害 -1
+		// 单次最多减少 2/3 点，且命中时至少保留 1 点伤害
 		if (hasTalent(Talent.HIGHMAGIC_ANKH) && type != DamageType.REAL) {
 			MagicPower mp = buff(MagicPower.class);
 			if (mp != null) {
-				int per = pointsInTalent(Talent.HIGHMAGIC_ANKH) >= 2 ? 12 : 18;
-				int reduce = (int) (mp.getMagic() / per);
-				dmg = Math.max(0, dmg - reduce);
+				int points = pointsInTalent(Talent.HIGHMAGIC_ANKH);
+				int per = points >= 2 ? 10 : 16;
+				int maxReduce = points >= 2 ? 3 : 2;
+				int reduce = Math.min(maxReduce, (int) (mp.getMagic() / per));
+				if (dmg > 0) {dmg = Math.max(1, dmg - reduce);
+				}
 			}
 		}
+
 		// 高魔护体（被其他职业获得）：受到的物理伤害 -1/-2
 		if (hasTalent(Talent.HIGHMAGIC_ANKH) && heroClass != HeroClass.SPELLSWORD
 				&& type == DamageType.PHYSICAL) {
@@ -4349,17 +4232,6 @@ public class Hero extends Char {
 		}
 
 		curAction = null;
-
-		// 联合对抗魂火祭坛：死亡统一进入魂火复活流程，不再触发十字章自动复活/
-		// 复活确认窗/特殊关卡原地复活。否则携带祝福十字架的玩家会绕过整套仪式，
-		// 普通十字架还会弹出复活窗卡住死亡流程。十字架保留在背包里，供祭坛使用。
-		if (Mp.get().isInRoom() && !Dungeon.daily && Mp.get().isAltarReviveAvailable()) {
-			Actor.fixTime();
-			lastDeathCause = cause;
-			super.die( cause );
-			reallyDie( cause );
-			return;
-		}
 
 		Ankh ankh = null;
 

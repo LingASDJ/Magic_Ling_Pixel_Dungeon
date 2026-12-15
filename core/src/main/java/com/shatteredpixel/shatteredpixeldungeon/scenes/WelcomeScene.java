@@ -29,6 +29,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Rankings;
 import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
 import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
 import com.shatteredpixel.shatteredpixeldungeon.custom.CollectRankings;
+import com.shatteredpixel.shatteredpixeldungeon.custom.utils.Gregorian;
 import com.shatteredpixel.shatteredpixeldungeon.effects.BannerSprites;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Fireball;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Blocking;
@@ -62,6 +63,15 @@ public class WelcomeScene extends PixelScene {
 	@Override
 	public void create() {
 		super.create();
+
+		// 节日/活动检测只依赖本地时间，进入欢迎界面时就初始化。
+		// 之前只在标题界面 NTP 联网校验成功、且在线日期与本地日期一致时才调用，
+		// 离线或网络受限时该校验必然失败，整个节日系统会一直保持 NONE。
+		try {
+			Gregorian.refreshIfNeeded();
+		} catch (Throwable t) {
+			// 节日系统异常不得影响游戏启动
+		}
 
 		final int previousVersion = SPDSettings.version();
 

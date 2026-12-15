@@ -34,75 +34,13 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.RotGas;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.StormCloud;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.ToxicGas;
 import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.VenomGas;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Adrenaline;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AllyBuff;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Amok;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ArcaneArmor;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AscensionChallenge;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Barkskin;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Berserk;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Bleeding;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Bless;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.*;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.BuffsOringinForWeapon.DoomsdayScepterVulnerable;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.BuffsOringinForWeapon.FloatingTargetDefenseIgnore;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Burning;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChampionEnemy;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChampionHero;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Charm;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Chill;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ClearBleesdGoodBuff.BlessMobDied;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Corrosion;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Corruption;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Cripple;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Daze;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Doom;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Dread;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ElementalBuff.BaseBuff.ScaryBuff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ElementalBuff.DamageBuff.ScaryDamageBuff;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.EternalFrost;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.FireImbue;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Frost;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.FrostBurning;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.FrostImbue;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Fury;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.HaloFireImBlue;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.HalomethaneBurning;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Haste;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.HasteLing;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Hex;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Hunger;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Invisibility;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Invulnerability;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Killer;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LifeLink;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LostInventory;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MagicGirlDebuff.MagicGirlSayKill;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MagicalSleep;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MarigoldBuff;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Momentum;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MonkEnergy;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Ooze;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Paralysis;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Poison;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Preparation;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.PropBuff;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.RoseShiled;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ShieldBuff;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Sleep;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Slow;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Smashed;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.SnipersMark;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Speed;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Stamina;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.StellarKill;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Terror;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.TimeStasis;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.TipsyEffect;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Vertigo;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Vulnerable;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Weakness;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.WorstBlizzard;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.status.BloodLoss;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Belongings;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
@@ -111,6 +49,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.duelist.Challenge;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.DeathMark;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.warrior.Endure;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spellsoword.OverlimitForm;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.CrystalSpire;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.DwarfKing;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Elemental;
@@ -158,12 +97,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfCha
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfPsionicBlast;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfSirensSong;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.FerretTuft;
-import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfBlastWave;
-import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfDisintegration;
-import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfFireblast;
-import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfFrost;
-import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfLightning;
-import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfLivingEarth;
+import com.shatteredpixel.shatteredpixeldungeon.items.wands.*;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Blazing;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.DeadBomb;
@@ -237,9 +171,7 @@ public abstract class Char extends Actor {
 		MAGIC,
 		REAL,
 		Element,
-		HG,
-		/** 真实伤害：跳过护甲/减伤/护盾等结算，用于祭坛雷击。 */
-		TRUE
+		HG
 	}
 
 	public Alignment alignment;
@@ -1113,6 +1045,17 @@ public abstract class Char extends Actor {
 		return cachedShield;
 	}
 
+	private static boolean isMagicDamage(Object src, DamageType type) {
+		if (type == DamageType.MAGIC || type == DamageType.Element) {
+			return true;
+		}
+		if (src instanceof Wand) {
+			return true;
+		}
+		return src != null
+				&& AntiMagic.RESISTS.contains(src.getClass());
+	}
+
 	public void damage(int dmg, Object src) {
 		damage(dmg, src, null);
 	}
@@ -1131,7 +1074,14 @@ public abstract class Char extends Actor {
 		if (!isAlive() || dmg < 0) {
 			return;
 		}
+		FrostBite bite = buff(FrostBite.class);
+		if (bite != null && bite.covers(this)) {
+			dmg = Math.round(dmg * (1f + bite.bonusDamage()));
+		}
 
+		if (isMagicDamage(src, type) && sourceHero != null && sourceHero != this) {
+			dmg = Math.round(dmg * OverlimitForm.magicDamageMultiplier(sourceHero));
+		}
 		// 玩家法杖施法期间记录真实命中目标，供法师之手选择追加施法对象。
 		MageHand.recordSpellHit(this, src);
 
@@ -1144,7 +1094,7 @@ public abstract class Char extends Actor {
 				str = "非玩家";
 			}
 			if (type == DamageType.Element) GLog.n(str + "受到元素伤害");
-			if (type == DamageType.REAL || type == DamageType.TRUE) GLog.i(str + "受到真实伤害");
+			if (type == DamageType.REAL) GLog.i(str + "受到真实伤害");
 			if (type == DamageType.PHYSICAL) GLog.w(str + "受到物理伤害");
 			if (type == DamageType.MAGIC) GLog.pink(str + "受到魔法伤害");
 		}
@@ -1155,7 +1105,7 @@ public abstract class Char extends Actor {
 			return;
 		}
 
-		if (type != DamageType.TRUE && !(src instanceof LifeLink) && buff(LifeLink.class) != null){
+		if (!(src instanceof LifeLink) && buff(LifeLink.class) != null){
 			HashSet<LifeLink> links = buffs(LifeLink.class);
 			for (LifeLink link : links.toArray(new LifeLink[0])){
 				if (Actor.findById(link.object) == null){
@@ -1238,9 +1188,9 @@ public abstract class Char extends Actor {
 
 		/*** 伤害减免 ***/
 		Hero attackerHero = (src instanceof Hero) ? (Hero) src : null;
-		if (type != DamageType.TRUE) {
-			dmg = processDamageReduction(dmg, src, attackerHero);
-		}
+		boolean magicDamage = isMagicDamage(src, type);
+		boolean ignoreMagicResist = magicDamage && OverlimitForm.ignoresMagicResist(sourceHero);
+		dmg = processDamageReduction(dmg, src, attackerHero, magicDamage, ignoreMagicResist);
 		/*** 伤害减免 ***/
 
 
@@ -1251,7 +1201,7 @@ public abstract class Char extends Actor {
 		artR = hero.belongings.misc instanceof CapeOfThorns ? (Artifact) hero.belongings.misc : artR;
 		if(artR != null && artR.cursed && src != hero && this ==hero ){
 			Buff.affect( hero, Bleeding.class ).set( (float) dmg /5 );
-		} else if(thornsTime != null && type != DamageType.TRUE){
+		} else if(thornsTime != null){
 			Artifact art = thornsTime.getEquippedArtifact();
 			if (art != null) {
 				float drPct = thornsTime.damageReductionPercent();
@@ -1276,7 +1226,7 @@ public abstract class Char extends Actor {
 		}
 		int shielded = dmg;
 		//FIXME: when I add proper damage properties, should add an IGNORES_SHIELDS property to use here.
-		if (!(src instanceof Hunger) && type != DamageType.REAL && type != DamageType.TRUE){
+		if (!(src instanceof Hunger) && !(type == DamageType.REAL)){
 			for (ShieldBuff s : buffs(ShieldBuff.class)){
 				dmg = s.absorbDamage(dmg);
 				if (dmg == 0) break;
@@ -1286,12 +1236,16 @@ public abstract class Char extends Actor {
 
 		// ========== 酩酊大醉的延时伤害实现 ==========
 		Smashed smashed = buff(Smashed.class);
-		if (type != DamageType.TRUE && smashed != null && dmg > 0 && !(src instanceof Viscosity.DeferedDamage)) {
+		if (smashed != null && dmg > 0 && !(src instanceof Viscosity.DeferedDamage)) {
 			int delayed = (int)(dmg * smashed.damageDelayMultiplier);
 			if (delayed > 0) {
 				Buff.affect(this, Viscosity.DeferedDamage.class).prolong(delayed);
 				dmg -= delayed;
 			}
+		}
+		// 蚀骨寒意增伤
+		if (dmg > 0) {
+			EternalFrost.onDamage(this);
 		}
 		HP -= dmg;
 
@@ -1344,7 +1298,7 @@ public abstract class Char extends Actor {
 				icon = FloatingText.PHYS_DMG;
 			} else if(type == DamageType.MAGIC){
 				icon = FloatingText.MAGIC_DMG;
-            } else if(type == DamageType.REAL || type == DamageType.TRUE){
+            } else if(type == DamageType.REAL){
 				icon = FloatingText.TRUE_DAMAGE;
 			}
 
@@ -1508,23 +1462,21 @@ public abstract class Char extends Actor {
 	 * @param hero 攻击方玩家（外部传入，避免多次获取）
 	 * @return 处理后的伤害值
 	 */
-	private int processDamageReduction(int dmg, Object src, Hero hero) {
+	private int processDamageReduction(int dmg, Object src, Hero hero, boolean magicDamage, boolean ignoreMagicResist) {
 		if (hero == null) {
-			return calculateNormalDamageReduction(dmg, src);
+			return calculateNormalDamageReduction(dmg, src, magicDamage, ignoreMagicResist);
 		}
 
-		boolean hasKillEye = hero.belongings != null && hero.belongings.getItem(KillEye.class) != null;
-		if (hasKillEye) {
-			if (this instanceof Mob) {
-				Mob mobTarget = (Mob) this;
-				boolean isAmbushed = mobTarget.surprisedBy(hero);
-				if (isAmbushed) {
-					return dmg;
-				}
+		boolean hasKillEye = hero.belongings != null
+				&& hero.belongings.getItem(KillEye.class) != null;
+		if (hasKillEye && this instanceof Mob) {
+			Mob mobTarget = (Mob) this;
+			if (mobTarget.surprisedBy(hero)) {
+				return dmg;
 			}
 		}
 
-		return calculateNormalDamageReduction(dmg, src);
+		return calculateNormalDamageReduction(dmg, src, magicDamage, ignoreMagicResist);
 	}
 
 	/**
@@ -1533,30 +1485,19 @@ public abstract class Char extends Actor {
 	 * @param src 伤害来源
 	 * @return 减免后的伤害值
 	 */
-	private int calculateNormalDamageReduction(int dmg, Object src) {
-
-		for (ChampionHero buff : buffs(ChampionHero.class)){
-			if (buff instanceof ChampionHero.AntiMagic) {
-				// 单独处理 AntiMagic 精英,对魔法伤害生效额外减伤
-				if (AntiMagic.RESISTS.contains(src.getClass())) {
-					dmg = (int) Math.ceil(dmg * ((ChampionHero.AntiMagic) buff).magicDamageTakenFactor());
-				} else {
-					dmg = (int) Math.ceil(dmg * buff.damageTakenFactor());
-				}
+	private int calculateNormalDamageReduction(int dmg, Object src, boolean magicDamage, boolean ignoreMagicResist) {
+		for (ChampionHero buff : buffs(ChampionHero.class)) {
+			if (buff instanceof ChampionHero.AntiMagic && magicDamage && !ignoreMagicResist) {
+				dmg = (int) Math.ceil(dmg * ((ChampionHero.AntiMagic) buff).magicDamageTakenFactor());
 			} else {
 				dmg = (int) Math.ceil(dmg * buff.damageTakenFactor());
 			}
 		}
 
-		if(! (src instanceof WandOfDisintegration) ){
+		if (!(src instanceof WandOfDisintegration)) {
 			for (ChampionEnemy buff : buffs(ChampionEnemy.class)) {
-				if (buff instanceof ChampionEnemy.AntiMagic) {
-					// 单独处理 AntiMagic 精英,对魔法伤害生效额外减伤
-					if (AntiMagic.RESISTS.contains(src.getClass())) {
-						dmg = (int) Math.ceil(dmg * ((ChampionEnemy.AntiMagic) buff).magicDamageTakenFactor());
-					} else {
-						dmg = (int) Math.ceil(dmg * buff.damageTakenFactor());
-					}
+				if (buff instanceof ChampionEnemy.AntiMagic && magicDamage && !ignoreMagicResist) {
+					dmg = (int) Math.ceil(dmg * ((ChampionEnemy.AntiMagic) buff).magicDamageTakenFactor());
 				} else {
 					dmg = (int) Math.ceil(dmg * buff.damageTakenFactor());
 				}
@@ -1564,13 +1505,13 @@ public abstract class Char extends Actor {
 		}
 
 		Class<?> srcClass = src.getClass();
-		if (isImmune( srcClass )) {
+		if (isImmune(srcClass)) {
 			dmg = 0;
-		} else {
-			dmg = Math.round( dmg * resist( srcClass ));
+		} else if (!ignoreMagicResist) {
+			dmg = Math.round(dmg * resist(srcClass));
 		}
 
-		if (AntiMagic.RESISTS.contains(src.getClass()) && buff(ArcaneArmor.class) != null){
+		if (magicDamage && !ignoreMagicResist && buff(ArcaneArmor.class) != null) {
 			dmg -= Random.NormalIntRange(0, buff(ArcaneArmor.class).level());
 			if (dmg < 0) dmg = 0;
 		}

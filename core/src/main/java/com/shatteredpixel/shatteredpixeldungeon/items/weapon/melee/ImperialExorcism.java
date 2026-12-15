@@ -1,10 +1,13 @@
 package com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee;
 
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
+import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Chill;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Frost;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.KindOfWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
@@ -68,7 +71,24 @@ public class ImperialExorcism extends MeleeWeapon {
         if (defender.buff(Chill.class) == null && defender.buff(Frost.class) == null) {
             return 0;
         }
-        return Random.Int(1, 3 + Math.max(0, weapon.buffedLvl()));
+        return Random.IntRange(1, 3 + Math.max(0, weapon.buffedLvl()));
+    }
+
+    @Override
+    public int image() {
+        if (Dungeon.hero != null
+                && Dungeon.hero.heroClass == HeroClass.SPELLSWORD) {
+
+            if (Dungeon.hero.subClass == HeroSubClass.ARCANE_SWORD_SAINT) {
+                return ItemSpriteSheet.IMPRIA_EXORCISM1;
+            }
+
+            if (Dungeon.hero.subClass == HeroSubClass.OVERLIMIT_MAGIC_WARRIOR) {
+                return ItemSpriteSheet.IMPRIA_EXORCISM2;
+            }
+        }
+
+        return ItemSpriteSheet.IMPRIA_EXORCISM;
     }
 
     @Override
