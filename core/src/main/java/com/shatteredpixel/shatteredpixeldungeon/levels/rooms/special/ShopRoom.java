@@ -24,6 +24,7 @@
 import static com.shatteredpixel.shatteredpixeldungeon.Challenges.DHXD;
 import static com.shatteredpixel.shatteredpixeldungeon.Statistics.lanterfireactive;
 
+import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Challenges;
 import com.shatteredpixel.shatteredpixeldungeon.Conducts;
@@ -86,6 +87,8 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.levels.RegularLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.painters.Painter;
+import com.shatteredpixel.shatteredpixeldungeon.tiles.CustomTilemap;
+import com.watabou.noosa.Tilemap;
 import com.watabou.utils.Point;
 import com.watabou.utils.Random;
 
@@ -196,6 +199,12 @@ public class ShopRoom extends SpecialRoom {
 		for (Door door : connected.values()) {
 			door.set( Door.Type.REGULAR );
 		}
+
+		//复活法阵贴图：以祭坛中心格为中心覆盖 3x3 区域
+		int center = altarCenterCell(level);
+		RebirthArrayTilemap rebirth = new RebirthArrayTilemap();
+		rebirth.pos(center % level.width() - 1, center / level.width() - 1);
+		level.customTiles.add(rebirth);
 
 	}
 
@@ -646,6 +655,24 @@ public class ShopRoom extends SpecialRoom {
 		}
 
 		return bestBag;
+
+	}
+
+	public static class RebirthArrayTilemap extends CustomTilemap {
+
+		{
+			texture = Assets.Environment.REBIRTH_ARRAY;
+			tileW = tileH = 3;
+		}
+
+		final int TEX_WIDTH = 48;
+
+		@Override
+		public Tilemap create() {
+			Tilemap v = super.create();
+			v.map(mapSimpleImage(0, 0, TEX_WIDTH), 3);
+			return v;
+		}
 
 	}
 

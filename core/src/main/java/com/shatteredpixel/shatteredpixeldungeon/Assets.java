@@ -146,6 +146,7 @@ public class Assets {
 		public static final String TILES_THEATRE  = "environment/custom_tiles/theatre.png";
 
 		public static final String ALTAR_SPRING  = "environment/custom_tiles/spring_altar.png";
+		public static final String REBIRTH_ARRAY = "environment/custom_tiles/rebirth_array.png";
 
 		public static final String TILES_HOLLOW_CS  = "environment/tiles_halloween-cs.png";
 
