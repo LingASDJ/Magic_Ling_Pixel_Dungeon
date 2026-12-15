@@ -171,6 +171,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Shopkeeper;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.zero.WhiteLingLand;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.zero.fiveyears.BzmdrNewYears;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.zero.normal.DogDogMusic;
+import com.shatteredpixel.shatteredpixeldungeon.custom.buffs.AbsoluteBlindness;
 import com.shatteredpixel.shatteredpixeldungeon.custom.buffs.ZeroDefense;
 import com.shatteredpixel.shatteredpixeldungeon.custom.ch.GameTracker;
 import com.shatteredpixel.shatteredpixeldungeon.custom.testmode.CustomPlayer;
@@ -1945,22 +1946,7 @@ public class Hero extends Char {
 			immunities.remove(HellBurning.class);
 		}
 
-		// 灵触延伸+1：超魔武装期间视野+2
-		int spiritVision = 0;
-		if (subClass == HeroSubClass.OVERLIMIT_MAGIC_WARRIOR
-				&& buff(OverlimitForm.class) != null
-				&& pointsInTalent(Talent.SPIRIT_TOUCH) >= 1){
-			spiritVision = 2;
-			viewDistance = level.viewDistance + spiritVision;
-		}
-
-		BzmdrNewYears.BzmdrGift bzmdrGift = hero.belongings.getItem(BzmdrNewYears.BzmdrGift.class);
-		if(bzmdrGift != null && buff(LighS.class) == null){
-			viewDistance = level.viewDistance + Statistics.BzmdrCJHeroViewDistance + spiritVision;
-		} else if (buff(LighS.class) != null){
-			viewDistance = level.viewDistance + Statistics.BzmdrCJHeroViewDistance + LighS.DISTANCE + spiritVision;
-		}
-
+		refreshViewDistance();
 		MageHand.MageHandControl m = hero.belongings.getItem(MageHand.MageHandControl.class);
 		if(m != null){
 			for (Mob mob : level.mobs.toArray(new Mob[0])) {
@@ -2954,10 +2940,11 @@ public class Hero extends Char {
 		}
 
 		KindOfWeapon wep;
+		KindOfWeapon attackWeapon = belongings.attackingWeapon();
 		if (RingOfForce.fightingUnarmed(this) && !RingOfForce.unarmedGetsWeaponEnchantment(this)){
 			wep = null;
 		} else {
-			wep = belongings.attackingWeapon();
+			wep = attackWeapon;
 			if(buff(MagicPower.MagicPowerIceMagic.class) != null){
 				// 冰澪附魔：35% 概率施加 5 回合冻伤
 				if (Random.Float() < 0.35f) {
@@ -2967,8 +2954,8 @@ public class Hero extends Char {
 		}
 
 		// 剑意：近战攻击会消耗全部剑意（伤害加成已在 damageRoll 中结算）
-		if (subClass == HeroSubClass.ARCANE_SWORD_SAINT && wep != null
-				&& !(wep instanceof MissileWeapon)) {
+		if (subClass == HeroSubClass.ARCANE_SWORD_SAINT
+				&& !(attackWeapon instanceof MissileWeapon)) {
 			SwordWill will = buff(SwordWill.class);
 			if (will != null && will.getWill() > 0) {
 				float spent = will.spendAll();
@@ -3156,6 +3143,48 @@ public class Hero extends Char {
 
 		return super.defenseProc( enemy, damage );
 	}
+	// 识破
+	public boolean triggerSwordInsight() {
+		if (buff(SwordInsight.class) == null) {
+			return false;
+		}
+
+		Buff.detach(this, SwordInsight.class);
+
+		int stop = buff(ArcaneSwordSaintUltimate.class) != null
+				? SwordMoves.INSIGHT_ULT_STOP_DURATION
+				: SwordMoves.INSIGHT_STOP_DURATION;
+
+		Buff.affect(this, Swiftthistle.TimeBubble.class).reset(stop);
+		GLog.i(Messages.get(this, "insight_dodge"));
+		return true;
+	}
+	// 振刀
+	public boolean triggerSwordParry(Char enemy, DamageType type) {
+		SwordParry parry = buff(SwordParry.class);
+
+		if (parry == null || enemy == null || enemy == this || !isAlive()) {
+			return false;
+		}
+		boolean ultimate = buff(ArcaneSwordSaintUltimate.class) != null;
+		boolean adjacent = Dungeon.level.adjacent(enemy.pos, pos);
+		boolean melee = enemy != this && ((type == DamageType.PHYSICAL && (adjacent || enemy instanceof Mob)) || (type == null && adjacent));
+		if (!ultimate && !melee) {
+			return false;
+		}
+
+		int counter = Random.NormalIntRange(STR, STR * 2);
+		if (ultimate) {
+			counter *= SwordMoves.PARRY_ULT_DAMAGE_MULT;
+		}
+		enemy.damage(counter, this, DamageType.PHYSICAL);
+		if (!ultimate) {
+			Buff.affect(enemy, Paralysis.class, SwordMoves.PARRY_PARALYSIS_DURATION);
+		} else if (!melee) {
+			Buff.affect(enemy, Vertigo.class, SwordMoves.PARRY_ULT_HEX_DURATION);
+		}
+		return true;
+	}
 
 	@Override
 	public void damage( int dmg, Object src ) {
@@ -3167,19 +3196,6 @@ public class Hero extends Char {
 		if (buff(RedBloodMoon.MagicForm.class) != null
 				&& (type == DamageType.PHYSICAL
 				|| (type == null && src instanceof Bleeding))) {
-			return;
-		}
-		//识破与振刀
-		if (dmg > 0 && src instanceof Char && src != this
-				&& buff(SwordInsight.class) != null) {
-			Buff.detach(this, SwordInsight.class);
-
-			int stop = buff(ArcaneSwordSaintUltimate.class) != null
-					? SwordMoves.INSIGHT_ULT_STOP_DURATION
-					: SwordMoves.INSIGHT_STOP_DURATION;
-
-			Buff.affect(this, Swiftthistle.TimeBubble.class).reset(stop);
-			GLog.i(Messages.get(this, "insight_dodge"));
 			return;
 		}
 
@@ -5145,5 +5161,44 @@ public class Hero extends Char {
 
 	public interface Doom {
 		void onDeath();
+	}
+	//修复提灯与点了灵触延伸的超魔武装的视野冲突
+	public void refreshViewDistance() {
+		if (level == null || buff(AbsoluteBlindness.class) != null) {
+			return;
+		}
+
+		int distance = level.viewDistance;
+
+		int lightDistance = 0;
+		if (buff(Light.class) != null) {
+			lightDistance = Math.max(lightDistance, Light.DISTANCE);
+		}
+		if (buff(LighS.class) != null) {
+			lightDistance = Math.max(lightDistance, LighS.DISTANCE);
+		}
+		if (buff(MagicTorch.MagicLight.class) != null) {
+			lightDistance = Math.max(
+					lightDistance, MagicTorch.MagicLight.DISTANCE);
+		}
+		distance = Math.max(distance, lightDistance);
+
+		// 灵触延伸+1：超魔武装期间视野+2
+		if (subClass == HeroSubClass.OVERLIMIT_MAGIC_WARRIOR
+				&& buff(OverlimitForm.class) != null
+				&& pointsInTalent(Talent.SPIRIT_TOUCH) >= 1) {
+			distance += 2;
+		}
+
+		if (belongings.getItem(BzmdrNewYears.BzmdrGift.class) != null
+				|| buff(LighS.class) != null) {
+			distance += Statistics.BzmdrCJHeroViewDistance;
+		}
+
+		if (CelestialBrush.isEquippedAndCursed()) {
+			distance--;
+		}
+
+		viewDistance = Math.max(0, distance);
 	}
 }

@@ -29,6 +29,11 @@ public class MagicFlyBlade extends MissileWeapon {
     }
 
     @Override
+    public boolean isUpgradable() {
+        return false;
+    }
+
+    @Override
     public int STRReq(int lvl) {
         return 9;
     }
@@ -48,27 +53,24 @@ public class MagicFlyBlade extends MissileWeapon {
     }
 
     @Override
-    protected void onThrow( int cell ) {
+    protected void onThrow(int cell) {
 
-        // 用实际投掷者，而不是 Dungeon.hero：联机共享回合里投掷可能以
-        // 访客代理/远端身份结算，用房主英雄会让飞刃飞回房主身上。
-        Hero thrower = curUser instanceof Hero ? (Hero) curUser : null;
-        MagicPower magicPower = thrower == null ? null : thrower.buff(MagicPower.class);
+        MagicPower magicPower = Dungeon.hero.buff(MagicPower.class);
         if (magicPower != null) {
             if (magicPower.getMagic() >= 1) {
                 Char enemy = Actor.findChar(cell);
+                int hitTargetId = -1;
                 if (enemy == null || enemy == curUser) {
                     parent = null;
                     Splash.at(cell, 0xCC99FFFF, 1);
+                } else if (curUser.shoot(enemy, this)) {
+                    // 只有真正命中，回收时才对该目标触发没骨倒钩
+                    hitTargetId = enemy.id();
                 } else {
-                    if (!curUser.shoot(enemy, this)) {
-                        Splash.at(cell, 0xCC99FFFF, 1);
-                    }
+                    Splash.at(cell, 0xCC99FFFF, 1);
                 }
-                // 记录被命中的单位，回收时对它结算没骨倒钩（用 id 而不是格子，避免目标移动后打空）
-                MagicPowerReBack reBack = Buff.affect(thrower, MagicPowerReBack.class);
-                reBack.setup(this, cell, thrower.pos, Dungeon.depth, Dungeon.branch,
-                        enemy == null ? -1 : enemy.id());
+                MagicPowerReBack reBack = Buff.affect(Dungeon.hero, MagicPowerReBack.class);
+                reBack.setup(this, cell, Dungeon.hero.pos, Dungeon.depth, Dungeon.branch, hitTargetId);
                 magicPower.usedMagic(1, false);
 
             } else {
@@ -204,8 +206,7 @@ public class MagicFlyBlade extends MissileWeapon {
 
         @Override
         public boolean act() {
-            // 回收目标是 buff 的持有者（实际投掷者），不是本机固定 Hero。
-            Hero hero = target instanceof Hero ? (Hero) target : null;
+            Hero hero = Dungeon.hero;
             // 英雄已不存在（死亡后清场等），没有可交付的对象
             if (hero == null || hero.sprite == null || hero.sprite.parent == null) {
                 detach();

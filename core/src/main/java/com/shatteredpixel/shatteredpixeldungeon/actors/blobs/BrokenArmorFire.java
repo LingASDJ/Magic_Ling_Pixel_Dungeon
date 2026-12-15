@@ -6,8 +6,8 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.BrokenArmor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
+import com.shatteredpixel.shatteredpixeldungeon.custom.buffs.ZeroDefense;
 import com.shatteredpixel.shatteredpixeldungeon.effects.BlobEmitter;
 import com.shatteredpixel.shatteredpixeldungeon.effects.particles.BrokenFlameParticle;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
@@ -82,7 +82,7 @@ public class BrokenArmorFire extends Blob {
         Char ch = Actor.findChar( pos );
         if (ch != null && !ch.isImmune(BrokenArmorFire.class) && ch == hero) {
             Statistics.bossScores[4] -= 100;
-            Buff.affect(ch, BrokenArmor.class, BrokenArmor.DURATION);
+            Buff.affect(ch, ZeroDefense.class, 10f);
         }
 
         Heap heap = Dungeon.level.heaps.get( pos );
