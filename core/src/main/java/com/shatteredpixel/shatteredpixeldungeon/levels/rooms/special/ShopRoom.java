@@ -100,24 +100,33 @@ public class ShopRoom extends SpecialRoom {
 
 	protected ArrayList<Item> itemsToSpawn;
 
-	/** 单侧（商店/祭坛房）的边长。祭坛房与商店同尺寸，并排拼接。 */
+	/** 祭坛房固定尺寸（含墙）。 */
+	private static final int ALTAR_SIZE = 5;
+	/** 祭坛房底边与商店顶边之间的墙行数。 */
+	private static final int TUNNEL_GAP = 1;
+	/** 商店右侧附加宽度：1 列间隔 + 祭坛房宽度。 */
+	private static final int EXTRA_WIDTH = ALTAR_SIZE + 1;
+	/** 商店上方附加高度：祭坛房高度 + 间隔。 */
+	private static final int EXTRA_HEIGHT = ALTAR_SIZE + TUNNEL_GAP;
+
+	/** 商店区（含墙）的边长。 */
 	private int shopSize() {
 		return Math.max(7, (int)(Math.sqrt(spacesNeeded())+3));
 	}
 
 	/**
-	 * 已生成房间的单侧边长（运行时使用）。
+	 * 已生成房间的商店边长（运行时使用）。
 	 * 不能再用 shopSize()：读档后 itemsToSpawn 为空，重新生成会改变尺寸，
 	 * 导致祭坛中心/判定范围与画出来的地形错位。
 	 */
-	private int shopHalfSize() {
-		return Math.max(1, (width() + 1) / 2);
+	private int shopSide() {
+		return Math.max(7, width() - EXTRA_WIDTH);
 	}
 
 	@Override
 	public int minWidth() {
-		// 左商店 + 共用墙 + 右祭坛，两半各为 shopSize×shopSize
-		return shopSize() * 2 - 1;
+		// 商店 + 右侧间隔 + 固定 5x5 祭坛房
+		return shopSize() + EXTRA_WIDTH;
 	}
 
 	@Override
@@ -128,7 +137,8 @@ public class ShopRoom extends SpecialRoom {
 
 	@Override
 	public int minHeight() {
-		return shopSize();
+		// 上方固定 5x5 祭坛房 + 间隔 + 下方商店
+		return shopSize() + EXTRA_HEIGHT;
 	}
 
 	@Override
@@ -137,14 +147,21 @@ public class ShopRoom extends SpecialRoom {
 	}
 
 	/**
-	 * 入口只能开在左侧商店半区的外墙上：从门口进入一定先到商人区域，
-	 * 不能直接进入右侧祭坛房。
+	 * 入口只能开在商店区的外墙上（左边/底边）：从门口进入一定先到商人区域。
+	 * 祭坛房没有对外出口，只能从商店内部经隧道进入，表现为商店里的秘密房间。
 	 */
 	@Override
 	public boolean canConnect(Point p) {
 		if (!super.canConnect(p)) return false;
-		int mid = left + shopSize() - 1; // 两半共用的墙
-		return p.x < mid;
+		int shop = shopSide();
+		int shopTop = bottom - shop + 1;
+		if (p.y == bottom) {
+			return p.x <= left + shop - 1;
+		}
+		if (p.x == left) {
+			return p.y >= shopTop;
+		}
+		return false;
 	}
 
 	public int spacesNeeded(){
@@ -170,24 +187,27 @@ public class ShopRoom extends SpecialRoom {
 
 		Painter.fill( level, this, Terrain.WALL );
 
-		int shop = shopHalfSize();
-		int mid = left + shop - 1;          // 商店与祭坛房共用的墙
-		int shopLeft = left + 1;
-		int shopRight = mid - 1;
-		int altarLeft = mid + 1;
-		int altarRight = right - 1;
-		int innerTop = top + 1;
-		int innerBottom = bottom - 1;
+		int shop = shopSide();
+		int shopLeft = left;
+		int shopRight = left + shop - 1;
+		int shopTop = bottom - shop + 1;
 
-		// 左半：商店；右半：空祭坛房。墙面/地板沿用本层风格。
-		Painter.fill( level, shopLeft, innerTop,
-				shopRight - shopLeft + 1, innerBottom - innerTop + 1, Terrain.EMPTY_SP );
-		Painter.fill( level, altarLeft, innerTop,
-				altarRight - altarLeft + 1, innerBottom - innerTop + 1, Terrain.EMPTY_SP );
+		// 右上角固定 5x5 的祭坛房（含墙），内部 3x3 为空地
+		int altarLeft = right - ALTAR_SIZE + 1;
+		int altarTop = top;
+		int altarBottom = top + ALTAR_SIZE - 1;
 
-		// 共用墙中间放一扇普通门（入口在商店，开门后进入祭坛）。
-		int cy = (top + bottom) / 2;
-		Painter.set( level, mid, cy, Terrain.DOOR );
+		// 左下：商店；右上：祭坛房。墙面/地板沿用本层风格。
+		Painter.fill( level, shopLeft + 1, shopTop + 1,
+				shop - 2, shop - 2, Terrain.EMPTY_SP );
+		Painter.fill( level, altarLeft + 1, altarTop + 1,
+				ALTAR_SIZE - 2, ALTAR_SIZE - 2, Terrain.EMPTY_SP );
+
+		// 隧道：从商店内部顶行右侧向右，再向上接入祭坛房底部中心
+		int tunnelX = altarLeft + ALTAR_SIZE / 2;
+		int tunnelY = shopTop + 1;
+		Painter.fill( level, shopRight, tunnelY, tunnelX - shopRight + 1, 1, Terrain.EMPTY );
+		Painter.fill( level, tunnelX, altarBottom, 1, tunnelY - altarBottom + 1, Terrain.EMPTY );
 
 		placeShopkeeper( level );
 
@@ -210,9 +230,9 @@ public class ShopRoom extends SpecialRoom {
 
 	protected void placeShopkeeper( Level level ) {
 
-		int shop = shopHalfSize();
-		int mid = left + shop - 1;
-		int pos = level.pointToCell(new Point((left + mid) / 2, (top + bottom) / 2));
+		int shop = shopSide();
+		int shopTop = bottom - shop + 1;
+		int pos = level.pointToCell(new Point(left + (shop - 1) / 2, shopTop + (shop - 1) / 2));
 
 		Mob shopkeeper = new Shopkeeper();
 		shopkeeper.pos = pos;
@@ -226,19 +246,17 @@ public class ShopRoom extends SpecialRoom {
 
 	}
 
-	/** 祭坛地板范围（左右拼接的右半，整块地板为空地）。 */
+	/** 祭坛地板范围（固定 5x5 祭坛房内部 3x3）。 */
 	public int[] altarBounds() {
-		int shop = shopHalfSize();
-		int mid = left + shop - 1;
-		return new int[] { mid + 1, top + 1, right - 1, bottom - 1 };
+		int altarLeft = right - ALTAR_SIZE + 1;
+		return new int[] { altarLeft + 1, top + 1, right - 1, top + ALTAR_SIZE - 2 };
 	}
 
 	/** 祭坛中心格（魂火/复活落点，保持空地）。 */
 	public int altarCenterCell(Level level) {
-		int shop = shopHalfSize();
-		int mid = left + shop - 1;
-		int cx = (mid + 1 + right - 1) / 2;
-		int cy = (top + 1 + bottom - 1) / 2;
+		int altarLeft = right - ALTAR_SIZE + 1;
+		int cx = altarLeft + ALTAR_SIZE / 2;
+		int cy = top + ALTAR_SIZE / 2;
 		return level.pointToCell(new Point(cx, cy));
 	}
 
@@ -247,9 +265,9 @@ public class ShopRoom extends SpecialRoom {
 		if (cell < 0 || cell >= level.length()) return false;
 		int x = cell % level.width();
 		int y = cell / level.width();
-		int shop = shopHalfSize();
-		int mid = left + shop - 1;
-		return x >= mid + 1 && x <= right - 1 && y >= top + 1 && y <= bottom - 1;
+		int altarLeft = right - ALTAR_SIZE + 1;
+		return x >= altarLeft + 1 && x <= right - 1
+				&& y >= top + 1 && y <= top + ALTAR_SIZE - 2;
 	}
 
 	protected void placeItems( Level level ){
@@ -258,12 +276,11 @@ public class ShopRoom extends SpecialRoom {
 			itemsToSpawn = generateItems();
 		}
 
-		// 商品只摆在左侧商店区，不占用右侧祭坛房。
-		int shop = shopHalfSize();
-		int mid = left + shop - 1;
+		// 商品只摆在商店区，不占用祭坛房。
+		int shop = shopSide();
 		int shopLeft = left + 1;
-		int shopRight = mid - 1;
-		int shopTop = top + 1;
+		int shopRight = left + shop - 2;
+		int shopTop = bottom - shop + 2;
 		int shopBottom = bottom - 1;
 
 		Point entryInset = new Point(shopLeft, shopTop);
