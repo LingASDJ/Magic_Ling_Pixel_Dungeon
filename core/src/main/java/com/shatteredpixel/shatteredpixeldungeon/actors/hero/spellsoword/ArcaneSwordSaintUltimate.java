@@ -14,7 +14,7 @@ import com.watabou.utils.Bundle;
 public class ArcaneSwordSaintUltimate extends FlavourBuff {
 
     /// 奥义强化下“澪一”还能连续使用的次数
-    private int mioUses = 2;
+    private int mioUses = SwordMoves.MIO_USES;
 
     {
         type = buffType.POSITIVE;
@@ -30,12 +30,12 @@ public class ArcaneSwordSaintUltimate extends FlavourBuff {
     }
 
     public void refreshMio(){
-        mioUses = 2;
+        mioUses = SwordMoves.MIO_USES;
     }
 
     @Override
     public int icon() {
-        return BuffIndicator.ICE_SWORDDOWN;
+        return BuffIndicator.SWORD_ULTIMATE;
     }
 
     @Override
@@ -49,10 +49,17 @@ public class ArcaneSwordSaintUltimate extends FlavourBuff {
         super.detach();
         if (ch != null) {
             SwordWill will = ch.buff(SwordWill.class);
-            float stored = will == null ? 0 : will.spendAll();
-            MagicPower mp = ch.buff(MagicPower.class);
-            if (mp != null && stored > 0) {
-                mp.getCountMagic(stored / 3f,true);
+            if (will != null) {
+                int maxWill = (int) will.getWill();
+                float stored = will.spendAll();
+
+                MagicPower mp = ch.buff(MagicPower.class);
+                if (mp != null && stored > 0) {
+                    mp.getCountMagic(stored / 3f, true);}
+                SwordCooldowns cds = ch.buff(SwordCooldowns.class);
+                if (cds != null) {
+                    cds.set(SwordMoves.ULTIMATE, SwordMoves.ultimateCooldown(maxWill));
+                }
             }
         }
     }

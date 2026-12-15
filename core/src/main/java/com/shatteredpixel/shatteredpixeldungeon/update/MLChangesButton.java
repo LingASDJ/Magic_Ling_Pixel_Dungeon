@@ -35,8 +35,8 @@ public class MLChangesButton extends StyledButton {
 
 	protected static File file;
 
-	public MLChangesButton(Chrome.Type type, String label) {
-		super(type, label);
+	public MLChangesButton(Chrome.Type type, String label,int Size) {
+		super(type, label, Size);
 		Updates.checkForUpdate();
 	}
 

@@ -5,10 +5,13 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spellsoword.MagicPower;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spellsoword.OverlimitForm;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Splash;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
+import com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.MissileSprite;
@@ -145,6 +148,23 @@ public class MagicFlyBlade extends MissileWeapon {
     @Override
     public int max(int lvl) {
         return 5 + lvl;
+    }
+
+    @Override
+    public int throwPos(Hero user, int dst) {
+        if (user != null
+                && user.subClass == HeroSubClass.OVERLIMIT_MAGIC_WARRIOR
+                && user.buff(OverlimitForm.class) != null
+                && user.pointsInTalent(Talent.SPIRIT_TOUCH) >= 3) {
+            // 忽略墙体与地形障碍，但仍会在遇到生物时停下
+            return new Ballistica(
+                    user.pos,
+                    dst,
+                    Ballistica.STOP_CHARS | Ballistica.STOP_TARGET
+            ).collisionPos;
+        }
+
+        return super.throwPos(user, dst);
     }
 
     public static class MagicPowerReBack extends Buff {

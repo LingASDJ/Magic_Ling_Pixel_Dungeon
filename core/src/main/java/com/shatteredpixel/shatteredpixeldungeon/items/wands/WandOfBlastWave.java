@@ -132,10 +132,7 @@ public class WandOfBlastWave extends DamageWand {
 
 		boolean collided = dist == trajectory.dist;
 
-		if (dist <= 0
-				|| ch.rooted
-				|| ch.properties().contains(Char.Property.IMMOVABLE) || ch.properties().contains(Char.Property.NOKOCK)) return;
-
+		if (dist <= 0 || !canKnockBack(ch)) return;
 		//large characters cannot be moved into non-open space
 		if (Char.hasProp(ch, Char.Property.LARGE)) {
 			for (int i = 1; i <= dist; i++) {
@@ -302,5 +299,12 @@ public class WandOfBlastWave extends DamageWand {
 			b.reset(pos, radius);
 		}
 
+	}
+	//将冲击波法杖的击退资格抽成公共判断
+	public static boolean canKnockBack(Char ch) {
+		return ch != null
+				&& !ch.rooted
+				&& !ch.properties().contains(Char.Property.IMMOVABLE)
+				&& !ch.properties().contains(Char.Property.NOKOCK);
 	}
 }

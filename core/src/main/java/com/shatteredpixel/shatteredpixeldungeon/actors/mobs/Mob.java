@@ -69,6 +69,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.duelist.Feint;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spellsoword.DemonicWillTracker;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.bosses.hollow.MyCoreHeart;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.bosses.hollow.bad.TowerGodsBad;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.bosses.hollow.bad.TowerMachineBad;
@@ -1584,7 +1585,7 @@ public abstract class Mob extends Char {
 				}
 				hero.earnExp(exp, getClass());
 
-				if (exp > 0 && hero.subClass == HeroSubClass.MONK){
+				if (hostExpMult > 0 && hero.subClass == HeroSubClass.MONK) {
 					Buff.affect(hero, MonkEnergy.class).gainEnergy(this);
 				}
 			}
@@ -1612,6 +1613,7 @@ public abstract class Mob extends Char {
 		if (phantomKiller != null) {
 			Talent.onPhantomFlashKill(phantomKiller);
 		}
+		DemonicWillTracker.trySpreadFrom(this);
 		// 在super.die()前读取，此时伏击状态和本次伤害的溢出值仍然有效。
 		if (alignment == Alignment.ENEMY) {
 			Talent.onAmbushKill(
@@ -1652,6 +1654,10 @@ public abstract class Mob extends Char {
 			rollToDropLoot();
 		} else if (alignment == Alignment.ENEMY) {
 			rollToDropLoot();
+
+			if (phantomKiller != null) {
+				Talent.onManaRecycleKill(phantomKiller);
+			}
 
 			if (cause == hero) {
 				//New 钢铁意志

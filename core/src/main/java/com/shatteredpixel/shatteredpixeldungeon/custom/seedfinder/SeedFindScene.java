@@ -536,10 +536,9 @@ public class SeedFindScene extends PixelScene {
                     lastChallenges = SPDSettings.challenges();
                 }
             }
-            //摘要文案：角色（固定战士）/挑战/楼层/物品需求 + 当前并行进程数
+            //摘要文案：挑战/楼层/物品需求 + 当前并行进程数
             private String summaryBody() {
                 StringBuilder sb = new StringBuilder();
-                sb.append(Messages.get(SeedFindScene.class, "hero_fixed")).append("\n");
                 sb.append(Messages.get(SeedFindScene.class, "challenges_info", challengeText())).append("\n");
                 sb.append(Messages.get(SeedFindScene.class, "deep_floor", currentFloor)).append("\n");
                 sb.append(Messages.get(SeedFindScene.class, "requirements", wantedItems.size())).append("\n");

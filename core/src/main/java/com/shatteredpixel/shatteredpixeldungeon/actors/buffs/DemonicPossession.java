@@ -23,19 +23,27 @@ public class DemonicPossession extends FlavourBuff {
     public int effectTurns = 2;
     /// 生机掠夺天赋等级
     public int drainPoints = 0;
+    /// 恶魔旨意总持续时间
+    public int turnsLeft = 0;
 
     private static final Class<?>[] DEBUFFS = {
             Weakness.class, BrokenArmor.class, Blindness.class,
             Cripple.class, Vertigo.class, Slow.class
     };
 
-    public void setup(int effectTurns, int drainPoints) {
+    public void setup(int durationTurns, int effectTurns, int drainPoints) {
+        this.turnsLeft = durationTurns;
         this.effectTurns = effectTurns;
         this.drainPoints = drainPoints;
     }
 
     @Override
     public boolean act() {
+        if (target == null || !target.isAlive() || turnsLeft <= 0) {
+            detach();
+            return true;
+        }
+
         if (target.buff(DemonicPossession.class) == this) {
             Class<?> cls = DEBUFFS[Random.Int(DEBUFFS.length)];
             Buff.affect(target, (Class) cls, effectTurns);
@@ -51,6 +59,17 @@ public class DemonicPossession extends FlavourBuff {
             }
         }
 
+        if (!target.isAlive()) {
+            detach();
+            return true;
+        }
+
+        turnsLeft--;
+        if (turnsLeft <= 0) {
+            detach();
+            return true;
+        }
+
         spend(TICK);
         return true;
     }
@@ -62,7 +81,12 @@ public class DemonicPossession extends FlavourBuff {
 
     @Override
     public String desc() {
-        return Messages.get(this, "desc", effectTurns);
+        return Messages.get(this, "desc", effectTurns, Math.max(0, turnsLeft));
+    }
+
+    @Override
+    public String iconTextDisplay() {
+        return Integer.toString(Math.max(0, turnsLeft));
     }
 
     @Override
@@ -70,6 +94,7 @@ public class DemonicPossession extends FlavourBuff {
         super.storeInBundle(bundle);
         bundle.put("effectturns", effectTurns);
         bundle.put("drain", drainPoints);
+        bundle.put("turnsleft", turnsLeft);
     }
 
     @Override
@@ -77,5 +102,6 @@ public class DemonicPossession extends FlavourBuff {
         super.restoreFromBundle(bundle);
         effectTurns = bundle.getInt("effectturns");
         drainPoints = bundle.getInt("drain");
+        turnsLeft = bundle.contains("turnsleft") ? bundle.getInt("turnsleft") : 8;
     }
 }

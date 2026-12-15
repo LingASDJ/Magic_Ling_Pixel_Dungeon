@@ -281,7 +281,6 @@ import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfLivingEarth;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfSun;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.SpiritBow;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.enchantments.Chilling;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Crossbow;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.EndingBlade;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff;
@@ -2967,26 +2966,6 @@ public class Hero extends Char {
 			}
 		}
 
-		// 耀魔利刃只对近战攻击生效：投掷武器（含魔法飞刃）属于远程攻击，不吃这个加成
-		KindOfWeapon attackingWith = belongings.attackingWeapon();
-		if(hasTalent(Talent.MAGICDAMAGE_MELEE) && !(attackingWith instanceof MissileWeapon)){
-			// 耀魔利刃：附带当前魔力 6%/12% 的魔法伤害（其他职业为固定 2/3 点魔法伤害）
-			int points = pointsInTalent(Talent.MAGICDAMAGE_MELEE);
-			int bonus = 0;
-			if (heroClass == HeroClass.SPELLSWORD) {
-				MagicPower mp = buff(MagicPower.class);
-				if (mp != null) {
-					bonus = Math.round(mp.getMagic() * 0.06f * points
-							* magicDamageMultiplier(this));
-				}
-			} else {
-				bonus = points + 1;
-			}
-			if (bonus > 0) {
-				enemy.damage(bonus, this, DamageType.MAGIC);
-			}
-		}
-
 		// 剑意：近战攻击会消耗全部剑意（伤害加成已在 damageRoll 中结算）
 		if (subClass == HeroSubClass.ARCANE_SWORD_SAINT && wep != null
 				&& !(wep instanceof MissileWeapon)) {
@@ -3009,13 +2988,6 @@ public class Hero extends Char {
 			if (mp != null) {
 				mp.getCountMagic(0.1f, false);
 			}
-		}
-
-		// 蚀骨寒意：暴风雪中的目标受到的伤害提高
-		FrostBite bite =
-				enemy.buff(FrostBite.class);
-		if (bite != null) {
-			damage = Math.round(damage * (1f + bite.bonusDamage()));
 		}
 
 		if (hero.belongings.weapon() instanceof Break) {
@@ -3090,49 +3062,49 @@ public class Hero extends Char {
 	}
 
 	@Override
-	public boolean attack( Char enemy, float dmgMulti, float dmgBonus, float accMulti, DamageType type, int armorIgnore ) {
+	public boolean attack(Char enemy, float dmgMulti, float dmgBonus, float accMulti, DamageType type, int armorIgnore) {
 		// 超限魔武：超魔武装期间物理近战/投掷伤害转变为魔法伤害
-		if (type == DamageType.PHYSICAL
-				&& buff(OverlimitForm.class) != null) {
+		if (type == DamageType.PHYSICAL && buff(OverlimitForm.class) != null) {
 			type = DamageType.MAGIC;
 		}
-		return super.attack( enemy, dmgMulti, dmgBonus, accMulti, type, armorIgnore );
+		KindOfWeapon attackingWith = belongings == null ? null : belongings.attackingWeapon();
+		boolean applyMagicMeleeBonus = hasTalent(Talent.MAGICDAMAGE_MELEE) && !(attackingWith instanceof MissileWeapon);
+		boolean hit = super.attack(enemy, dmgMulti, dmgBonus, accMulti, type,armorIgnore);
+
+		if (hit && applyMagicMeleeBonus) {
+			applyMagicDamageMelee(enemy);
+		}
+
+		return hit;
+	}
+
+	private void applyMagicDamageMelee(Char enemy) {
+		if (enemy == null || !enemy.isAlive()) {
+			return;
+		}
+		int points = pointsInTalent(Talent.MAGICDAMAGE_MELEE);
+		if (points <= 0) {
+			return;
+		}
+		int bonus;
+		if (heroClass == HeroClass.SPELLSWORD) {
+			MagicPower mp = buff(MagicPower.class);
+			if (mp == null) {
+				return;
+			}
+			// 魔力迸发+2 的魔法伤害增幅已统一在 Char.damage() 中处理
+			bonus = Math.round(mp.getMagic() * 0.06f * points);
+		} else {
+			// 其他职业通过蜕变获得：固定 2/3 点魔法伤害
+			bonus = points + 1;
+		}
+		if (bonus > 0) {
+			enemy.damage(bonus, this, DamageType.MAGIC);
+		}
 	}
 
 	@Override
 	public int defenseProc( Char enemy, int damage ) {
-
-		// 识破：闪避下一次攻击，并让世界短暂停滞
-		if (damage > 0
-				&& buff(SwordInsight.class) != null) {
-			Buff.detach(this, SwordInsight.class);
-			int stop = buff(ArcaneSwordSaintUltimate.class) != null ? 4 : 2;
-			Buff.affect(this, Swiftthistle.TimeBubble.class).reset(stop);
-			GLog.i(Messages.get(this, "insight_dodge"));
-			return 0;
-		}
-
-		// 振刀：格挡回合，免疫近战伤害并反击
-		SwordParry parry = buff(SwordParry.class);
-		if (parry != null && damage > 0 && enemy != null && enemy != this) {
-			boolean ultimate = buff(ArcaneSwordSaintUltimate.class) != null;
-			boolean melee = Dungeon.level.adjacent(enemy.pos, pos);
-
-			if (melee || ultimate) {
-				int counter = Random.NormalIntRange(STR, STR * 2);
-				if (ultimate) counter *= 2;
-				enemy.damage(counter, this, DamageType.PHYSICAL);
-				if (!ultimate) {
-					Buff.affect(enemy, Paralysis.class, 3f);
-				} else if (!melee) {
-					Buff.affect(enemy, Vertigo.class, 3f);
-				}
-				Buff.detach(this,
-						SwordParry.class);
-				damage = 0;
-			}
-		}
-
 		// 精神集中：格挡下一次物理攻击（与怪物的 Focus 效果一致，同时只存在一层）
 		OverlimitFocus focus = buff(OverlimitFocus.class);
 		if (focus != null && damage > 0) {
@@ -3196,6 +3168,44 @@ public class Hero extends Char {
 				&& (type == DamageType.PHYSICAL
 				|| (type == null && src instanceof Bleeding))) {
 			return;
+		}
+		//识破与振刀
+		if (dmg > 0 && src instanceof Char && src != this
+				&& buff(SwordInsight.class) != null) {
+			Buff.detach(this, SwordInsight.class);
+
+			int stop = buff(ArcaneSwordSaintUltimate.class) != null
+					? SwordMoves.INSIGHT_ULT_STOP_DURATION
+					: SwordMoves.INSIGHT_STOP_DURATION;
+
+			Buff.affect(this, Swiftthistle.TimeBubble.class).reset(stop);
+			GLog.i(Messages.get(this, "insight_dodge"));
+			return;
+		}
+
+		SwordParry parry = buff(SwordParry.class);
+		if (parry != null) {
+			Char enemy = src instanceof Char ? (Char) src : null;
+			boolean ultimate = buff(ArcaneSwordSaintUltimate.class) != null;
+			boolean melee = enemy != null
+					&& enemy != this
+					&& (type == null || type == DamageType.PHYSICAL)
+					&& Dungeon.level.adjacent(enemy.pos, pos);
+
+			if (ultimate || melee) {
+				if (enemy != null && enemy != this) {
+					int counter = Random.NormalIntRange(STR, STR * 2);
+					if (ultimate) counter *= SwordMoves.PARRY_ULT_DAMAGE_MULT;
+
+					enemy.damage(counter, this, DamageType.PHYSICAL);
+					if (!ultimate) {
+						Buff.affect(enemy, Paralysis.class, SwordMoves.PARRY_PARALYSIS_DURATION);
+					} else if (!melee) {
+						Buff.affect(enemy, Vertigo.class, SwordMoves.PARRY_ULT_HEX_DURATION);
+					}
+				}
+				return;
+			}
 		}
 
 		// 联机：被怪物攻击时强制进入共享回合（不依赖双方同时看见怪物）。
@@ -3342,16 +3352,20 @@ public class Hero extends Char {
 				//Buff.affect(hero, CapeOfThorns.HeroThorns.class,2);
 			}
 		}
-
-		// 高魔护体：每 18/12 点当前魔力使最终受到的任意非真实伤害 -1
+		// 高魔护体：每 16/10 点当前魔力使最终受到的非真实伤害 -1
+		// 单次最多减少 2/3 点，且命中时至少保留 1 点伤害
 		if (hasTalent(Talent.HIGHMAGIC_ANKH) && type != DamageType.REAL) {
 			MagicPower mp = buff(MagicPower.class);
 			if (mp != null) {
-				int per = pointsInTalent(Talent.HIGHMAGIC_ANKH) >= 2 ? 12 : 18;
-				int reduce = (int) (mp.getMagic() / per);
-				dmg = Math.max(0, dmg - reduce);
+				int points = pointsInTalent(Talent.HIGHMAGIC_ANKH);
+				int per = points >= 2 ? 10 : 16;
+				int maxReduce = points >= 2 ? 3 : 2;
+				int reduce = Math.min(maxReduce, (int) (mp.getMagic() / per));
+				if (dmg > 0) {dmg = Math.max(1, dmg - reduce);
+				}
 			}
 		}
+
 		// 高魔护体（被其他职业获得）：受到的物理伤害 -1/-2
 		if (hasTalent(Talent.HIGHMAGIC_ANKH) && heroClass != HeroClass.SPELLSWORD
 				&& type == DamageType.PHYSICAL) {

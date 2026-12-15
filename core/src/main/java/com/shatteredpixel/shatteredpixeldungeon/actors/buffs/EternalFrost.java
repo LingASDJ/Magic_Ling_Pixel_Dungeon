@@ -65,22 +65,28 @@ public class EternalFrost extends Buff {
 
     @Override
     public boolean act() {
-        if (lastHP >= 0 && target.HP < lastHP) {
-            // 受到伤害：老板立刻解除并进入免冻，其他单位50%概率解除
-            if (Char.hasProp(target, Char.Property.BOSS)) {
-                Buff.prolong(target, FrostImmunity.class, BOSS_IMMUNE);
-                detach();
-                return true;
-            }
-            if (Random.Float() < 0.5f) {
-                detach();
-                return true;
-            }
+        if (target == null || !target.isAlive()) {
+            detach();
+            return true;
         }
-        lastHP = target.HP;
+
         ensureShell();
         spend(TICK);
         return true;
+    }
+
+    public static void onDamage(Char target) {
+        if (target == null) return;
+
+        EternalFrost frost = target.buff(EternalFrost.class);
+        if (frost == null) return;
+
+        if (Char.hasProp(target, Char.Property.BOSS)) {
+            Buff.prolong(target, FrostImmunity.class, BOSS_IMMUNE);
+            frost.detach();
+        } else if (Random.Float() < 0.5f) {
+            frost.detach();
+        }
     }
 
     @Override
