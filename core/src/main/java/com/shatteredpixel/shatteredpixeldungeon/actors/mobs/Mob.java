@@ -165,6 +165,12 @@ public abstract class Mob extends Char {
 
 	/** 大同步线：访客端的只读怪物镜像（不跑 AI，伤害转发给房主）。 */
 	public boolean mpMirror = false;
+	/** 联机：友方召唤物的网络 id（>=0 表示需要同步；见 Mp.ALLY_EVENT）。 */
+	public int mpAllyNetId = -1;
+	/** 联机：友方召唤物的所有者玩家 id（-1=未登记）。 */
+	public int mpAllyOwner = -1;
+	/** 联机：这是远端玩家召唤物的只读镜像。 */
+	public boolean mpAllyMirror = false;
 	/** 大同步线：镜像对应的房主端 Actor id（-1=非镜像）。 */
 	public int mpNetId = -1;
 	/** 大同步线：当前模拟所有者（0=房主，>0=访客 peer id，Integer.MIN_VALUE=未知）。 */
@@ -352,7 +358,13 @@ public abstract class Mob extends Char {
 
 	//mobs need to remember their targets after every actor is added
 	public void restoreEnemy(){
-		if (enemyID != -1 && enemy == null) enemy = (Char)Actor.findById(enemyID);
+		if (enemyID != -1 && enemy == null) {
+			// Actor id 在跨层读档/联机快照恢复时可能被 buff/其他 Actor 复用；
+			// 直接强转成 Char 会在返回楼层时崩溃。只接受真正的 Char。
+			Actor found = Actor.findById(enemyID);
+			enemy = found instanceof Char ? (Char) found : null;
+			if (enemy == null) enemyID = -1;
+		}
 	}
 
 	public CharSprite sprite() {
@@ -555,6 +567,11 @@ public abstract class Mob extends Char {
 		}
 		if (mpMirror || mpFrozen) {
 			// 访客镜像/房主冻结副本：AI 由当前所有者运行；这里只保持调度，不执行行为。
+			spendConstant(100000f);
+			return true;
+		}
+		if (Mp.get().shouldFreezeNpcMob(this)) {
+			// 联机：普通 NPC 停止自行游走，避免各端位置分叉后玩家移动崩溃。
 			spendConstant(100000f);
 			return true;
 		}
@@ -823,7 +840,7 @@ public abstract class Mob extends Char {
 
                     if (enemies.isEmpty()) {
                         //try to find the hero third
-                        if (inFov(hero) && hero.invisible <= 0) {
+                        if (hero.isAlive() && inFov(hero) && hero.invisible <= 0) {
                             enemies.add(hero);
                         }
                     }
@@ -866,7 +883,7 @@ public abstract class Mob extends Char {
 							enemies.add(mob);
 
 					//and look for the hero
-					if (inFov(hero) && hero.invisible <= 0) {
+					if (hero.isAlive() && inFov(hero) && hero.invisible <= 0) {
 						enemies.add(hero);
 					}
 				}
@@ -876,7 +893,7 @@ public abstract class Mob extends Char {
 						enemies.add(mob);
 
 				//and look for the hero
-				if (inFov(hero) && hero.invisible <= 0) {
+				if (hero.isAlive() && inFov(hero) && hero.invisible <= 0) {
 					enemies.add(hero);
 				}
 

@@ -636,7 +636,14 @@ public abstract class Level implements Bundlable {
 		bundle.put( TRAPS, traps.valueList() );
 		bundle.put( CUSTOM_TILES, customTiles );
 		bundle.put( CUSTOM_WALLS, customWalls );
-		bundle.put( MOBS, mobs );
+		// 联机镜像（房主怪的访客只读副本 / 友方召唤物镜像）不是真实世界内容：
+		// 不落盘，避免下次读档把它们当成普通怪物/NPC。
+		ArrayList<Mob> savableMobs = new ArrayList<>(mobs.size());
+		for (Mob m : mobs) {
+			if (m != null && (m.mpMirror || m.mpAllyMirror)) continue;
+			savableMobs.add(m);
+		}
+		bundle.put( MOBS, savableMobs );
 		bundle.put( BLOBS, blobs.values() );
 		bundle.put( FEELING, feeling );
 		if (mpCoopItemsDuped) {
@@ -1382,6 +1389,15 @@ public abstract class Level implements Bundlable {
 		// 由房主加入权威世界并广播最终地面堆。
 		if (this == Dungeon.level && Mp.get().isClient()) {
 			Mp.get().onGuestLevelDrop(item, cell);
+		}
+
+		// 复活祭坛：魂火被玩家丢到地上 → 护送怪改为追落点。
+		// 权威端主动放魂火到祭坛中心时由 Mp 抑制该事件。
+		if (this == Dungeon.level
+				&& !Mp.get().isEmberDropHookSuppressed()
+				&& item instanceof com.shatteredpixel.shatteredpixeldungeon.items.quest.SoulEmber) {
+			Mp.get().onSoulEmberDropped(
+					(com.shatteredpixel.shatteredpixeldungeon.items.quest.SoulEmber) item, cell);
 		}
 
 		Heap heap = heaps.get( cell );

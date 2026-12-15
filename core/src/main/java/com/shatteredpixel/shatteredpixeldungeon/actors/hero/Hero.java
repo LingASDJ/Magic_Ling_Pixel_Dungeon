@@ -634,37 +634,46 @@ public class Hero extends Char {
 		Dungeon.observe();
 		GameScene.updateFog();
 
-		hero.belongings.identify();
-
 		int pos = hero.pos;
 
-		ArrayList<Integer> passable = new ArrayList<>();
-		for (Integer ofs : PathFinder.NEIGHBOURS8) {
-			int cell = pos + ofs;
-			if ((level.passable[cell] || level.avoid[cell]) && level.heaps.get( cell ) == null) {
-				passable.add( cell );
-			}
-		}
-		Collections.shuffle( passable );
-
-		// 联机死亡只掉落“寻常物品”：升级卷轴/力量药水/背包扩展/神器/职业专属等
-		// 不掉；单人/每日挑战保持原版全部掉落。
 		boolean mpDeath = Mp.get().isInRoom() && !Dungeon.daily;
-		ArrayList<Item> items = new ArrayList<>();
-		for (Item it : hero.belongings.backpack.items) {
-			if (it != null && (!mpDeath || Mp.isOrdinaryDeathDrop(it))) {
-				items.add(it);
+		// 联合对抗：死亡后进入魂火祭坛复活流程（暗影方案已单独保存）。
+		// 物品保留在背包里，只有三次祭坛仪式都失败才永久死亡并掉落。
+		boolean altarRevive = mpDeath && Mp.get().isAltarReviveAvailable();
+		if (altarRevive) {
+			Mp.get().onLocalHeroReallyDiedAltar();
+		} else if (mpDeath) {
+			// 联机普通死亡：掉落身上全部装备与背包物品（不再只掉 8 件/只掉寻常物品）。
+			if (hero != null) hero.pos = pos;
+			dropItemsOnFinalDeath(pos);
+		} else {
+			// 单人/每日挑战保持原版行为：背包物品掉在周围格子。
+			hero.belongings.identify();
+			ArrayList<Integer> passable = new ArrayList<>();
+			for (Integer ofs : PathFinder.NEIGHBOURS8) {
+				int cell = pos + ofs;
+				if ((level.passable[cell] || level.avoid[cell]) && level.heaps.get( cell ) == null) {
+					passable.add( cell );
+				}
 			}
-		}
-		for (Integer cell : passable) {
-			if (items.isEmpty()) {
-				break;
+			Collections.shuffle( passable );
+
+			ArrayList<Item> items = new ArrayList<>();
+			for (Item it : hero.belongings.backpack.items) {
+				if (it != null) {
+					items.add(it);
+				}
 			}
+			for (Integer cell : passable) {
+				if (items.isEmpty()) {
+					break;
+				}
 
-			Item item = Random.element( items );
-			level.drop( item, cell ).sprite.drop( pos );
+				Item item = Random.element( items );
+				level.drop( item, cell ).sprite.drop( pos );
 
-			items.remove( item );
+				items.remove( item );
+			}
 		}
 
 		for (Char c : Actor.chars()){
@@ -673,13 +682,25 @@ public class Hero extends Char {
 			}
 		}
 
-		Game.runOnRenderThread(new Callback() {
-			@Override
-			public void call() {
-				GameScene.gameOver();
-				Sample.INSTANCE.play( Assets.Sounds.DEATH );
-			}
-		});
+		if (altarRevive) {
+			// 魂火祭坛复活流程：显示死亡界面，但主按钮改为“观战”；
+			// 祭坛复活成功由 Mp 负责收界面并复活。
+			Game.runOnRenderThread(new Callback() {
+				@Override
+				public void call() {
+					GameScene.gameOver();
+					Sample.INSTANCE.play( Assets.Sounds.DEATH );
+				}
+			});
+		} else {
+			Game.runOnRenderThread(new Callback() {
+				@Override
+				public void call() {
+					GameScene.gameOver();
+					Sample.INSTANCE.play( Assets.Sounds.DEATH );
+				}
+			});
+		}
 
 		if (cause instanceof Doom) {
 			((Doom)cause).onDeath();
@@ -690,6 +711,104 @@ public class Hero extends Char {
 		// 每日挑战保持原规则（固定种子，不允许重生）。
 		if (!(Mp.get().isInRoom() && !Dungeon.daily)) {
 			Dungeon.deleteGame(GamesInProgress.curSlot, true);
+		}
+	}
+
+	/**
+	 * 联合对抗暗影复活失败：把死亡时保留在背包里的物品掉在死亡位置附近。
+	 * 掉落规则与原版联机死亡一致（只掉寻常物品）。
+	 *
+	 * @param dropPos 死亡位置（&lt;0 时退回英雄当前位置）
+	 */
+	/** 联机永久死亡时不掉落的职业特殊物品/背包扩展。 */
+	private static boolean isKeptClassItem(Item it) {
+		if (it == null) return false;
+		return it instanceof com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag
+				|| it instanceof com.shatteredpixel.shatteredpixeldungeon.items.BrokenSeal
+				|| it instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.SpiritBow
+				|| it instanceof com.shatteredpixel.shatteredpixeldungeon.items.artifacts.CloakOfShadows
+				|| it instanceof com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor
+				|| it instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff;
+	}
+
+	/** 背包扩展本身不掉落，但里面的东西要逐件取出并掉落（嵌套背包递归）。 */
+	private static void collectDroppableFromBag(
+			com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag bag, ArrayList<Item> out) {
+		if (bag == null || bag.items == null) return;
+		for (Item it : new ArrayList<>(bag.items)) {
+			if (it == null) continue;
+			if (it instanceof com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag) {
+				collectDroppableFromBag(
+						(com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag) it, out);
+			} else if (!isKeptClassItem(it)) {
+				if (it instanceof com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor) {
+					try {
+						((com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor) it).clearSeal();
+					} catch (Throwable ignored) {}
+				}
+				Item detached = it.detachAll(bag);
+				if (detached != null) out.add(detached);
+			}
+		}
+	}
+
+	public static void dropItemsOnFinalDeath( int dropPos ) {
+		if (hero == null || level == null || hero.belongings == null) return;
+		hero.belongings.identify();
+		int pos = dropPos >= 0 && dropPos < level.length() ? dropPos : hero.pos;
+		if (pos < 0 || pos >= level.length()) return;
+
+		// 联机永久死亡：掉落身上全部装备、背包扩展内的物品、金币与炼金能量。
+		// 不掉落：背包扩展本身（Bag）、职业特殊物品（盗贼斗篷/女猎弓/破碎徽章/
+		// 职业护甲/法师法杖）。护甲上附着的破碎徽章会先被清掉（保留升级/刻印），
+		// 护甲照常掉落。
+		com.shatteredpixel.shatteredpixeldungeon.actors.hero.Belongings b = hero.belongings;
+		ArrayList<Item> items = new ArrayList<>();
+		if (b.armor != null) {
+			try {
+				b.armor.clearSeal();
+			} catch (Throwable ignored) {}
+		}
+		com.shatteredpixel.shatteredpixeldungeon.items.KindOfWeapon primary = b.weapon;
+		com.shatteredpixel.shatteredpixeldungeon.items.KindOfWeapon offhand = b.secondWep;
+		if (primary != null && !isKeptClassItem(primary)) {
+			items.add(primary);
+			b.weapon = null;
+		}
+		if (offhand != null && offhand != primary && !isKeptClassItem(offhand)) {
+			items.add(offhand);
+			b.secondWep = null;
+		}
+		if (b.armor != null && !isKeptClassItem(b.armor)) {
+			items.add(b.armor);
+			b.armor = null;
+		}
+		if (b.artifact != null && !isKeptClassItem(b.artifact)) {
+			items.add(b.artifact);
+			b.artifact = null;
+		}
+		if (b.ring != null && !isKeptClassItem(b.ring)) {
+			items.add(b.ring);
+			b.ring = null;
+		}
+		if (b.misc != null && !isKeptClassItem(b.misc)) {
+			items.add(b.misc);
+			b.misc = null;
+		}
+		collectDroppableFromBag(b.backpack, items);
+		for (Item item : items) {
+			level.drop(item, pos).sprite.drop(pos);
+		}
+		// 金币与炼金能量也掉落在地上，供队友拾取。
+		if (Dungeon.gold > 0) {
+			int g = Dungeon.gold;
+			Dungeon.gold = 0;
+			level.drop(new com.shatteredpixel.shatteredpixeldungeon.items.Gold(g), pos);
+		}
+		if (Dungeon.energy > 0) {
+			int e = Dungeon.energy;
+			Dungeon.energy = 0;
+			level.drop(new com.shatteredpixel.shatteredpixeldungeon.items.EnergyCrystal(e), pos);
 		}
 	}
 
@@ -1617,6 +1736,16 @@ public class Hero extends Char {
 			return false;
 		}
 
+		// 联合对抗房主死亡：世界必须继续模拟（其他玩家还在战斗）。
+		// 时间由 Mp 的 DeadHostPulse 每 1 秒推进；死亡英雄若被换层重新加入
+		// Actor，就把它推到很远的未来，避免它抢在怪物/心跳之前空转。
+		if (!isAlive() && Mp.get().shouldKeepLocalWorldRunningWhileDead()) {
+			curAction = null;
+			postpone(100000f);
+			next();
+			return false;
+		}
+
 		// 大同步线共享回合：轮不到自己时丢弃输入并等待。
 		Mp.get().onHeroActStart(this);
 		if (Mp.get().shouldBlockLocalHeroAct(this)) {
@@ -2153,7 +2282,9 @@ public class Hero extends Char {
 	}
 
 	public void ready() {
-		if (sprite.looping()) sprite.idle();
+		// 联机：换层/重建场景的瞬间 hero 已有实例但 sprite 尚未挂载，
+		// 网络线程投递的 ready() 会在这里 NPE。sprite 为空时只需恢复逻辑状态。
+		if (sprite != null && sprite.looping()) sprite.idle();
 		curAction = null;
 		damageInterrupt = true;
 		waitOrPickup = false;
@@ -4232,6 +4363,17 @@ public class Hero extends Char {
 		}
 
 		curAction = null;
+
+		// 联合对抗魂火祭坛：死亡统一进入魂火复活流程，不再触发十字章自动复活/
+		// 复活确认窗/特殊关卡原地复活。否则携带祝福十字架的玩家会绕过整套仪式，
+		// 普通十字架还会弹出复活窗卡住死亡流程。十字架保留在背包里，供祭坛使用。
+		if (Mp.get().isInRoom() && !Dungeon.daily && Mp.get().isAltarReviveAvailable()) {
+			Actor.fixTime();
+			lastDeathCause = cause;
+			super.die( cause );
+			reallyDie( cause );
+			return;
+		}
 
 		Ankh ankh = null;
 

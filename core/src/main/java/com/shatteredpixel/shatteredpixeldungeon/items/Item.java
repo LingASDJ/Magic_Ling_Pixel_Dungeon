@@ -281,6 +281,29 @@ public class Item implements Bundlable {
 		Dungeon.level.drop(dropped, pos).sprite.drop(pos);
 	}
 
+	/**
+	 * 放下指定数量（可堆叠物品用）：只取走 qty 个，剩余数量留在背包里。
+	 * qty &gt;= 当前数量时等价于全部放下。
+	 */
+	public void doDrop( Hero hero, int qty ) {
+		if (hero == null) return;
+		int max = quantity();
+		if (qty <= 0) return;
+		if (qty >= max || !stackable) {
+			doDrop(hero);
+			return;
+		}
+		Item dropped = split(qty);
+		if (dropped == null) {
+			doDrop(hero);
+			return;
+		}
+		hero.spendAndNext(TIME_TO_DROP);
+		updateQuickslot();
+		// 大同步线：访客的掉落由 Level.drop 统一登记到房主（见 Level.drop）。
+		Dungeon.level.drop(dropped, hero.pos).sprite.drop(hero.pos);
+	}
+
 	//resets an item's properties, to ensure consistency between runs
 	public void reset(){
 		keptThoughLostInvent = false;
@@ -301,11 +324,23 @@ public class Item implements Bundlable {
 		curItem = this;
 		
 		if (action.equals( AC_DROP )) {
-			
+
 			if (hero.belongings.backpack.contains(this) || isEquipped(hero)) {
-				doDrop(hero);
+				// 可堆叠且数量 > 1：弹出二级菜单询问要放下的数量；单个物品保持直接放下。
+				// 子类重写了 doDrop(Hero) 的特殊物品（如蜜罐碎片/仪式蜡烛）保留原行为。
+				boolean customDrop = false;
+				try {
+					customDrop = getClass().getMethod("doDrop", Hero.class)
+							.getDeclaringClass() != Item.class;
+				} catch (Throwable ignored) {}
+				if (stackable && quantity() > 1 && !customDrop) {
+					GameScene.show(new com.shatteredpixel.shatteredpixeldungeon.windows
+							.WndDropQuantity(hero, this));
+				} else {
+					doDrop(hero);
+				}
 			}
-			
+
 		} else if (action.equals( AC_THROW )) {
 			
 			if (hero.belongings.backpack.contains(this) || isEquipped(hero)) {
@@ -893,7 +928,12 @@ public class Item implements Bundlable {
 
 		final float delay = castDelay(user, dst);
 
-		if (enemy != null) {
+		// 联机：队友的 GuestHeroProxy 只有不可见的占位精灵（SheepSprite），
+		// 用它做投掷终点会让投掷动画飞向 (0,0) 等错误方向。此时改用格子坐标，
+		// 实际伤害/命中仍由 onThrow(cell) 结算。
+		boolean aimAtSprite = enemy != null && enemy.sprite != null
+				&& !(enemy instanceof com.shatteredpixel.shatteredpixeldungeon.multiplayer.GuestHeroProxy);
+		if (aimAtSprite) {
 			((MissileSprite) user.sprite.parent.recycle(MissileSprite.class)).
 					reset(user.sprite,
 							enemy.sprite,
