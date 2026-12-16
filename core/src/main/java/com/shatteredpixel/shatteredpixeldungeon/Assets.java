@@ -704,6 +704,8 @@ public class Assets {
 		public static final String GOLD_CRAB	   = "sprites/gold/crab.png";
 		public static final String GOLD_GNOLL	   = "sprites/gold/gnoll.png";
 		public static final String GIANT_WORM      = "sprites/gold/giant_worm.png";
+
+
 		public static final String HEROGNOLLOLD    = "sprites/gold/tribesman_old.png";
 		public static final String MAYFLY          = "sprites/gold/mayfly.png";
 		public static final String PRISONER        = "sprites/gold/prisoner.png";
@@ -717,6 +719,7 @@ public class Assets {
 
 
 		//NPCS
+		public static final String STELE      = "sprites/npc/far_frontier_stele.png";
 		public static final String KEEPERKING	= "sprites/npc/ShopKing.png";
 
 		public static final String DOGMUSIC		= "sprites/npc/ken_chan.png";
