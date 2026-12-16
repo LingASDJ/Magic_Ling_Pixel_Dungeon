@@ -871,7 +871,9 @@ public class WndSettings extends WndTabbed {
 					} else {
 						CustomBannerSettings.active = false;
 						CustomBannerSettings.alpha(0.5f);
+						ShatteredPixelDungeon.resetScene();
 					}
+
 				}
 			};
 			customBanner.checked(SPDSettings.isCustomBanner());
@@ -897,6 +899,7 @@ public class WndSettings extends WndTabbed {
 							} else {
 								SPDSettings.CustomBanner_Text("");
 							}
+							ShatteredPixelDungeon.resetScene();
 						}
 					});
 				}

@@ -75,6 +75,7 @@ import com.shatteredpixel.shatteredpixeldungeon.journal.Notes;
 import com.shatteredpixel.shatteredpixeldungeon.levels.DeadEndLevel;
 import com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
+import com.shatteredpixel.shatteredpixeldungeon.levels.features.Chasm;
 import com.shatteredpixel.shatteredpixeldungeon.levels.LinkLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.MiningLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.NormalZeroFiveLevel;
@@ -726,6 +727,13 @@ public class Dungeon {
 		// 按“回合盘直接刷新”的策略处理：把英雄的行动时间刷新到新层当前时间，而不是跳过回合。
 		if (hero != null) {
 			hero.timeToNow();
+			// 坠楼落地伤害由 Chasm.Falling buff 结算：换层后重新登记并刷新到当前时间，
+			// 保证它按 VFX_PRIO 先于英雄行动处理，否则会延迟一回合才扣血
+			Chasm.Falling falling = hero.buff(Chasm.Falling.class);
+			if (falling != null) {
+				Actor.add(falling);
+				falling.timeToNow();
+			}
 		}
 
 		level.addRespawner();

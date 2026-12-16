@@ -1681,8 +1681,12 @@ public abstract class Mob extends Char {
 				Talent.onEnemyKilledByHero(Dungeon.hero);
 			}
 
+			// 手起刀落只作用于近战/物理武器击杀：投掷武器击杀不触发（投掷流程里还有回收逻辑）
+			boolean thrownWeaponKill = cause instanceof MissileWeapon
+					|| Dungeon.hero.belongings.thrownWeapon instanceof MissileWeapon;
 			if (cause == Dungeon.hero || cause instanceof Weapon || cause instanceof Weapon.Enchantment) {
-				if (Dungeon.hero.hasTalent(Talent.LETHAL_MOMENTUM)
+				if (!thrownWeaponKill
+						&& Dungeon.hero.hasTalent(Talent.LETHAL_MOMENTUM)
 						&& Random.Float() < 0.34f + 0.33f * Dungeon.hero.pointsInTalent(Talent.LETHAL_MOMENTUM)) {
 					Buff.affect(Dungeon.hero, Talent.LethalMomentumTracker.class, 0f);
 				}

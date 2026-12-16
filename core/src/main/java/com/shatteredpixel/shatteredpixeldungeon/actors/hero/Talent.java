@@ -919,9 +919,9 @@ public enum Talent {
 			super.detach();
 			MagicPower magicPower = Dungeon.hero.buff(MagicPower.class);
 			if(magicPower != null){
-				// 血液涌动：1级回 2 魔力，2级回 3 魔力
+				// 血液涌动：1级回 2 魔力，2级回 3 魔力（不能超过魔力上限）
 				int mp = hero.pointsInTalent(BLOOD_RIVER) == 1 ? 2 : 3;
-				magicPower.getCountMagic(mp, true);
+				magicPower.getCountMagic(mp, false);
 			} else {
 				// 其他职业：延迟后回复 3/5 生命
 				int heal = hero.pointsInTalent(BLOOD_RIVER) >= 2 ? 5 : 3;

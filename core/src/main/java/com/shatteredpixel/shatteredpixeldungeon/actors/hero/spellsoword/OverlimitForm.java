@@ -14,7 +14,9 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Vulnerable;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Weakness;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
+import com.shatteredpixel.shatteredpixeldungeon.effects.OverlimitAwaken;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
+import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.watabou.utils.Bundle;
@@ -43,6 +45,24 @@ public class OverlimitForm extends Buff {
     private float totalConsumed = 0f;  // 实际累计消耗，用于描述显示
     private int turnsActive = 0;
     private int focusTurns = 0;
+
+    /** 武装形态变身特效，不参与存档，读档后会在 act() 里重新挂上 */
+    private transient OverlimitAwaken awaken;
+    /** 特效是挂在哪个场景上的，场景被重建后要重新挂 */
+    private transient GameScene awakenScene;
+
+    /** 保证武装形态一直跟着角色（读档、场景重建后自动补回） */
+    public void ensureAwaken() {
+        if (GameScene.scene == null) return;
+        if (target == null || target.sprite == null) return;
+
+        if (awaken == null || awaken.parent == null || awakenScene != GameScene.scene) {
+            awaken = new OverlimitAwaken(target.sprite);
+            awakenScene = GameScene.scene;
+            //覆盖在角色精灵之上，让角色看起来变成武装形态
+            GameScene.effect(awaken);
+        }
+    }
 
     public static void toggle(){
         Hero hero = Dungeon.hero;
@@ -112,6 +132,8 @@ public class OverlimitForm extends Buff {
         // 持续免费维持冰澪附魔
         Buff.affect(hero, MagicPower.MagicPowerIceMagic.class, 5f);
         updateTalentImmunities(hero);
+        // 确保武装形态特效一直存在（读档、场景重建后补回）
+        ensureAwaken();
 
         turnsActive++;
         focusTurns++;
@@ -178,6 +200,16 @@ public class OverlimitForm extends Buff {
             Buff.detach(target, OverlimitFocus.class);
         }
         super.detach();
+    }
+
+    @Override
+    public void fx(boolean on) {
+        if (on) {
+            ensureAwaken();
+        } else if (awaken != null) {
+            awaken.killAndErase();
+            awaken = null;
+        }
     }
 
     @Override
