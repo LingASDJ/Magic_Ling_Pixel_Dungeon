@@ -646,6 +646,7 @@ public class Hero extends Char {
 			// 联机普通死亡：掉落身上全部装备与背包物品（不再只掉 8 件/只掉寻常物品）。
 			if (hero != null) hero.pos = pos;
 			dropItemsOnFinalDeath(pos);
+			Mp.get().persistGuestHeroAfterDeathChange();
 		} else {
 			// 单人/每日挑战保持原版行为：背包物品掉在周围格子。
 			hero.belongings.identify();
