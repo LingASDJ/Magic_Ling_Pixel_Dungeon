@@ -12863,12 +12863,32 @@ public class Mp {
         return -1;
     }
 
+    /** 祭坛中心 3×3 范围（与复活法阵贴图覆盖区域一致）的格子；越界格会被跳过。 */
+    private static int[] altarCenter3x3(Level level, int centerCell) {
+        if (level == null || centerCell < 0 || centerCell >= level.length()) return new int[0];
+        int w = level.width();
+        int hgt = w > 0 ? level.length() / w : 0;
+        int cx = centerCell % w, cy = centerCell / w;
+        int[] out = new int[9];
+        int idx = 0;
+        for (int dy = -1; dy <= 1; dy++) {
+            for (int dx = -1; dx <= 1; dx++) {
+                int x = cx + dx, y = cy + dy;
+                if (x < 0 || y < 0 || x >= w || y >= hgt) continue;
+                int c = x + y * w;
+                if (c >= 0 && c < level.length()) out[idx++] = c;
+            }
+        }
+        return java.util.Arrays.copyOf(out, idx);
+    }
+
     private void checkAltarAnkh(AltarState st, ShopRoom room, Level level, int depth, int branch) {
         if (level == null || st.centerPos < 0) return;
-        // 十字架与魂火重叠：都丢在祭坛中心同一格。
+        // 不再要求十字架与魂火重叠：丢在祭坛中心的 3×3 范围内任意一格都算献上祝福十字架。
         int blessedAnkhs = 0;
-        Heap h = level.heaps.get(st.centerPos);
-        if (h != null && h.items != null) {
+        for (int ankhCell : altarCenter3x3(level, st.centerPos)) {
+            Heap h = level.heaps.get(ankhCell);
+            if (h == null || h.items == null) continue;
             for (Item it : h.items) {
                 if (it instanceof Ankh && ((Ankh) it).isBlessed()
                         && !(it instanceof com.shatteredpixel.shatteredpixeldungeon.items.quest.UnlessFlower)) {
@@ -13246,18 +13266,29 @@ public class Mp {
         if (st == null || st.shopDepth == Integer.MIN_VALUE || st.centerPos < 0) return;
         Level level = altarLevelFor(st.shopDepth, st.shopBranch);
         if (level == null) return;
-        // 魂火与十字架现在重叠在祭坛中心同一格；按死者 id 精确删除对应魂火。
+        // 魂火仍在祭坛中心：按死者 id 精确删除对应魂火。
         removeAltarHeapItem(st.centerPos, SoulEmber.class, false, st.deadPlayerId,
                 level, st.shopDepth, st.shopBranch);
-        removeAltarHeapItem(st.centerPos, Ankh.class, true, -1,
-                level, st.shopDepth, st.shopBranch);
+        // 祝福十字架可能在祭坛中心 3×3 范围内任意一格：优先删中心格，没有再依次找周围 8 格，只消耗一个。
+        int[] cells3x3 = altarCenter3x3(level, st.centerPos);
+        if (removeAltarHeapItem(st.centerPos, Ankh.class, true, -1,
+                level, st.shopDepth, st.shopBranch)) {
+            return;
+        }
+        for (int c : cells3x3) {
+            if (c == st.centerPos) continue;
+            if (removeAltarHeapItem(c, Ankh.class, true, -1,
+                    level, st.shopDepth, st.shopBranch)) {
+                return;
+            }
+        }
     }
 
-    private void removeAltarHeapItem(int cell, Class<?> cls, boolean blessedAnkhOnly,
-                                     int ownerDeadId, Level level, int depth, int branch) {
-        if (level == null || cell < 0 || cell >= level.length()) return;
+    private boolean removeAltarHeapItem(int cell, Class<?> cls, boolean blessedAnkhOnly,
+                                        int ownerDeadId, Level level, int depth, int branch) {
+        if (level == null || cell < 0 || cell >= level.length()) return false;
         Heap h = level.heaps.get(cell);
-        if (h == null || h.items == null) return;
+        if (h == null || h.items == null) return false;
         boolean removed = false;
         for (java.util.Iterator<Item> it = h.items.iterator(); it.hasNext(); ) {
             Item item = it.next();
@@ -13271,7 +13302,7 @@ public class Mp {
             removed = true;
             break;
         }
-        if (!removed) return;
+        if (!removed) return false;
         if (h.items.isEmpty()) {
             level.heaps.remove(cell);
             if (h.sprite != null) h.sprite.killAndErase();
@@ -13282,6 +13313,7 @@ public class Mp {
             broadcastHeapForFloor(depth, branch, level, cell);
             saveAuthorityLevel(depth, branch, level);
         }
+        return true;
     }
 
     /** 应用祭坛事件到本机（渲染线程）。 */
