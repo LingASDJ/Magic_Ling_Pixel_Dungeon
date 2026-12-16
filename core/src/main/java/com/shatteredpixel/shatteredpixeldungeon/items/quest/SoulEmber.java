@@ -53,6 +53,28 @@ public class SoulEmber extends Item {
 		return new ItemSprite.Glowing(Window.BLUE_COLOR, 3f);
 	}
 
+	/** 多人同时死亡时给魂火打上玩家名标签，避免拿错/复活错人。 */
+	@Override
+	public String name() {
+		String n = ownerName == null ? "" : ownerName.trim();
+		if (!n.isEmpty()) {
+			return com.shatteredpixel.shatteredpixeldungeon.messages.Messages.get(
+					this, "name_with_owner", n);
+		}
+		return super.name();
+	}
+
+	@Override
+	public String desc() {
+		String n = ownerName == null ? "" : ownerName.trim();
+		String base = super.desc();
+		if (!n.isEmpty()) {
+			return com.shatteredpixel.shatteredpixeldungeon.messages.Messages.get(
+					this, "desc_with_owner", n) + "\n\n" + base;
+		}
+		return base;
+	}
+
 	@Override
 	public int value() {
 		return 0;
