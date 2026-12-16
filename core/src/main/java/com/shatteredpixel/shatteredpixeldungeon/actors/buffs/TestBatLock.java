@@ -12,7 +12,7 @@ public class TestBatLock extends Buff {
         type = buffType.POSITIVE;
     }
 
-    public static int level = 0;
+    public int level = 0;
     private int interval = 1;
 
     @Override

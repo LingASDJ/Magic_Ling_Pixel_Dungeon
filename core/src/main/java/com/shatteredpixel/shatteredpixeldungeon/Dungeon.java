@@ -499,7 +499,8 @@ public class Dungeon {
 
 	public static boolean trinketCataNeeded(){
 		//one trinket catalyst on floors 1-3
-		return depth < 5 && depth != 0 && !LimitedDrops.TRINKET_CATA.dropped() && Random.Int(4-depth) == 0;
+		return depth < 5 && depth != 0 && !LimitedDrops.TRINKET_CATA.dropped() && Random.Int(4-depth) == 0
+				&& !com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp.get().isCoopCatalystSpawned();
 	}
 
 	public static long seedCurDepth(){
@@ -937,7 +938,8 @@ public class Dungeon {
 		}
 		// 演示世界不写真实存档
 		if (com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene.demoMode) return;
-		if (hero != null && (hero.isAlive() || WndResurrect.instance != null)) {
+		if (hero != null && (hero.isAlive() || WndResurrect.instance != null
+				|| com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp.get().shouldPersistDeadHero())) {
 
 			Actor.fixTime();
 			updateLevelExplored();

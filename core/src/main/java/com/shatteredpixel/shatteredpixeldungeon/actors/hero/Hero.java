@@ -4364,6 +4364,25 @@ public class Hero extends Char {
 
 		curAction = null;
 
+		// 联合对抗魂火祭坛：不朽花环属于“免死”道具，死亡时仍要先正常触发并消耗，
+		// 不能因为走祭坛流程而被吞掉（否则花环一直留在背包里，还会被当成祭坛十字架）。
+		if (Mp.get().isInRoom() && !Dungeon.daily && Mp.get().isAltarReviveAvailable()) {
+			UnlessFlower flower = hero.belongings.getItem(UnlessFlower.class);
+			if (flower != null) {
+				interrupt();
+				resting = false;
+				this.HP = HT;
+				PotionOfHealing.cure(this);
+				Buff.affect(this, UnlessFlower.UnlessFlowerTime.class).set(10000, 1);
+				SpellSprite.show(this, SpellSprite.ANKH);
+				GameScene.flash(0x80FFFF40);
+				GLog.w(Messages.get(this, "heart_god"));
+				flower.detachAll(belongings.backpack);
+				Mp.get().persistGuestHeroAfterDeathChange();
+				return;
+			}
+		}
+
 		// 联合对抗魂火祭坛：死亡统一进入魂火复活流程，不再触发十字章自动复活/
 		// 复活确认窗/特殊关卡原地复活。否则携带祝福十字架的玩家会绕过整套仪式，
 		// 普通十字架还会弹出复活窗卡住死亡流程。十字架保留在背包里，供祭坛使用。
@@ -4682,6 +4701,15 @@ public class Hero extends Char {
 		return hero.buff(BlessUnlock.class) != null;
 	}
 
+	/** 消耗一把队伍共享钥匙：本地图鉴扣除后还要通知队友同步扣除。 */
+	private boolean removeKeyAndShare(Key key) {
+		boolean removed = Notes.remove(key);
+		if (removed) {
+			Mp.get().onKeyConsumed(key);
+		}
+		return removed;
+	}
+
 	@Override
 	public void onOperateComplete() {
 
@@ -4693,11 +4721,13 @@ public class Hero extends Char {
 			if (level.distance(pos, doorCell) <= 1) {
 				boolean hasKey;
 				if (door == Terrain.LOCKED_DOOR) {
-					hasKey = Notes.remove(new IronKey(Dungeon.depth)) || checkUnlocked();
+					hasKey = removeKeyAndShare(new IronKey(Dungeon.depth));
+					if (!hasKey) hasKey = checkUnlocked();
 					if (hasKey) Level.set(doorCell, Terrain.DOOR);
 					if(checkUnlocked()) Buff.detach(this,BlessUnlock.class);
 				} else if (door == Terrain.CRYSTAL_DOOR) {
-					hasKey = Notes.remove(new CrystalKey(Dungeon.depth)) || checkUnlocked();
+					hasKey = removeKeyAndShare(new CrystalKey(Dungeon.depth));
+					if (!hasKey) hasKey = checkUnlocked();
 					if (hasKey) {
 						Level.set(doorCell, Terrain.EMPTY);
 						Sample.INSTANCE.play(Assets.Sounds.TELEPORT);
@@ -4705,7 +4735,8 @@ public class Hero extends Char {
 					}
 					if(checkUnlocked()) Buff.detach(this,BlessUnlock.class);
 				} else if (door == Terrain.GOLDEN_DOOR) {
-					hasKey = Notes.remove(new GoldenKey(Dungeon.depth)) || checkUnlocked();
+					hasKey = removeKeyAndShare(new GoldenKey(Dungeon.depth));
+					if (!hasKey) hasKey = checkUnlocked();
 					if (hasKey) {
 						Level.set(doorCell, Terrain.EMPTY);
 						Sample.INSTANCE.play(Assets.Sounds.TELEPORT);
@@ -4713,7 +4744,7 @@ public class Hero extends Char {
 					}
 					if(checkUnlocked()) Buff.detach(this,BlessUnlock.class);
 				} else {
-					hasKey = Notes.remove(new SkeletonKey(Dungeon.depth));
+					hasKey = removeKeyAndShare(new SkeletonKey(Dungeon.depth));
 					if (hasKey) Level.set(doorCell, Terrain.UNLOCKED_EXIT);
 				}
 
@@ -4736,13 +4767,13 @@ public class Hero extends Char {
 					if (heap.type == Type.SKELETON || heap.type == Type.REMAINS) {
 						Sample.INSTANCE.play( Assets.Sounds.BONES );
 					} else if (heap.type == Type.LOCKED_CHEST){
-						hasKey = Notes.remove(new GoldenKey(Dungeon.depth));
+						hasKey = removeKeyAndShare(new GoldenKey(Dungeon.depth));
 					} else if (heap.type == Type.CRYSTAL_CHEST){
-						hasKey = Notes.remove(new CrystalKey(Dungeon.depth));
+						hasKey = removeKeyAndShare(new CrystalKey(Dungeon.depth));
 					} else if (heap.type == Type.BLACK){
-						hasKey = Notes.remove(new BlackKey(Dungeon.depth));
+						hasKey = removeKeyAndShare(new BlackKey(Dungeon.depth));
 					} else if(heap.type == Type.GREEN_CHSET){
-						hasKey = Notes.remove(new GreenKey(Dungeon.depth));
+						hasKey = removeKeyAndShare(new GreenKey(Dungeon.depth));
 					}
 				}
 

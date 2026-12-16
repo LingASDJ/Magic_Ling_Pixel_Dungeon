@@ -99,6 +99,19 @@ public abstract class Actor implements Bundlable {
 		time = 0;
 	}
 
+	/**
+	 * 大同步线：读取 Actor 的绝对时间。
+	 * 访客英雄包重进时用 (buffTime - heroTime) 计算相对剩余时间，再写回归零后的时间轴。
+	 */
+	public float rawTime() {
+		return time;
+	}
+
+	/** 大同步线：改写 Actor 的绝对时间（相对时间轴）。 */
+	public void rawTime(float value) {
+		time = value;
+	}
+
 	public void timeToNow() {
 		time = now;
 	}
@@ -304,7 +317,17 @@ public abstract class Actor implements Bundlable {
 					doNext = false;
 					current = null;
 				} else {
-					doNext = acting.act();
+					try {
+						doNext = acting.act();
+					} catch (Throwable t) {
+						// 单个 Actor 抛异常不能让 Actor 线程带着 current 永久卡死（联机回合冻结）。
+						doNext = false;
+						current = null;
+						try {
+							com.badlogic.gdx.Gdx.app.error("Actor",
+									"actor act failed: " + acting.getClass().getName(), t);
+						} catch (Throwable ignored) {}
+					}
 					if (doNext && (Dungeon.hero == null || !Dungeon.hero.isAlive())) {
 						// 联合对抗房主死亡：暗影复活流程期间继续模拟本层世界，
 						// 否则其他玩家的战斗会随着房主死亡而冻结。
@@ -393,9 +416,9 @@ public abstract class Actor implements Bundlable {
 			//onAttackComplete()/next() 永远不会执行），必须在这里释放 current。
 			//否则 Actor.processing() 永远为 true，GameScene 不再唤醒 Actor 线程，
 			//线程会永久停留在 process() 的 wait() 上。
-//			if (current == actor) {
-//				current = null;
-//			}
+			if (current == actor) {
+				current = null;
+			}
 		}
 	}
 

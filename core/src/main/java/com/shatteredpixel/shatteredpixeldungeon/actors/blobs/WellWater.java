@@ -78,6 +78,8 @@ public abstract class WellWater extends Blob {
 				}
 				
 				heap.sprite.link();
+				// 房主端井水祝福/转化后堆内容已变化（物品被原地祝福），广播最终堆给访客。
+				com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp.get().onHostHeapChanged(pos);
 				clear(pos);
 				if (volume <= 0 && landmark() != null) Notes.remove(landmark());
 				
@@ -105,6 +107,44 @@ public abstract class WellWater extends Blob {
 	protected abstract boolean affectHero( Hero hero );
 	
 	protected abstract Item affectItem( Item item, int pos );
+
+	/**
+	 * 联机：访客本地“喝一口”井水（只执行对英雄本人的效果，不改本地共享井水状态）。
+	 * 真正的消耗由房主权威端收到请求后通过 {@link #consumeForGuest(int)} 执行。
+	 */
+	public static boolean applyHeroDrink( Hero hero, int cell ) {
+		if (Dungeon.level == null || hero == null) return false;
+		Class<?>[] waters = {WaterOfHealth.class, WaterOfAwareness.class, WaterOfTransmutation.class, WaterOfOil.class};
+		for (Class<?> waterClass : waters) {
+			WellWater water = (WellWater) Dungeon.level.blobs.get( waterClass );
+			if (water != null && water.volume > 0 && water.cur != null
+					&& cell >= 0 && cell < water.cur.length && water.cur[cell] > 0) {
+				return water.affectHero(hero);
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * 联机：房主权威端替访客消耗一格井水（清该格 blob、地形改为 EMPTY_WELL、井空地标）。
+	 * 不改房主自己的英雄状态；其他端通过 blob 同步 / 地形补丁看到井水消失。
+	 */
+	public static boolean consumeForGuest( int cell ) {
+		if (Dungeon.level == null || Dungeon.level.blobs == null) return false;
+		Class<?>[] waters = {WaterOfHealth.class, WaterOfAwareness.class, WaterOfTransmutation.class, WaterOfOil.class};
+		for (Class<?> waterClass : waters) {
+			WellWater water = (WellWater) Dungeon.level.blobs.get( waterClass );
+			if (water != null && water.volume > 0 && water.cur != null
+					&& cell >= 0 && cell < water.cur.length && water.cur[cell] > 0) {
+				water.clear(cell);
+				Level.set(cell, Terrain.EMPTY_WELL);
+				GameScene.updateMap(cell);
+				if (water.volume <= 0 && water.landmark() != null) Notes.remove(water.landmark());
+				return true;
+			}
+		}
+		return false;
+	}
 
 	public static void affectCell( int cell ) {
 

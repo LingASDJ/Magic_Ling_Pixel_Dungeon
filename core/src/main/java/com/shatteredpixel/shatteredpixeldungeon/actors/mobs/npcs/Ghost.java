@@ -165,29 +165,34 @@ public class Ghost extends NPC {
 				}
 			}
 		} else {
-			Mob questBoss;
-			String txt_quest;
-
+			final String txt_quest;
 			switch (Quest.type){
-				case 1: default:
-					questBoss = new FetidRat();
-					txt_quest = Messages.get(this, "rat_1", Messages.titleCase(Dungeon.hero.name())); break;
 				case 2:
-					questBoss = new GnollTrickster();
 					txt_quest = Messages.get(this, "gnoll_1", Messages.titleCase(Dungeon.hero.name())); break;
 				case 3:
-					questBoss = new GreatCrab();
 					txt_quest = Messages.get(this, "crab_1", Messages.titleCase(Dungeon.hero.name())); break;
+				case 1: default:
+					txt_quest = Messages.get(this, "rat_1", Messages.titleCase(Dungeon.hero.name())); break;
 			}
 
 			if(Dungeon.hero.buff(ElectricalSmoke.SmokingAlloy.class)!=null) GLog.i(Messages.get(ElectricalSmoke.class,"conversation_ghost"));
 
-			questBoss.notice();
-			questBoss.pos = Dungeon.level.randomRespawnCell( this );
+			// 联机非权威端：请求房主/楼层主控在权威世界生成任务小 Boss，
+			// 结果通过 GHOST_EVENT 同步，所有人共享同一个任务状态。
+			if (com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp.get().isCoopMode()
+					&& !com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp.get().isLocalAuthorityForGhost()) {
+				com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp.get().requestGhostQuestSpawn();
+				final Ghost self = this;
+				Game.runOnRenderThread(new Callback() {
+					@Override
+					public void call() {
+						GameScene.show( new WndQuest( self, txt_quest ));
+					}
+				});
+				return true;
+			}
 
-			if (questBoss.pos != -1) {
-				GameScene.add(questBoss);
-				Quest.given = true;
+			if (spawnQuestBossForAuthority(this)) {
 				Game.runOnRenderThread(new Callback() {
 					@Override
 					public void call() {
@@ -198,6 +203,24 @@ public class Ghost extends NPC {
 
 		}
 
+		return true;
+	}
+
+	/** 联机：权威端（房主/楼层主控）本地 Ghost 处生成任务小 Boss 并置 given，然后同步任务状态。 */
+	public static boolean spawnQuestBossForAuthority(Ghost ghost) {
+		if (Quest.given || ghost == null || Dungeon.level == null) return false;
+		Mob questBoss;
+		switch (Quest.type){
+			case 2: questBoss = new GnollTrickster(); break;
+			case 3: questBoss = new GreatCrab(); break;
+			case 1: default: questBoss = new FetidRat(); break;
+		}
+		questBoss.notice();
+		questBoss.pos = Dungeon.level.randomRespawnCell(ghost);
+		if (questBoss.pos == -1) return false;
+		GameScene.add(questBoss);
+		Quest.given = true;
+		com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp.get().onGhostQuestChanged();
 		return true;
 	}
 
@@ -298,6 +321,9 @@ public class Ghost extends NPC {
 		}
 
 		public static void spawn( SewerLevel level, Room room ) {
+			if (com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp.get().isCoopGhostSpawned()) {
+				return;   // 联机同一世界只允许出现一次幽灵事件
+			}
 			if (!spawned && Dungeon.depth > 1 && Random.Int( 5 - Dungeon.depth ) == 0) {
 
 				Ghost ghost = new Ghost();
@@ -379,6 +405,9 @@ public class Ghost extends NPC {
 					glyph = null;
 				}
 
+				// 联机：记录“本世界已出现幽灵事件”并同步完整任务状态（类型/奖励/进度）
+				com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp.get().markCoopGhostSpawned();
+				com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp.get().onGhostQuestChanged();
 			}
 		}
 
@@ -467,6 +496,7 @@ public class Ghost extends NPC {
 				processed = true;
 				Statistics.questScores[0] = 1000;
 				Dungeon.level.playLevelMusic();
+				com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp.get().onGhostQuestChanged();
 			}
 		}
 
@@ -475,6 +505,11 @@ public class Ghost extends NPC {
 			armor = null;
 			food = null;
 			Notes.remove( Notes.Landmark.GHOST );
+			com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp.get().onGhostQuestChanged();
+		}
+
+		public static boolean spawned(){
+			return spawned;
 		}
 
 		public static boolean processed(){

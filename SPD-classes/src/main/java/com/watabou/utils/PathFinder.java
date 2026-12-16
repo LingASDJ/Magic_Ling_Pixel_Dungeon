@@ -121,28 +121,16 @@ public class PathFinder {
 				+width-2,   +width-1,   +width,   +width+1,   +width+2,
 				+2*width-2, +2*width-1, +2*width, +2*width+1, +2*width+2};
 
-		NEIGHBOURS49 = new int[] {
-				-width-1, -width, -width+1,
-				-1, 0, +1,
-				+width-1, +width, +width+1,
-				-2*width-2, -2*width-1, -2*width, -2*width+1, -2*width+2,
-				-width*2-1, -width*2, -width*2+1,
-				-width-2, -width+2,
-				-width*2-2, -width*2-1, -width*2, -width*2+1, -width*2+2,
-				-width-2, -width+2,
-				-width-1, -width, -width+1,
-				-1, 0, +1,
-				+width-1, +width, +width+1,
-				+width*2-2, +width*2-1, +width*2, +width*2+1, +width*2+2,
-				+width-2, +width+2,
-				+width*2-2, +width*2-1, +width*2, +width*2+1, +width*2+2,
-				-width-2, -width+2,
-				-2*width-2, -2*width-1, -2*width, -2*width+1, -2*width+2,
-				-width*2-1, -width*2, -width*2+1,
-				-width-1, -width, -width+1,
-				-1, 0, +1,
-				+width-1, +width, +width+1
-		};
+		// 修正：7x7 范围偏移（dy=-3..3, dx=-3..3 共 49 个互不重复的偏移）。
+		// 原数组把内圈和多圈偏移重复写了多次，Qliphoth 爆炸等按数组遍历时会重复命中同一角色。
+		int[] n49 = new int[49];
+		int n49i = 0;
+		for (int dy = -3; dy <= 3; dy++) {
+			for (int dx = -3; dx <= 3; dx++) {
+				n49[n49i++] = dy * width + dx;
+			}
+		}
+		NEIGHBOURS49 = n49;
 
 		CROSS = new int[]{-width, -1, 0, +1, +width};
 

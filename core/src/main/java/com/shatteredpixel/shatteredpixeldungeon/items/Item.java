@@ -372,6 +372,7 @@ public class Item implements Bundlable {
 	
 	//takes two items and merges them (if possible)
 	public Item merge( Item other ){
+		if (other == this) return this;   // 防止同一对象自合并导致数量翻倍
 		if (isSimilar( other )){
 			quantity += other.quantity;
 			other.quantity = 0;
