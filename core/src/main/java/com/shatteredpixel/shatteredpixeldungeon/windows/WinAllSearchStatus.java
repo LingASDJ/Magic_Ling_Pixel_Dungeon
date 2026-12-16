@@ -47,7 +47,9 @@ public class WinAllSearchStatus extends Window {
         for (Notes.KeyRecord record : keyRecords) {
             if (record.depth() == targetDepth) {
                 Key key = record.key;
-                Notes.remove(key);
+                if (Notes.remove(key)) {
+                    com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp.get().onKeyConsumed(key);
+                }
             }
         }
     }

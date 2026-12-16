@@ -69,30 +69,32 @@ public class Blob extends Actor {
 	public void storeInBundle( Bundle bundle ) {
 		super.storeInBundle( bundle );
 		
-		if (volume > 0) {
-		
+		if (volume > 0 && cur != null) {
+			// 必须用 cur.length 而不是静态 Dungeon.level.length()：保存离层层档时
+			// Dungeon.level 是当前活动层，尺寸不同会把 Blob 截断为空或越界（重进后井水凭空消失）。
+			int len = cur.length;
 			int start;
-			for (start=0; start < Dungeon.level.length(); start++) {
+			for (start=0; start < len; start++) {
 				if (cur[start] > 0) {
 					break;
 				}
 			}
 			int end;
-			for (end=Dungeon.level.length()-1; end > start; end--) {
+			for (end=len-1; end > start; end--) {
 				if (cur[end] > 0) {
 					break;
 				}
 			}
-			
+			if (start >= len) start = len;
 			bundle.put( START, start );
-			bundle.put( LENGTH, cur.length );
-			bundle.put( CUR, trim( start, end + 1 ) );
-			
+			bundle.put( LENGTH, len );
+			bundle.put( CUR, trim( start, Math.max(start, end + 1) ) );
+
 		}
 	}
-	
+
 	private int[] trim( int start, int end ) {
-		int len = end - start;
+		int len = Math.max(0, end - start);
 		int[] copy = new int[len];
 		System.arraycopy( cur, start, copy, 0, len );
 		return copy;
@@ -230,8 +232,10 @@ public class Blob extends Actor {
 	public void fullyClear(){
 		volume = 0;
 		area.setEmpty();
-		cur = new int[Dungeon.level.length()];
-		off = new int[Dungeon.level.length()];
+		int len = cur != null ? cur.length
+				: (Dungeon.level != null ? Dungeon.level.length() : 0);
+		cur = new int[len];
+		off = new int[len];
 	}
 
 	/**

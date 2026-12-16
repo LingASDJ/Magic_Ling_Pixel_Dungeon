@@ -74,7 +74,10 @@ public class Piranha extends Mob {
 	
 	@Override
 	protected boolean act() {
-		
+		// 联机镜像/冻结副本交给 Mob.act 的冻结逻辑处理，不能在这里按本地水位判定自灭
+		if (mpMirror || mpFrozen || mpBattlePaused) {
+			return super.act();
+		}
 		if (!Dungeon.level.water[pos] || flying) {
 			if (sprite != null && buff(Levitation.class) != null){
 				sprite.emitter().burst(Speck.factory( Speck.JET ), 10);

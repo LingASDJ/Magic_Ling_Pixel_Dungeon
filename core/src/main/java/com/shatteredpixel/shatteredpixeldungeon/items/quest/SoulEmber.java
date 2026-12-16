@@ -60,6 +60,13 @@ public class SoulEmber extends Item {
 
 	@Override
 	public boolean doPickUp(Hero hero, int pos) {
+		// 魂火已归位在祭坛中心：仪式期间不可再被拾取（房主权威端判定）。
+		if (Mp.get().isAltarEmberPosLocked(pos)) {
+			com.shatteredpixel.shatteredpixeldungeon.utils.GLog.w(
+					com.shatteredpixel.shatteredpixeldungeon.messages.Messages.get(
+							Mp.class, "altar_ember_locked"));
+			return false;
+		}
 		boolean ok = super.doPickUp(hero, pos);
 		// 真正的拾取入口是 doPickUp（内部走 collect(Bag)）；只覆写无参 collect()
 		// 不会在正常拾取时触发，导致护送怪永远不生成。

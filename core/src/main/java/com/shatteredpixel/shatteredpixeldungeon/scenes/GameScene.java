@@ -2248,8 +2248,9 @@ if (!demoMode) Dungeon.level.playLevelMusic();
 		//re-show WndResurrect if needed
 		// 观战中不要弹死亡界面（否则每次观战层重建都会盖住画面）。
 		if (!demoMode && !Dungeon.hero.isAlive() && !Mp.get().isSpectating()){
-			if (Mp.get().isAltarDeathFlowActive()) {
-				// 魂火祭坛流程：十字架要留给祭坛，不弹 WndResurrect；显示死亡界面
+			if (Mp.get().isAltarDeathFlowActive() || Mp.get().isAltarReviveAvailable()) {
+				// 魂火祭坛流程（含死亡后重进恢复的死档）：十字架要留给祭坛，
+				// 不弹 WndResurrect；显示死亡界面
 				//（“观战”按钮可进入观战，退出后回到这里）。
 				gameOver();
 			} else {

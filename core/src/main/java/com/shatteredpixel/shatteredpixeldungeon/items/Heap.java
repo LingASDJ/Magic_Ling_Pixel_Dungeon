@@ -270,6 +270,11 @@ public class Heap implements Bundlable {
 	
 	public void drop( Item item ) {
 		hidden = false;
+		if (items.contains(item)) {
+			// 同一对象重复入堆（例如 PinCushion.detach 重入/重复 sync）：不能和自己合并翻倍
+			if (sprite != null) sprite.view(this).place( pos );
+			return;
+		}
 		if (item.stackable && type != Type.FOR_SALE && type != Type.FOR_ICE && type != Type.FOR_RUSH ) {
 			
 			for (Item i : items) {

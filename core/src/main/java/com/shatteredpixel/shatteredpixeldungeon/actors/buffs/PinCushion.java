@@ -38,6 +38,7 @@ public class PinCushion extends Buff {
 	private ArrayList<MissileWeapon> items = new ArrayList<>();
 
 	public void stick(MissileWeapon projectile){
+		if (items.contains(projectile)) return;   // 同一投掷物重复命中：禁止自合并翻倍
 		for (Item item : items){
 			if (item.isSimilar(projectile)){
 				item.merge(projectile);
@@ -67,8 +68,14 @@ public class PinCushion extends Buff {
 
 	@Override
 	public void detach() {
-		for (Item item : items)
-			Dungeon.level.drop( item, target.pos).sprite.drop();
+		// 幂等：先取走并清空列表再掉落，避免同一 buff 被重复 detach 时同一批投掷物掉落多次
+		ArrayList<MissileWeapon> drop = new ArrayList<>(items);
+		items.clear();
+		if (target != null && Dungeon.level != null) {
+			for (Item item : drop) {
+				Dungeon.level.drop( item, target.pos).sprite.drop();
+			}
+		}
 		super.detach();
 	}
 

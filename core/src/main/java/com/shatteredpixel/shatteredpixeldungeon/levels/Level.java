@@ -354,6 +354,8 @@ public abstract class Level implements Bundlable {
 			if ( Dungeon.trinketCataNeeded() && !Statistics.RandMode ){
 				Dungeon.LimitedDrops.TRINKET_CATA.drop();
 				addItemToSpawn( new TrinketCatalyst());
+				// 联机：通知全队本世界已刷出触媒，其他端之后生成楼层不再重复刷出
+				Mp.get().markCoopCatalystSpawned();
 			}
 			//one scroll of transmutation is guaranteed to spawn somewhere on chapter 2-4
 			int enchChapter = (int)((Dungeon.seed / 10) % 3) + 1;
@@ -1441,7 +1443,10 @@ public abstract class Level implements Bundlable {
 		}
 
 		if (Dungeon.level != null && ShatteredPixelDungeon.scene() instanceof GameScene
-				&& !Mp.get().isDropPressSuppressed()) {
+				&& !Mp.get().isDropPressSuppressed()
+				&& !(this == Dungeon.level && Mp.get().shouldSkipGuestWellPress(cell))) {
+			// 联合对抗访客丢到“还有水的井格”上时不本地抢跑井水效果，
+			// 由房主收到 DROP_REQ 后在权威世界统一祝福/转化并广播结果。
 			pressCell( cell );
 		}
 
@@ -1704,7 +1709,15 @@ public abstract class Level implements Bundlable {
 			break;
 
 			case Terrain.WELL:
-				WellWater.affectCell(cell);
+				// 联合对抗访客本地走到井格上：只在本地获得一次喝井效果，不本地消耗共享井水/地形，
+				// 改由请求房主权威端消耗这一格；否则访客本地 BLOB/地形同步会把全队井水清掉。
+				if (hero != null && hero.pos == cell && Mp.get().shouldSkipGuestWellPress(cell)) {
+					if (WellWater.applyHeroDrink(hero, cell)) {
+						Mp.get().requestGuestWellUse(cell);
+					}
+				} else {
+					WellWater.affectCell(cell);
+				}
 			break;
 
 			case Terrain.ALTWELL:

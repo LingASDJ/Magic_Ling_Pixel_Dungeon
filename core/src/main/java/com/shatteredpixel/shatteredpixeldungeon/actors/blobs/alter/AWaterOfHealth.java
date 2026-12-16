@@ -84,7 +84,8 @@ public class AWaterOfHealth extends AltWellWater {
 			CellEmitter.get( pos ).start( Speck.factory( Speck.HEALING ), 0.4f, 4 );
 			Sample.INSTANCE.play( Assets.Sounds.DRINK );
 			return item;
-		} else if ( item instanceof Ankh && !(((Ankh) item).isBlessed())){
+		} else if ( item instanceof Ankh && !(((Ankh) item).isBlessed())
+				&& !(item instanceof com.shatteredpixel.shatteredpixeldungeon.items.quest.UnlessFlower)){
 			((Ankh) item).bless();
 			CellEmitter.get( pos ).start(Speck.factory(Speck.LIGHT), 0.2f, 3);
 			Sample.INSTANCE.play( Assets.Sounds.DRINK );

@@ -400,14 +400,19 @@ public class Qliphoth extends Boss {
     @Override
     public void die(Object cause) {
         super.die(cause);
+        // 联机镜像被击杀时只走镜像回调，不能在访客端重复执行爆炸/掉落/解锁
+        if (mpMirror) return;
         boolean heroKilled = false;
 
         if(Dungeon.isChallenged(Challenges.STRONGER_BOSSES) && !SprintableModeBoolean){
             Dungeon.level.drop(new IceCyanBlueSquareCoin(10),pos);
         }
 
+        java.util.HashSet<Integer> hitCells = new java.util.HashSet<>();
         for (int i = 0; i < PathFinder.NEIGHBOURS49.length; i++) {
-            Char ch = findChar( pos + PathFinder.NEIGHBOURS49[i] );
+            int cell = pos + PathFinder.NEIGHBOURS49[i];
+            if (!Dungeon.level.insideMap(cell) || !hitCells.add(cell)) continue;
+            Char ch = findChar( cell );
             if (ch != null && ch.isAlive()) {
                 int damage = Math.round(Random.NormalIntRange(8, 14));
                 damage = Math.round( damage * AscensionChallenge.statModifier(this));

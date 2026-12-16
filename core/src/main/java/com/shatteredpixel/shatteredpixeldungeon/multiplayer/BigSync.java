@@ -582,6 +582,13 @@ public final class BigSync {
             blob.timeToNow();
         }
 
+        // 重建地形标志位：EternalFire 等 Blob 通过 onBuildFlagMaps 控制 passable，
+        // 只恢复 cur/volume 而不重建标志位会导致魔法火墙已清除但其他玩家仍然过不去。
+        try {
+            level.buildFlagMaps();
+        } catch (Throwable ignored) {
+        }
+
         BlobApplyResult result = new BlobApplyResult();
         result.blob = blob;
         result.created = created;
