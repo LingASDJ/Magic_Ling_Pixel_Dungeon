@@ -1080,6 +1080,16 @@ public class GameScene extends PixelScene {
 		if (scene != null) scene.effects.add( effect );
 	}
 
+	/** 把自定义的 Group 挂到迷雾之上的特效层，用于需要跨未探索区域显示的特效 */
+	public static void effectGroupOverFog( Group effect ) {
+		if (scene != null) scene.overFogEffects.add( effect );
+	}
+
+	/** 把视觉特效挂到地面层（角色与物品之下），用于脚下的影子、法阵之类 */
+	public static void effectOnFloor( Visual effect ) {
+		if (scene != null) scene.floorEmitters.add( effect );
+	}
+
 	public static void effectOverFog( Visual effect ) {
 		scene.overFogEffects.add( effect );
 	}

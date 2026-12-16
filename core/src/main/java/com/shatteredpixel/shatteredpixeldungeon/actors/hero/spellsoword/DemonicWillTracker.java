@@ -6,7 +6,9 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.DemonicPossession;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
+import com.shatteredpixel.shatteredpixeldungeon.effects.DemonicBurstFx;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
+import com.shatteredpixel.shatteredpixeldungeon.tiles.DungeonTilemap;
 import com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator;
 import com.watabou.utils.Bundle;
 
@@ -71,7 +73,20 @@ public class DemonicWillTracker extends Buff {
             Char ch = found instanceof Char ? (Char) found : null;
             if (ch != null) {
                 positions.set(i, ch.pos);
-                if (ch.isAlive()) continue;
+                if (ch.isAlive()) {
+                    // 侵蚀已经结束：不再追踪，之后死亡也不会触发扩散和死亡效果
+                    if (ch.buff(DemonicPossession.class) == null) {
+                        ids.remove(i);
+                        positions.remove(i);
+                    }
+                    continue;
+                }
+                // 死亡时仍然带着侵蚀，才扩散
+                if (ch.buff(DemonicPossession.class) == null) {
+                    ids.remove(i);
+                    positions.remove(i);
+                    continue;
+                }
             }
             ids.remove(i);
             int pos = positions.remove(i);
@@ -93,6 +108,10 @@ public class DemonicWillTracker extends Buff {
 
     private void spreadFrom(int pos) {
         if (Dungeon.level == null) return;
+
+        // 侵蚀扩散：从死亡位置向外爆发覆盖 7×7 的暗红波纹
+        DemonicBurstFx.play(pos, (2 * spreadRange + 1) * DungeonTilemap.SIZE);
+
         int total = 0;
         for (Mob mob : Dungeon.level.mobs.toArray(new Mob[0])) {
             if (mob.isAlive() && mob.alignment == Char.Alignment.ENEMY
