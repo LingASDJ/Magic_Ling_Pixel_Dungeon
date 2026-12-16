@@ -1080,6 +1080,16 @@ public class GameScene extends PixelScene {
 		if (scene != null) scene.effects.add( effect );
 	}
 
+	/** 把自定义的 Group 挂到迷雾之上的特效层，用于需要跨未探索区域显示的特效 */
+	public static void effectGroupOverFog( Group effect ) {
+		if (scene != null) scene.overFogEffects.add( effect );
+	}
+
+	/** 把视觉特效挂到地面层（角色与物品之下），用于脚下的影子、法阵之类 */
+	public static void effectOnFloor( Visual effect ) {
+		if (scene != null) scene.floorEmitters.add( effect );
+	}
+
 	public static void effectOverFog( Visual effect ) {
 		scene.overFogEffects.add( effect );
 	}
@@ -1665,11 +1675,16 @@ if (!demoMode) Dungeon.level.playLevelMusic();
 
 		manaPane = new ManaPane();
 		manaPane.camera = uiCamera;
-		//放在屏幕左侧线圈出的竖直区域里，垂直居中
-		float paneRegionTop = PixelScene.uiCamera.height * 0.30f;
-		float paneRegionHeight = PixelScene.uiCamera.height * 0.29f;
-		manaPane.setPos(0, PixelScene.align(
-				paneRegionTop + (paneRegionHeight - ManaPane.PANE_H) / (Dungeon.depth == 0 ? 0.85f : 2f)) );
+		if (SPDSettings.interfaceSize() > 0) {
+			// 大界面（底部状态栏）里饥饿条下方没有空位，保留屏幕左侧的位置
+			float paneRegionTop = PixelScene.uiCamera.height * 0.30f;
+			float paneRegionHeight = PixelScene.uiCamera.height * 0.29f;
+			manaPane.setPos(0, PixelScene.align(
+					paneRegionTop + (paneRegionHeight - ManaPane.PANE_H) / (Dungeon.depth == 0 ? 0.85f : 2f)) );
+		} else {
+			// 小界面：面板已顺时针旋转 90° 成水平，放在饥饿条(hg)下方，魔力条与饥饿条左对齐
+			manaPane.setPos(30f - ManaPane.BAR_X, 8f + 4f);
+		}
 		add(manaPane);
 
 		boss = new BossHealthBar();

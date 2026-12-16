@@ -208,9 +208,15 @@ public class MagicFlyBlade extends MissileWeapon {
         public boolean act() {
             Hero hero = Dungeon.hero;
             // 英雄已不存在（死亡后清场等），没有可交付的对象
-            if (hero == null || hero.sprite == null || hero.sprite.parent == null) {
+            if (hero == null) {
                 detach();
                 return false;
+            }
+            // 场景切换/重置的瞬间英雄精灵会暂时不可用：等待重建后再回收，
+            // 不能直接丢弃，否则飞刃会消失（例如击杀矮人将军后触发场景重置）
+            if (hero.sprite == null || hero.sprite.parent == null) {
+                spend(1f);
+                return true;
             }
             // 不在投掷时的那一层：暂停回收计时，既避免空转，也避免把飞刃丢到别的层
             if (returnDepth != Dungeon.depth || returnBranch != Dungeon.branch){
