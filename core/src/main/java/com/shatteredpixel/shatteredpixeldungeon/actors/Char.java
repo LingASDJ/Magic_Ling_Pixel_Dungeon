@@ -1076,8 +1076,10 @@ public abstract class Char extends Actor {
 		if (!isAlive() || dmg < 0) {
 			return;
 		}
+		// 严格真实伤害（DamageType.TRUE，目前仅祭坛天谴使用）：跳过一切增伤/减伤/护盾/免疫，按传入数值扣血。
+		final boolean exactTrue = (type == DamageType.TRUE);
 		FrostBite bite = buff(FrostBite.class);
-		if (bite != null && bite.covers(this)) {
+		if (!exactTrue && bite != null && bite.covers(this)) {
 			dmg = Math.round(dmg * (1f + bite.bonusDamage()));
 		}
 
@@ -1102,7 +1104,7 @@ public abstract class Char extends Actor {
 		}
 
 
-		if(isInvulnerable(src.getClass())){
+		if(!exactTrue && isInvulnerable(src.getClass())){
 			sprite.showStatus(CharSprite.POSITIVE, Messages.get(this, "invulnerable"));
 			return;
 		}
@@ -1146,33 +1148,33 @@ public abstract class Char extends Actor {
 			Buff.detach(this, MagicalSleep.class);
 		}
 		//片影惊鸿的伤害增益
-		if (sourceHero != null
+		if (!exactTrue && sourceHero != null
 				&& this != sourceHero
 				&& alignment == Alignment.ENEMY) {
 			dmg = Math.round(
 					dmg * Talent.phantomFlashDamageMultiplier(sourceHero)
 			);
 		}
-		if (this.buff(Doom.class) != null && !isImmune(Doom.class)){
+		if (!exactTrue && this.buff(Doom.class) != null && !isImmune(Doom.class)){
 			dmg *= 1.67f;
 		}
 
-		if (alignment != Alignment.ALLY && this.buff(DeathMark.DeathMarkTracker.class) != null){
+		if (!exactTrue && alignment != Alignment.ALLY && this.buff(DeathMark.DeathMarkTracker.class) != null){
 			dmg *= 1.25f;
 		}
 
-		if(buff(TowerGods.Double_AttackUP_Palf.class) != null){
+		if (!exactTrue && buff(TowerGods.Double_AttackUP_Palf.class) != null){
 			dmg *= 2;
-		} else if(buff(TowerGods.AttackUP_Palf.class) != null){
+		} else if (!exactTrue && buff(TowerGods.AttackUP_Palf.class) != null){
 			dmg *= 1.5f;
 		}
 
 		// 末日节杖武技的最终增伤效果
-		if(buff(DoomsdayScepterVulnerable.class) != null){
+		if(!exactTrue && buff(DoomsdayScepterVulnerable.class) != null){
 			dmg *= 1.5f;
 		}
 
-		if (buff(Sickle.HarvestBleedTracker.class) != null){
+		if (!exactTrue && buff(Sickle.HarvestBleedTracker.class) != null){
 			buff(Sickle.HarvestBleedTracker.class).detach();
 
 			if (!isImmune(Bleeding.class)){
@@ -1189,10 +1191,12 @@ public abstract class Char extends Actor {
 		}
 
 		/*** 伤害减免 ***/
-		Hero attackerHero = (src instanceof Hero) ? (Hero) src : null;
-		boolean magicDamage = isMagicDamage(src, type);
-		boolean ignoreMagicResist = magicDamage && OverlimitForm.ignoresMagicResist(sourceHero);
-		dmg = processDamageReduction(dmg, src, attackerHero, magicDamage, ignoreMagicResist);
+		if (!exactTrue) {
+			Hero attackerHero = (src instanceof Hero) ? (Hero) src : null;
+			boolean magicDamage = isMagicDamage(src, type);
+			boolean ignoreMagicResist = magicDamage && OverlimitForm.ignoresMagicResist(sourceHero);
+			dmg = processDamageReduction(dmg, src, attackerHero, magicDamage, ignoreMagicResist);
+		}
 		/*** 伤害减免 ***/
 
 
@@ -1201,7 +1205,7 @@ public abstract class Char extends Actor {
 
 		Artifact artR = hero.belongings.artifact instanceof CapeOfThorns ? hero.belongings.artifact : null;
 		artR = hero.belongings.misc instanceof CapeOfThorns ? (Artifact) hero.belongings.misc : artR;
-		if(artR != null && artR.cursed && src != hero && this ==hero ){
+		if(!exactTrue && artR != null && artR.cursed && src != hero && this ==hero ){
 			Buff.affect( hero, Bleeding.class ).set( (float) dmg /5 );
 		} else if(thornsTime != null && type != DamageType.TRUE){
 			Artifact art = thornsTime.getEquippedArtifact();
@@ -1246,7 +1250,7 @@ public abstract class Char extends Actor {
 			}
 		}
 		// 蚀骨寒意增伤
-		if (dmg > 0) {
+		if (!exactTrue && dmg > 0) {
 			EternalFrost.onDamage(this);
 		}
 		HP -= dmg;
@@ -1263,7 +1267,7 @@ public abstract class Char extends Actor {
 			}
 		}
 
-		if (HP > 0 && buff(Grim.GrimTracker.class) != null){
+		if (!exactTrue && HP > 0 && buff(Grim.GrimTracker.class) != null){
 
 			float finalChance = buff(Grim.GrimTracker.class).maxChance;
 			finalChance *= (float)Math.pow( ((HT - HP) / (float)HT), 2);

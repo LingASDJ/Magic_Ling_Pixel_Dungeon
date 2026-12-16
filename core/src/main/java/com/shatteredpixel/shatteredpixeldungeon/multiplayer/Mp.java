@@ -524,8 +524,9 @@ public class Mp {
      *      发起者、已准备名单；超时默认取消）。
      * 159：MOB_STATE 追加精英/冠军词缀；KEY_EVENT 追加 consumed（钥匙消耗同步）；
      *      NPC_EVENT 追加可选 extra 载荷（@world: 世界事件：幽灵任务状态/触媒标记）。
+     * 160：ALTAR_EVENT 追加 strikesLeft 与 ALTAR_COUNT（每 2 回合红字播报剩余雷击次数）。
      */
-    public static final int MP_PROTOCOL_VERSION = 159;
+    public static final int MP_PROTOCOL_VERSION = 160;
 
     /** 大同步线调试日志开关：-Dmlpd.sync.debug=true。默认关闭，避免正常联机刷屏。 */
     public static final boolean SYNC_DEBUG = Boolean.getBoolean("mlpd.sync.debug");
@@ -2279,6 +2280,7 @@ public class Mp {
     public static final int ALTAR_EMBER_REQ_FWD = 12; // 房主 → 死亡层主控：转发生成请求
     public static final int ALTAR_STATE_REQ = 13;     // 权威端 → 房主：同步祭坛状态（保留）
     public static final int ALTAR_SPAWN_FAILED = 14;  // 权威端 → 所有人：无法在死亡位置生成魂火
+    public static final int ALTAR_COUNT = 15;         // 协议 160：权威端 → 所有人：每 2 回合播报剩余雷击次数
     /** 祭坛检查间隔（失败判定/到达判定）。 */
     private static final long ALTAR_TICK_MS = 200L;
     private long lastAltarTickAt = 0L;
@@ -2298,10 +2300,8 @@ public class Mp {
     /** 权威端/房主：死亡玩家 id → 祭坛状态。 */
     private final java.util.concurrent.ConcurrentHashMap<Integer, AltarState> altarStates =
             new java.util.concurrent.ConcurrentHashMap<>();
-    /** 权威端：当前雷击 Actor。 */
-    private AltarLightningActor altarLightningActor = null;
-    /** 雷击 Actor 的回合数（12 回合后复活）。 */
-    private static final int ALTAR_LIGHTNING_TURNS = 12;
+    /** 雷击总次数（协议 160：共 8 次；前 4 次隔回合、后 4 次每回合）。 */
+    private static final int ALTAR_LIGHTNING_TURNS = 8;
     /** 死者端：复活成功但本地还没切到祭坛所在层时，等待观战快照后再复活。 */
     private AltarEventPayload pendingAltarRevive = null;
     private long pendingAltarReviveAt = 0L;
@@ -2350,6 +2350,14 @@ public class Mp {
         int shopDepth = Integer.MIN_VALUE, shopBranch = -1, centerPos = -1;
         boolean warnPending = false;
         int[] warnCells = new int[0];
+        /** 协议 160：该仪式已落下的雷击次数（0~8）。 */
+        int strikesDone = 0;
+        /** 自十字架放好起经过的 Actor 回合数（1 起）。 */
+        int turnCount = 0;
+        /** 已预警、下一回合要落雷的格子。 */
+        int[] pendingStrikeCells = null;
+        /** 本仪式专属的雷击节拍 Actor（多名玩家同时死亡时各自独立）。 */
+        AltarLightningActor actor = null;
     }
 
     /** 护送怪查询的目标：携带者（Char）或魂火落点格。 */
@@ -2371,6 +2379,8 @@ public class Mp {
         public boolean permanent = false;
         public String name = "";
         public int[] cells = new int[0];
+        /** 协议 160：ALTAR_COUNT 剩余雷击次数。 */
+        public int strikesLeft = -1;
     }
 
     /** 全屏大字广播（/title）。 */
@@ -5897,6 +5907,12 @@ public class Mp {
 
     /** 死亡提示：写入联机状态栏 + 左上角联机日志（红色），任意线程可用 */
     private void deathNotice(final String text) {
+        status = text;
+        addMpLogLine(text, MPLOG_NEGATIVE);
+    }
+
+    /** 红色系统提示：写入状态栏 + 左上角联机日志（红色）。 */
+    private void redNotice(final String text) {
         status = text;
         addMpLogLine(text, MPLOG_NEGATIVE);
     }
@@ -11018,10 +11034,15 @@ public class Mp {
         pendingAltarReviveAt = 0L;
         localAltarReviveAt = 0L;
         localAltarReviveSecond = -1;
-        altarStates.clear();
-        if (altarLightningActor != null) {
-            Actor.remove(altarLightningActor);
-            altarLightningActor = null;
+        synchronized (altarStates) {
+            for (AltarState sat : altarStates.values()) {
+                if (sat != null) {
+                    AltarLightningActor a = sat.actor;
+                    sat.actor = null;
+                    if (a != null) Actor.remove(a);
+                }
+            }
+            altarStates.clear();
         }
         pendingShadowReviveAt = 0L;
         pendingShadowReviveDepth = Integer.MIN_VALUE;
@@ -12115,11 +12136,93 @@ public class Mp {
                 } catch (Throwable ignored) {}
             }
         }
+        // 房主不在死亡层且没有存活的楼层主控：房主直接在该层权威层档上生成魂火，
+        // 不再因为“房主不在该层”而让祭坛复活失效。
+        Level offLevel = altarLevelFor(ev.depth, ev.branch);
+        if (offLevel != null && offLevel != Dungeon.level) {
+            spawnAltarEmberOnLevel(ev, offLevel);
+            return;
+        }
         // 没有可模拟死亡层的权威端：通知死者退回标准死亡流程，
         // 否则死者会永远停在“等待魂火”的观战状态。
         altarSpawnFailed(deadId, ev.name, ev.depth, ev.branch);
         syncWarn("altar ember spawn dropped: no authority d=%d b=%d dead=%d",
                 ev.depth, ev.branch, deadId);
+    }
+
+    /** 房主不在死亡层且没有存活楼层主控：直接在离层权威层档上生成魂火并广播。 */
+    private void spawnAltarEmberOnLevel(AltarEventPayload ev, Level level) {
+        if (ev == null || level == null) return;
+        AltarState prev = altarStates.get(ev.deadId);
+        if (prev != null) return;
+        if (hasSoulEmberForDeadOnLevel(level, ev.deadId)) return;
+        int cell = safeShadowCellOnLevel(level, ev.pos);
+        if (cell < 0) {
+            altarSpawnFailed(ev.deadId, ev.name, ev.depth, ev.branch);
+            return;
+        }
+        SoulEmber ember = new SoulEmber();
+        ember.ownerPlayerId = ev.deadId;
+        ember.ownerName = ev.name == null ? "" : ev.name;
+        ember.deathDepth = ev.depth;
+        ember.deathBranch = ev.branch;
+        ember.deathPos = ev.pos;
+        Heap heap = level.heaps.get(cell);
+        if (heap == null) {
+            heap = new Heap();
+            heap.pos = cell;
+            heap.type = Heap.Type.HEAP;
+            heap.seen = false;
+            heap.items.add(ember);
+            level.heaps.put(cell, heap);
+        } else {
+            heap.drop(ember);
+        }
+        AltarState st = new AltarState();
+        st.deadPlayerId = ev.deadId;
+        st.deadName = ember.ownerName;
+        st.deathDepth = ev.depth;
+        st.deathBranch = ev.branch;
+        st.deathPos = ev.pos;
+        st.emberFloorPos = cell;
+        altarStates.put(ev.deadId, st);
+        broadcastHeapForFloor(ev.depth, ev.branch, level, cell);
+        saveAuthorityLevel(ev.depth, ev.branch, level);
+        ev.sub = ALTAR_EMBER_SPAWN;
+        ev.pos = cell;
+        sendAltarEventAll(ev);
+        syncLog("soul ember spawned by host off-floor dead=%d d=%d pos=%d",
+                ev.deadId, ev.depth, cell);
+    }
+
+    private int safeShadowCellOnLevel(Level level, int preferred) {
+        if (level == null) return -1;
+        int len = level.length();
+        if (preferred >= 0 && preferred < len
+                && (level.passable[preferred] || level.avoid[preferred])) {
+            return preferred;
+        }
+        if (preferred >= 0) {
+            for (int ofs : PathFinder.NEIGHBOURS8) {
+                int c = preferred + ofs;
+                if (c < 0 || c >= len) continue;
+                if (level.passable[c] || level.avoid[c]) return c;
+            }
+        }
+        int ent = level.entrance();
+        return ent >= 0 && ent < len ? ent : -1;
+    }
+
+    private boolean hasSoulEmberForDeadOnLevel(Level level, int deadId) {
+        if (level == null || level.heaps == null) return false;
+        for (int pos : level.heaps.keyArray()) {
+            Heap h = level.heaps.get(pos);
+            if (h == null || h.items == null) continue;
+            for (Item it : h.items) {
+                if (it instanceof SoulEmber && ((SoulEmber) it).ownerPlayerId == deadId) return true;
+            }
+        }
+        return false;
     }
 
     /** 权威端：魂火无法生成 → 通知死者永久死亡并释放观战。 */
@@ -12283,18 +12386,25 @@ public class Mp {
         } catch (Throwable ignored) {}
     }
 
-    /** 房主：魂火落地 → 护送怪追落点。 */
+    /** 房主：魂火落地 → 护送怪追落点；落在祭坛中心时记录祭坛层/中心格（房主可不在该层）。 */
     private void updateAltarDrop(AltarEventPayload ev) {
         if (!isHost() || ev == null) return;
         AltarState st = altarStates.get(ev.deadId);
         if (st == null) return;
+        if (st.permanent || st.resolved) return;
         st.carrierId = -1;
         st.emberFloorPos = ev.pos;
-        st.emberAtCenter = ev.pos == st.centerPos;
-        Game.runOnRenderThread(() -> applyAltarEventLocally(ev));
-        try {
-            sendToAll(Proto.ALTAR_EVENT, encodeAltarEvent(ev));
-        } catch (Throwable ignored) {}
+        int dropDepth = (ev.depth == Integer.MIN_VALUE || ev.depth < 0) ? st.deathDepth : ev.depth;
+        int dropBranch = (ev.branch < 0) ? st.deathBranch : ev.branch;
+        Level dropLevel = altarLevelFor(dropDepth, dropBranch);
+        ShopRoom dropRoom = dropLevel == null ? null : findShopRoom(dropLevel);
+        if (dropRoom != null && dropRoom.isAltarCell(ev.pos, dropLevel)) {
+            st.shopDepth = dropDepth;
+            st.shopBranch = dropBranch;
+            st.centerPos = dropRoom.altarCenterCell(dropLevel);
+        }
+        st.emberAtCenter = st.centerPos >= 0 && ev.pos == st.centerPos;
+        sendAltarEventAll(ev);
     }
 
     /** 护送怪查询：携带者（同层 Char）或魂火落点。 */
@@ -12326,21 +12436,26 @@ public class Mp {
         return null;
     }
 
-    /** 携带者（含代理尚未创建时用 remotePos 回退）是否已站到祭坛地板内。 */
-    private boolean isCarrierInAltarRoom(int carrierId, ShopRoom room) {
-        if (Dungeon.level == null || room == null) return false;
-        Char c = findCarrierChar(carrierId);
-        if (c != null && c.isAlive() && c.pos >= 0
-                && room.isAltarCell(c.pos, Dungeon.level)) {
-            return true;
+    /** 携带者（含代理尚未创建时用 remotePos 回退）是否已站到祭坛地板内（可指定离层权威层档）。 */
+    private boolean isCarrierInAltarRoom(int carrierId, ShopRoom room, Level level,
+                                         int depth, int branch) {
+        if (level == null || room == null) return false;
+        if (carrierId == HOST_ID) {
+            return Dungeon.level == level && Dungeon.hero != null && Dungeon.hero.isAlive()
+                    && Dungeon.hero.pos >= 0 && room.isAltarCell(Dungeon.hero.pos, level);
         }
         if (carrierId > 0) {
             Peer p = findPeerById(carrierId);
-            if (p != null && p.remoteDepth == Dungeon.depth
-                    && (p.remoteBranch < 0 || p.remoteBranch == Dungeon.branch)) {
+            if (p != null && p.remoteDepth == depth
+                    && (p.remoteBranch < 0 || p.remoteBranch == branch)) {
                 int pos = (p.proxy != null && p.proxy.isAlive() && p.proxy.pos >= 0)
                         ? p.proxy.pos : p.remotePos;
-                if (pos >= 0 && room.isAltarCell(pos, Dungeon.level)) return true;
+                if (pos >= 0 && room.isAltarCell(pos, level)) return true;
+            }
+            // 楼层主控的实时位置也可能由本机代理承载
+            Char c = findCarrierChar(carrierId);
+            if (c != null && c.isAlive() && c.pos >= 0 && room.isAltarCell(c.pos, level)) {
+                return true;
             }
         }
         return false;
@@ -12496,65 +12611,140 @@ public class Mp {
     }
 
     /** 房主每 200ms：到达判定 + 无玩家失败判定 + 十字架判定。 */
+    /** 祭坛仪式所在层的权威 Level 对象：房主当前层用 Dungeon.level，否则读/复用离层权威层档。 */
+    private Level altarLevelFor(int depth, int branch) {
+        if (depth < 0) return null;
+        if (Dungeon.level != null && Dungeon.depth == depth && Dungeon.branch == branch) {
+            return Dungeon.level;
+        }
+        return authorityLevel(depth, branch);
+    }
+
+    private ShopRoom findShopRoom(Level level) {
+        if (!(level instanceof RegularLevel)) return null;
+        for (com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room r
+                : ((RegularLevel) level).rooms()) {
+            if (r instanceof ShopRoom) return (ShopRoom) r;
+        }
+        return null;
+    }
+
+    private void sendAltarEventAll(AltarEventPayload ev) {
+        try {
+            sendToAll(Proto.ALTAR_EVENT, encodeAltarEvent(ev));
+        } catch (Throwable ignored) {}
+        Game.runOnRenderThread(() -> applyAltarEventLocally(ev));
+    }
+
+    private void stopAltarActor(AltarState st) {
+        if (st == null) return;
+        AltarLightningActor a = st.actor;
+        st.actor = null;
+        if (a != null) Actor.remove(a);
+    }
+
+    private void startAltarActor(AltarState st) {
+        if (st == null) return;
+        stopAltarActor(st);
+        AltarLightningActor a = new AltarLightningActor(st.deadPlayerId);
+        st.actor = a;
+        Actor.add(a);
+    }
+
+    /** 祭坛权威端（房主）推进所有祭坛状态：即使房主不在祭坛所在层，也用该层权威层档推进。 */
     private void tickAltar() {
         if (!isHost() || !isCoopMode() || !connected) return;
-        if (!Actor.idle() || Dungeon.level == null) return;
+        if (!Actor.idle()) return;
         long now = System.currentTimeMillis();
         if (now - lastAltarTickAt < ALTAR_TICK_MS) return;
         lastAltarTickAt = now;
-        ShopRoom room = findShopRoom();
-        if (room == null) return;
         ArrayList<AltarState> states;
         synchronized (altarStates) {
             states = new ArrayList<>(altarStates.values());
         }
         for (AltarState st : states) {
             if (st.permanent || st.resolved) continue;
-            // 仪式状态属于指定商店层：房主换到别的层时不要拿当前层的房间误推进。
-            if (st.shopDepth != Integer.MIN_VALUE
-                    && (st.shopDepth != Dungeon.depth || st.shopBranch != Dungeon.branch)) {
+            if (st.shopDepth == Integer.MIN_VALUE) {
+                // 魂火还在携带/等待到达：按携带者当前所在层检查是否进入祭坛房
+                if (st.carrierId < 0) continue;
+                int cDepth, cBranch;
+                if (st.carrierId == HOST_ID) {
+                    if (Dungeon.level == null) continue;
+                    cDepth = Dungeon.depth; cBranch = Dungeon.branch;
+                } else {
+                    Peer cp = findPeerById(st.carrierId);
+                    if (cp == null) continue;
+                    cDepth = cp.remoteDepth; cBranch = Math.max(0, cp.remoteBranch);
+                }
+                if (cDepth < 0 || isIsolatedDepth(cDepth, cBranch)) continue;
+                Level cLevel = altarLevelFor(cDepth, cBranch);
+                ShopRoom cRoom = cLevel == null ? null : findShopRoom(cLevel);
+                if (cRoom != null && isCarrierInAltarRoom(st.carrierId, cRoom, cLevel, cDepth, cBranch)) {
+                    startAltarRitual(st, cRoom, false, cLevel, cDepth, cBranch);
+                }
                 continue;
             }
+            Level level = altarLevelFor(st.shopDepth, st.shopBranch);
+            if (level == null) continue;
+            ShopRoom room = findShopRoom(level);
+            if (room == null) continue;
             if (st.ritualActive) {
-                // 十字架放上魂火后才开始判定“祭坛内没人=失败”并启动雷击。
-                if (st.ankhPlaced && playersInsideAltar(st) <= 0) {
+                if (st.ankhPlaced && playersInsideAltar(st, level, st.shopDepth, st.shopBranch, room) <= 0) {
                     failAltarRitual(st);
                     continue;
                 }
-                checkAltarAnkh(st, room);
+                checkAltarAnkh(st, room, level, st.shopDepth, st.shopBranch);
             } else if (st.carrierId >= 0) {
-                if (isCarrierInAltarRoom(st.carrierId, room)) {
-                    startAltarRitual(st, room);
+                if (isCarrierInAltarRoom(st.carrierId, room, level, st.shopDepth, st.shopBranch)) {
+                    startAltarRitual(st, room, false, level, st.shopDepth, st.shopBranch);
                 }
-            } else if (st.emberAtCenter && st.failures > 0
-                    && playersInsideAltar(st) > 0) {
-                // 第一次失败后魂火留在祭坛中心：玩家回到祭坛即可重试。
-                startAltarRitual(st, room, true);
+            } else if (st.emberAtCenter
+                    && playersInsideAltar(st, level, st.shopDepth, st.shopBranch, room) > 0) {
+                // 魂火已放在祭坛中心（首次丢在中心或失败后留在中心）：玩家回到祭坛即可开启/重试。
+                startAltarRitual(st, room, true, level, st.shopDepth, st.shopBranch);
             }
         }
     }
 
-    private ShopRoom findShopRoom() {
-        if (!(Dungeon.level instanceof RegularLevel)) return null;
-        for (com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room r
-                : ((RegularLevel) Dungeon.level).rooms()) {
-            if (r instanceof ShopRoom) return (ShopRoom) r;
+    /** 权威端在指定层某格放物品（当前层走 Level.drop 广播；离层直接写权威层档并广播堆）。 */
+    private void altarAuthorityDrop(Level level, int depth, int branch, Item item, int cell) {
+        if (level == null || item == null || cell < 0 || cell >= level.length()) return;
+        if (level == Dungeon.level) {
+            suppressEmberDropHook = true;
+            try {
+                Dungeon.level.drop(item, cell).type = Heap.Type.HEAP;
+            } finally {
+                suppressEmberDropHook = false;
+            }
+            return;
         }
-        return null;
+        Heap heap = level.heaps.get(cell);
+        if (heap == null) {
+            heap = new Heap();
+            heap.pos = cell;
+            heap.type = Heap.Type.HEAP;
+            heap.seen = false;
+            heap.items.add(item);
+            level.heaps.put(cell, heap);
+        } else {
+            heap.drop(item);
+        }
+        broadcastHeapForFloor(depth, branch, level, cell);
+        saveAuthorityLevel(depth, branch, level);
     }
 
-    private void startAltarRitual(AltarState st, ShopRoom room) {
-        startAltarRitual(st, room, false);
-    }
-
-    private void startAltarRitual(AltarState st, ShopRoom room, boolean alreadyAtCenter) {
-        if (st == null || room == null || Dungeon.level == null) return;
+    private void startAltarRitual(AltarState st, ShopRoom room, boolean alreadyAtCenter,
+                                  Level level, int depth, int branch) {
+        if (st == null || room == null || level == null) return;
         st.ritualActive = true;
         st.emberAtCenter = true;
-        st.shopDepth = Dungeon.depth;
-        st.shopBranch = Dungeon.branch;
-        st.centerPos = room.altarCenterCell(Dungeon.level);
+        st.shopDepth = depth;
+        st.shopBranch = branch;
+        st.centerPos = room.altarCenterCell(level);
         st.countTurns = 0;
+        st.strikesDone = 0;
+        st.turnCount = 0;
+        st.pendingStrikeCells = null;
         st.ankhPlaced = false;
         st.warnPending = false;
         st.warnCells = new int[0];
@@ -12567,26 +12757,17 @@ public class Mp {
         AltarEventPayload ev = new AltarEventPayload();
         ev.sub = ALTAR_ARRIVED;
         ev.deadId = st.deadPlayerId;
-        // 初次到达用携带者（用于其客户端扣除背包魂火）；重试时携带者可能
-        // 已不在，改用祭坛内第一个存活玩家。
-        ev.carrierId = carrierForEvent >= 0 ? carrierForEvent : firstPlayerInsideAltar(st);
-        ev.depth = st.shopDepth;
-        ev.branch = st.shopBranch;
+        ev.carrierId = carrierForEvent >= 0 ? carrierForEvent
+                : firstPlayerInsideAltar(st, level, depth, branch, room);
+        ev.depth = depth;
+        ev.branch = branch;
         ev.centerPos = st.centerPos;
         ev.failures = st.failures;
         ev.name = st.deadName;
-        try {
-            sendToAll(Proto.ALTAR_EVENT, encodeAltarEvent(ev));
-        } catch (Throwable ignored) {}
-        Game.runOnRenderThread(() -> applyAltarEventLocally(ev));
+        sendAltarEventAll(ev);
 
-        if (!alreadyAtCenter) {
-            // 携带者本机扣除魂火（房主本人直接扣）。
-            if (st.carrierId == HOST_ID && Dungeon.hero != null) {
-                SoulEmber e = Dungeon.hero.belongings.getItem(SoulEmber.class);
-                if (e != null) e.detach(Dungeon.hero.belongings.backpack);
-            }
-            // 祭坛中心放置一个魂火（视觉/占位）。
+        // 祭坛中心放置/补放一个魂火（视觉/占位，带玩家名标签）；已在中心则不重复放置。
+        if (!hasAltarEmberAt(level, st.centerPos, st.deadPlayerId)) {
             SoulEmber center = new SoulEmber();
             center.ownerPlayerId = st.deadPlayerId;
             center.ownerName = st.deadName;
@@ -12594,42 +12775,42 @@ public class Mp {
             center.deathBranch = st.deathBranch;
             center.deathPos = st.deathPos;
             center.ritualFailures = st.failures;
-            suppressEmberDropHook = true;
-            try {
-                Dungeon.level.drop(center, st.centerPos).type = Heap.Type.HEAP;
-            } finally {
-                suppressEmberDropHook = false;
-            }
+            altarAuthorityDrop(level, depth, branch, center, st.centerPos);
         }
 
-        // 十字架放上魂火之前不开始雷击（护送怪已在魂火归位时删除）。
-        // 先清掉可能残留的旧雷击 Actor（重试/异常恢复），等 checkAltarAnkh
-        // 检测到十字架后再真正启动。
-        if (altarLightningActor != null) {
-            Actor.remove(altarLightningActor);
-            altarLightningActor = null;
-        }
-        syncLog("altar arrival, waiting for ankh dead=%d center=%d attempt=%d",
-                st.deadPlayerId, st.centerPos, st.failures + 1);
+        // 十字架放上魂火之前不开始雷击：先清掉可能残留的旧雷击节拍，等 checkAltarAnkh 启动。
+        stopAltarActor(st);
+        syncLog("altar arrival, waiting for ankh dead=%d shopDepth=%d center=%d attempt=%d",
+                st.deadPlayerId, depth, st.centerPos, st.failures + 1);
     }
 
-    private int playersInsideAltar(AltarState st) {
-        if (Dungeon.level == null || st == null || st.centerPos < 0) return 0;
-        ShopRoom room = findShopRoom();
-        if (room == null) return 0;
+    /** 指定层该格是否有属于该死亡玩家的魂火。 */
+    private boolean hasAltarEmberAt(Level level, int cell, int deadId) {
+        if (level == null || level.heaps == null || cell < 0) return false;
+        Heap h = level.heaps.get(cell);
+        if (h == null || h.items == null) return false;
+        for (Item it : h.items) {
+            if (it instanceof SoulEmber && ((SoulEmber) it).ownerPlayerId == deadId) return true;
+        }
+        return false;
+    }
+
+    private int playersInsideAltar(AltarState st, Level level, int depth, int branch, ShopRoom room) {
+        if (level == null || st == null || room == null) return 0;
         int count = 0;
-        if (Dungeon.hero != null && Dungeon.hero.isAlive()
-                && Dungeon.hero.pos >= 0 && room.isAltarCell(Dungeon.hero.pos, Dungeon.level)) {
+        if (Dungeon.level == level && Dungeon.hero != null && Dungeon.hero.isAlive()
+                && Dungeon.hero.pos >= 0 && room.isAltarCell(Dungeon.hero.pos, level)) {
             count++;
         }
         synchronized (peers) {
             for (Peer p : peers) {
                 if (p.id <= 0 || !p.gotState || p.hp <= 0 || p.proxyDead
                         || spectatingPeers.contains(p.id)) continue;
-                if (p.remoteDepth != Dungeon.depth) continue;
-                if (p.remoteBranch >= 0 && p.remoteBranch != Dungeon.branch) continue;
-                int pos = p.proxy != null && p.proxy.isAlive() ? p.proxy.pos : p.remotePos;
-                if (pos >= 0 && room.isAltarCell(pos, Dungeon.level)) count++;
+                if (p.remoteDepth != depth) continue;
+                if (p.remoteBranch >= 0 && p.remoteBranch != branch) continue;
+                int pos = p.proxy != null && p.proxy.isAlive() && p.proxy.pos >= 0
+                        ? p.proxy.pos : p.remotePos;
+                if (pos >= 0 && room.isAltarCell(pos, level)) count++;
             }
         }
         return count;
@@ -12661,116 +12842,151 @@ public class Mp {
     }
 
     /** 祭坛地板内第一个存活玩家（房主为 0，其他为 peer id）；无则 -1。 */
-    private int firstPlayerInsideAltar(AltarState st) {
-        if (Dungeon.level == null || st == null) return -1;
-        ShopRoom room = findShopRoom();
-        if (room == null) return -1;
-        if (Dungeon.hero != null && Dungeon.hero.isAlive()
-                && room.isAltarCell(Dungeon.hero.pos, Dungeon.level)) {
+    private int firstPlayerInsideAltar(AltarState st, Level level,
+                                       int depth, int branch, ShopRoom room) {
+        if (level == null || st == null || room == null) return -1;
+        if (Dungeon.level == level && Dungeon.hero != null && Dungeon.hero.isAlive()
+                && Dungeon.hero.pos >= 0 && room.isAltarCell(Dungeon.hero.pos, level)) {
             return HOST_ID;
         }
         synchronized (peers) {
             for (Peer p : peers) {
                 if (p.id <= 0 || !p.gotState || p.hp <= 0 || p.proxyDead
                         || spectatingPeers.contains(p.id)) continue;
-                if (p.remoteDepth != Dungeon.depth) continue;
-                if (p.remoteBranch >= 0 && p.remoteBranch != Dungeon.branch) continue;
-                int pos = p.proxy != null && p.proxy.isAlive() ? p.proxy.pos : p.remotePos;
-                if (pos >= 0 && room.isAltarCell(pos, Dungeon.level)) return p.id;
+                if (p.remoteDepth != depth) continue;
+                if (p.remoteBranch >= 0 && p.remoteBranch != branch) continue;
+                int pos = p.proxy != null && p.proxy.isAlive() && p.proxy.pos >= 0
+                        ? p.proxy.pos : p.remotePos;
+                if (pos >= 0 && room.isAltarCell(pos, level)) return p.id;
             }
         }
         return -1;
     }
 
-    private void checkAltarAnkh(AltarState st, ShopRoom room) {
-        if (Dungeon.level == null || st.centerPos < 0) return;
+    private void checkAltarAnkh(AltarState st, ShopRoom room, Level level, int depth, int branch) {
+        if (level == null || st.centerPos < 0) return;
         // 十字架与魂火重叠：都丢在祭坛中心同一格。
-        boolean placed = false;
-        Heap h = Dungeon.level.heaps.get(st.centerPos);
+        int blessedAnkhs = 0;
+        Heap h = level.heaps.get(st.centerPos);
         if (h != null && h.items != null) {
             for (Item it : h.items) {
                 if (it instanceof Ankh && ((Ankh) it).isBlessed()
                         && !(it instanceof com.shatteredpixel.shatteredpixeldungeon.items.quest.UnlessFlower)) {
-                    placed = true;
-                    break;
+                    blessedAnkhs++;
                 }
             }
         }
+        // 多名玩家同时进行仪式时，每个已开始的仪式占用一个祝福十字架
+        int claimedByOthers = 0;
+        synchronized (altarStates) {
+            for (AltarState other : altarStates.values()) {
+                if (other == null || other == st || other.permanent || other.resolved) continue;
+                if (other.shopDepth != depth || other.shopBranch != branch) continue;
+                if (other.ankhPlaced) claimedByOthers++;
+            }
+        }
+        boolean placed = blessedAnkhs > claimedByOthers;
         if (placed && !st.ankhPlaced) {
             st.ankhPlaced = true;
             st.countTurns = 0;
-            // 仪式真正开始：启动雷击（护送怪已在魂火归位时删除）。
-            if (altarLightningActor != null) {
-                Actor.remove(altarLightningActor);
-                altarLightningActor = null;
-            }
-            altarLightningActor = new AltarLightningActor(st.deadPlayerId);
-            Actor.add(altarLightningActor);
+            st.strikesDone = 0;
+            st.turnCount = 0;
+            st.pendingStrikeCells = null;
+            // 仪式真正开始：启动本仪式专属的雷击节拍（护送怪已在魂火归位时删除）。
+            startAltarActor(st);
             AltarEventPayload ev = new AltarEventPayload();
             ev.sub = ALTAR_ANKH;
             ev.deadId = st.deadPlayerId;
-            ev.depth = st.shopDepth;
-            ev.branch = st.shopBranch;
+            ev.depth = depth;
+            ev.branch = branch;
             ev.centerPos = st.centerPos;
-            try {
-                sendToAll(Proto.ALTAR_EVENT, encodeAltarEvent(ev));
-            } catch (Throwable ignored) {}
-            Game.runOnRenderThread(() -> applyAltarEventLocally(ev));
+            ev.name = st.deadName;
+            sendAltarEventAll(ev);
         } else if (!placed && st.ankhPlaced) {
-            // 十字架被拿走：暂停计数（雷击 Actor 仍在，但不再累计回合）。
-            st.ankhPlaced = false;
+            // 仪式结束前十字架被拿走/消失：直接判为仪式失败（消耗一次仪式机会）。
+            failAltarRitual(st);
         }
     }
 
-    /** 雷击 Actor：每回合预警 → 下一回合落雷；十字架放好后开始计 12 回合。 */
+    /**
+     * 雷击节拍 Actor（每个仪式独立，每游戏回合执行一次）：
+     * 共 8 次雷击——第 1~4 次隔一回合落一次（回合 2/4/6/8，提前一回合预警），
+     * 第 5~8 次每回合落一次（回合 9/10/11/12，回合 8~11 连续预警）；奇数回合红字播报剩余次数。
+     */
     boolean onAltarLightningAct(AltarLightningActor actor) {
         AltarState st = altarStates.get(actor == null ? -1 : actor.deadId);
         if (st == null || !st.ritualActive || st.permanent || st.resolved
-                || Dungeon.level == null) {
+                || st.shopDepth == Integer.MIN_VALUE) {
+            if (st != null && st.actor == actor) st.actor = null;
             return false;
         }
-        ShopRoom room = findShopRoom();
-        if (room == null) return false;
-        if (playersInsideAltar(st) <= 0) {
+        Level level = altarLevelFor(st.shopDepth, st.shopBranch);
+        ShopRoom room = level == null ? null : findShopRoom(level);
+        if (room == null) {
+            if (st.actor == actor) st.actor = null;
+            return false;
+        }
+        if (playersInsideAltar(st, level, st.shopDepth, st.shopBranch, room) <= 0) {
             failAltarRitual(st);
             return false;
         }
-        if (st.warnPending) {
+        st.turnCount++;
+        int turn = st.turnCount;
+
+        // 1) 本回合有已预警的雷击：落下（每次严格按各玩家最大生命 20% 真实伤害，由各客户端本地结算）
+        if (st.pendingStrikeCells != null) {
+            int[] strikeCells = st.pendingStrikeCells;
+            st.pendingStrikeCells = null;
+            st.warnPending = false;
+            st.warnCells = new int[0];
             AltarEventPayload ev = new AltarEventPayload();
             ev.sub = ALTAR_STRIKE;
             ev.deadId = st.deadPlayerId;
             ev.depth = st.shopDepth;
             ev.branch = st.shopBranch;
             ev.centerPos = st.centerPos;
-            ev.cells = st.warnCells == null ? new int[0] : st.warnCells.clone();
-            try {
-                sendToAll(Proto.ALTAR_EVENT, encodeAltarEvent(ev));
-            } catch (Throwable ignored) {}
-            Game.runOnRenderThread(() -> applyAltarEventLocally(ev));
-            st.warnPending = false;
-            st.warnCells = new int[0];
-            if (st.ankhPlaced) {
-                st.countTurns++;
-                if (st.countTurns >= ALTAR_LIGHTNING_TURNS) {
-                    reviveAltarPlayer(st);
-                    return false;
-                }
+            ev.cells = strikeCells;
+            ev.name = st.deadName;
+            sendAltarEventAll(ev);
+            st.strikesDone++;
+            if (st.strikesDone >= ALTAR_LIGHTNING_TURNS) {
+                reviveAltarPlayer(st);
+                return false;
             }
-        } else {
-            int[] cells = pickAltarLightningCells(room);
-            st.warnCells = cells;
-            st.warnPending = true;
-            AltarEventPayload ev = new AltarEventPayload();
-            ev.sub = ALTAR_WARN;
-            ev.deadId = st.deadPlayerId;
-            ev.depth = st.shopDepth;
-            ev.branch = st.shopBranch;
-            ev.centerPos = st.centerPos;
-            ev.cells = cells.clone();
-            try {
-                sendToAll(Proto.ALTAR_EVENT, encodeAltarEvent(ev));
-            } catch (Throwable ignored) {}
-            Game.runOnRenderThread(() -> applyAltarEventLocally(ev));
+        }
+
+        // 2) 预警下一次雷击（前 4 次隔一回合，第 5~8 次每回合）
+        int nextStrike = st.strikesDone + 1;
+        if (nextStrike <= ALTAR_LIGHTNING_TURNS) {
+            int warnTurn = nextStrike <= 4 ? (2 * nextStrike - 1) : (nextStrike + 3);
+            if (warnTurn == turn) {
+                int[] cells = pickAltarLightningCells(room, level);
+                st.pendingStrikeCells = cells;
+                st.warnCells = cells;
+                st.warnPending = true;
+                AltarEventPayload ev = new AltarEventPayload();
+                ev.sub = ALTAR_WARN;
+                ev.deadId = st.deadPlayerId;
+                ev.depth = st.shopDepth;
+                ev.branch = st.shopBranch;
+                ev.centerPos = st.centerPos;
+                ev.cells = cells.clone();
+                ev.name = st.deadName;
+                sendAltarEventAll(ev);
+            }
+        }
+
+        // 3) 每 2 回合（奇数回合）播报一次剩余雷击次数
+        if (turn % 2 == 1) {
+            AltarEventPayload cev = new AltarEventPayload();
+            cev.sub = ALTAR_COUNT;
+            cev.deadId = st.deadPlayerId;
+            cev.depth = st.shopDepth;
+            cev.branch = st.shopBranch;
+            cev.centerPos = st.centerPos;
+            cev.name = st.deadName;
+            cev.strikesLeft = Math.max(0, ALTAR_LIGHTNING_TURNS - st.strikesDone);
+            sendAltarEventAll(cev);
         }
         return true;
     }
@@ -12779,16 +12995,16 @@ public class Mp {
      * 在祭坛地板内选 11 格可站立地板作为雷击目标，避免 2×2 全中/被完全包围。
      * 四角雕像（Terrain.STATUE_SP）等不可站立格不会被选中，也不参与“可躲避相邻格”判定。
      */
-    private int[] pickAltarLightningCells(ShopRoom room) {
-        if (room == null || Dungeon.level == null) return new int[0];
+    private int[] pickAltarLightningCells(ShopRoom room, Level level) {
+        if (room == null || level == null) return new int[0];
         int[] b = room.altarBounds();
-        int w = Dungeon.level.width();
+        int w = level.width();
         ArrayList<Integer> all = new ArrayList<>();
         for (int y = b[1]; y <= b[3]; y++) {
             for (int x = b[0]; x <= b[2]; x++) {
                 int cell = x + y * w;
-                if (cell < 0 || cell >= Dungeon.level.length()) continue;
-                if (!Dungeon.level.passable[cell]) continue; // 跳过雕像等不可站立格
+                if (cell < 0 || cell >= level.length()) continue;
+                if (!level.passable[cell]) continue; // 跳过雕像等不可站立格
                 all.add(cell);
             }
         }
@@ -12807,7 +13023,7 @@ public class Mp {
             ArrayList<Integer> shuffled = new ArrayList<>(all);
             Collections.shuffle(shuffled);
             ArrayList<Integer> struck = new ArrayList<>(shuffled.subList(0, want));
-            if (!hasUnavoidableClump(struck, b, w)) {
+            if (!hasUnavoidableClump(struck, b, w, level)) {
                 return toIntArray(struck);
             }
         }
@@ -12840,7 +13056,7 @@ public class Mp {
         return res;
     }
 
-    private boolean hasUnavoidableClump(ArrayList<Integer> picked, int[] b, int w) {
+    private boolean hasUnavoidableClump(ArrayList<Integer> picked, int[] b, int w, Level level) {
         HashSet<Integer> struck = new HashSet<>(picked);
         // 可站立的 2×2 区域全部被雷击 → 区域内玩家可能无处可躲
         for (int y = b[1]; y < b[3]; y++) {
@@ -12849,8 +13065,8 @@ public class Mp {
                 int[] cells = { c, c + 1, c + w, c + 1 + w };
                 boolean allWalkableStruck = true;
                 for (int cc : cells) {
-                    if (cc < 0 || cc >= Dungeon.level.length()
-                            || !Dungeon.level.passable[cc]
+                    if (cc < 0 || cc >= level.length()
+                            || !level.passable[cc]
                             || !struck.contains(cc)) {
                         allWalkableStruck = false;
                         break;
@@ -12869,8 +13085,8 @@ public class Mp {
                     int nx = x + dx, ny = y + dy;
                     if (nx < b[0] || nx > b[2] || ny < b[1] || ny > b[3]) continue;
                     int nc = nx + ny * w;
-                    if (nc < 0 || nc >= Dungeon.level.length()
-                            || !Dungeon.level.passable[nc]) continue; // 雕像等不可站立格不算
+                    if (nc < 0 || nc >= level.length()
+                            || !level.passable[nc]) continue; // 雕像等不可站立格不算
                     if (!struck.contains(nc)) {
                         all = false;
                         break;
@@ -12890,19 +13106,21 @@ public class Mp {
         st.ritualActive = false;
         st.ankhPlaced = false;
         st.countTurns = 0;
+        st.strikesDone = 0;
+        st.turnCount = 0;
+        st.pendingStrikeCells = null;
         st.warnPending = false;
         st.warnCells = new int[0];
+        stopAltarActor(st);
         // 魂火留在祭坛中心：玩家回到祭坛即可继续重试。
         st.carrierId = -1;
         st.emberAtCenter = true;
         if (st.centerPos >= 0) st.emberFloorPos = st.centerPos;
-        if (altarLightningActor != null) {
-            Actor.remove(altarLightningActor);
-            altarLightningActor = null;
-        }
-        if (st.permanent && st.centerPos >= 0) {
-            // 玩家完全死亡：删除祭坛中心的魂火（十字架留在原地）。
-            removeHeapItemAt(st.centerPos, SoulEmber.class, false);
+        if (st.permanent && st.shopDepth != Integer.MIN_VALUE && st.centerPos >= 0) {
+            Level level = altarLevelFor(st.shopDepth, st.shopBranch);
+            // 玩家完全死亡：只删除该玩家自己的魂火（十字架留在原地，其他死者魂火不动）。
+            removeAltarHeapItem(st.centerPos, SoulEmber.class, false, st.deadPlayerId,
+                    level, st.shopDepth, st.shopBranch);
             st.emberAtCenter = false;
             st.emberFloorPos = -1;
         }
@@ -12916,10 +13134,7 @@ public class Mp {
         ev.permanent = st.permanent;
         ev.pos = st.centerPos;
         ev.name = st.deadName;
-        try {
-            sendToAll(Proto.ALTAR_EVENT, encodeAltarEvent(ev));
-        } catch (Throwable ignored) {}
-        Game.runOnRenderThread(() -> applyAltarEventLocally(ev));
+        sendAltarEventAll(ev);
         syncLog("altar ritual failed dead=%d failures=%d permanent=%s",
                 st.deadPlayerId, st.failures, st.permanent);
     }
@@ -12930,13 +13145,14 @@ public class Mp {
         st.ritualActive = false;
         st.ankhPlaced = false;
         st.emberAtCenter = false;
+        st.pendingStrikeCells = null;
         st.warnPending = false;
         st.warnCells = new int[0];
+        stopAltarActor(st);
+        Level level = st.shopDepth == Integer.MIN_VALUE ? null
+                : altarLevelFor(st.shopDepth, st.shopBranch);
+        ShopRoom room = level == null ? null : findShopRoom(level);
         removeAltarOfferings(st);
-        if (altarLightningActor != null) {
-            Actor.remove(altarLightningActor);
-            altarLightningActor = null;
-        }
         AltarEventPayload ev = new AltarEventPayload();
         ev.sub = ALTAR_REVIVED;
         ev.deadId = st.deadPlayerId;
@@ -12946,11 +13162,10 @@ public class Mp {
         ev.failures = st.failures;
         ev.name = st.deadName;
         // 死者端若还没切到祭坛所在层，用它观战该玩家来拉取祭坛层快照。
-        ev.carrierId = firstPlayerInsideAltar(st);
-        try {
-            sendToAll(Proto.ALTAR_EVENT, encodeAltarEvent(ev));
-        } catch (Throwable ignored) {}
-        Game.runOnRenderThread(() -> applyAltarEventLocally(ev));
+        ev.carrierId = (level != null && room != null)
+                ? firstPlayerInsideAltar(st, level, st.shopDepth, st.shopBranch, room)
+                : -1;
+        sendAltarEventAll(ev);
         syncLog("altar revive dead=%d center=%d", st.deadPlayerId, st.centerPos);
     }
 
@@ -13026,22 +13241,29 @@ public class Mp {
         Game.runOnRenderThread(() -> applyAltarEventLocally(ev));
     }
 
-    /** 复活成功：消耗祭坛中心的魂火和其上的祝福十字架。 */
+    /** 复活成功：消耗祭坛中心属于该死者的魂火与其上的一个祝福十字架。 */
     private void removeAltarOfferings(AltarState st) {
-        if (Dungeon.level == null || st.centerPos < 0) return;
-        // 魂火与十字架现在重叠在祭坛中心同一格。
-        removeHeapItemAt(st.centerPos, SoulEmber.class, false);
-        removeHeapItemAt(st.centerPos, Ankh.class, true);
+        if (st == null || st.shopDepth == Integer.MIN_VALUE || st.centerPos < 0) return;
+        Level level = altarLevelFor(st.shopDepth, st.shopBranch);
+        if (level == null) return;
+        // 魂火与十字架现在重叠在祭坛中心同一格；按死者 id 精确删除对应魂火。
+        removeAltarHeapItem(st.centerPos, SoulEmber.class, false, st.deadPlayerId,
+                level, st.shopDepth, st.shopBranch);
+        removeAltarHeapItem(st.centerPos, Ankh.class, true, -1,
+                level, st.shopDepth, st.shopBranch);
     }
 
-    private void removeHeapItemAt(int cell, Class<?> cls, boolean blessedAnkhOnly) {
-        if (Dungeon.level == null || cell < 0 || cell >= Dungeon.level.length()) return;
-        Heap h = Dungeon.level.heaps.get(cell);
+    private void removeAltarHeapItem(int cell, Class<?> cls, boolean blessedAnkhOnly,
+                                     int ownerDeadId, Level level, int depth, int branch) {
+        if (level == null || cell < 0 || cell >= level.length()) return;
+        Heap h = level.heaps.get(cell);
         if (h == null || h.items == null) return;
         boolean removed = false;
         for (java.util.Iterator<Item> it = h.items.iterator(); it.hasNext(); ) {
             Item item = it.next();
             if (!cls.isInstance(item)) continue;
+            if (cls == SoulEmber.class && ownerDeadId >= 0
+                    && ((SoulEmber) item).ownerPlayerId != ownerDeadId) continue;
             if (blessedAnkhOnly
                     && !(item instanceof Ankh && ((Ankh) item).isBlessed()
                     && !(item instanceof com.shatteredpixel.shatteredpixeldungeon.items.quest.UnlessFlower))) continue;
@@ -13051,10 +13273,15 @@ public class Mp {
         }
         if (!removed) return;
         if (h.items.isEmpty()) {
-            Dungeon.level.heaps.remove(cell);
+            level.heaps.remove(cell);
             if (h.sprite != null) h.sprite.killAndErase();
         }
-        if (isHost()) onHostHeapChanged(cell);
+        if (level == Dungeon.level) {
+            if (isHost()) onHostHeapChanged(cell);
+        } else if (isHost()) {
+            broadcastHeapForFloor(depth, branch, level, cell);
+            saveAuthorityLevel(depth, branch, level);
+        }
     }
 
     /** 应用祭坛事件到本机（渲染线程）。 */
@@ -13104,13 +13331,39 @@ public class Mp {
                 // 死亡界面是死者的主界面：不自动切观战，由玩家点“观战”自行查看。
                 if (ev.carrierId == selfPlayerId() && ev.failures == 0
                         && Dungeon.hero != null) {
-                    SoulEmber e = Dungeon.hero.belongings.getItem(SoulEmber.class);
-                    if (e != null) e.detach(Dungeon.hero.belongings.backpack);
+                    // 按死者 id 精确扣除对应的魂火（多人同时死亡时背包里可能有多颗魂火）
+                    SoulEmber targetEmber = null;
+                    for (SoulEmber se : Dungeon.hero.belongings.getAllItems(SoulEmber.class)) {
+                        if (se != null && se.ownerPlayerId == ev.deadId) {
+                            targetEmber = se;
+                            break;
+                        }
+                    }
+                    if (targetEmber == null) {
+                        targetEmber = Dungeon.hero.belongings.getItem(SoulEmber.class);
+                    }
+                    if (targetEmber != null) {
+                        targetEmber.detachAll(Dungeon.hero.belongings.backpack);
+                    }
+                }
+                // 根据被复活的玩家本人提示其还剩几次仪式机会
+                if (ev.deadId == selfPlayerId() && !ev.permanent) {
+                    int chances = Math.max(0, 3 - ev.failures);
+                    systemNotice(Messages.get(Mp.class, "altar_ritual_chances", chances));
                 }
                 break;
             case ALTAR_ANKH:
-                systemNotice(Messages.get(Mp.class, "altar_ankh_placed"));
+                // 红字提示：仪式引发的天谴
+                redNotice(Messages.get(Mp.class, "altar_ankh_placed"));
                 break;
+            case ALTAR_COUNT: {
+                // 每 2 回合红字播报剩余雷击次数（带该仪式对应的玩家名标签）
+                String nm = displayName(ev.name);
+                String text = Messages.get(Mp.class, "altar_strikes_left",
+                        Math.max(0, ev.strikesLeft), nm);
+                redNotice(text);
+                break;
+            }
             case ALTAR_WARN:
                 showAltarWarning(ev.cells, ev.depth, ev.branch);
                 break;
@@ -13119,13 +13372,17 @@ public class Mp {
                 applyAltarStrikeDamage(ev.cells, ev.depth, ev.branch);
                 break;
             case ALTAR_FAILED:
-                addMpLogLine(ev.permanent
-                        ? Messages.get(Mp.class, "altar_failed_permanent")
-                        : Messages.get(Mp.class, "altar_failed"), MPLOG_NEGATIVE);
+                addMpLogLine(Messages.get(Mp.class,
+                        ev.permanent ? "altar_failed_permanent" : "altar_failed",
+                        displayName(ev.name)), MPLOG_NEGATIVE);
                 if (ev.deadId == selfPlayerId()) {
                     localAltarFailures = ev.failures;
                     if (ev.permanent) {
                         onLocalAltarPermanent(ev);
+                    } else {
+                        // 按该死亡玩家自己的剩余次数提示
+                        int chances = Math.max(0, 3 - ev.failures);
+                        systemNotice(Messages.get(Mp.class, "altar_ritual_chances", chances));
                     }
                 }
                 break;
@@ -31449,6 +31706,7 @@ public class Mp {
         int n = p.cells == null ? 0 : Math.min(p.cells.length, 128);
         dos.writeShort(n);
         for (int i = 0; i < n; i++) dos.writeInt(p.cells[i]);
+        dos.writeInt(p.strikesLeft);
         dos.flush();
         return bos.toByteArray();
     }
@@ -31470,6 +31728,7 @@ public class Mp {
         int n = Math.max(0, Math.min(di.readUnsignedShort(), 128));
         p.cells = new int[n];
         for (int i = 0; i < n && di.available() >= 4; i++) p.cells[i] = di.readInt();
+        if (di.available() >= 4) p.strikesLeft = di.readInt();
         return p;
     }
 

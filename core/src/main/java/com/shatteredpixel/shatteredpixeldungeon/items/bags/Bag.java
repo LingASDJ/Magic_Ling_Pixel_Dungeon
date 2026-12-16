@@ -70,11 +70,15 @@ public class Bag extends Item implements Iterable<Item> {
 		}
 	}
 
-//	@Override
-//	public ArrayList<String> actions(Hero hero) {
-//		return new ArrayList<>(); //yup, no dropping this one
-//	}
-	
+	@Override
+	public ArrayList<String> actions(Hero hero) {
+		ArrayList<String> actions = super.actions(hero);
+		// 背包类拓展不可“放下/扔出”：删除所有背包（含各类背包扩展）的放下与扔出按钮
+		actions.remove(AC_DROP);
+		actions.remove(AC_THROW);
+		return actions;
+	}
+
 	@Override
 	public boolean collect( Bag container ) {
 

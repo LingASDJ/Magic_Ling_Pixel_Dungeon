@@ -720,7 +720,7 @@ public class Hero extends Char {
 	 *
 	 * @param dropPos 死亡位置（&lt;0 时退回英雄当前位置）
 	 */
-	/** 联机永久死亡时不掉落的职业特殊物品/背包扩展。 */
+	/** 联机永久死亡时不掉落的物品：背包扩展/升级卷轴及变体/力量药水及变体/职业特殊物品/饰品。 */
 	private static boolean isKeptClassItem(Item it) {
 		if (it == null) return false;
 		return it instanceof com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag
@@ -728,13 +728,27 @@ public class Hero extends Char {
 				|| it instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.SpiritBow
 				|| it instanceof com.shatteredpixel.shatteredpixeldungeon.items.artifacts.CloakOfShadows
 				|| it instanceof com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor
-				|| it instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff;
+				|| it instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff
+				// 饰品（Trinket）与藏品（Prop，正/负面/混沌饰品）不掉落
+				|| it instanceof com.shatteredpixel.shatteredpixeldungeon.items.trinkets.Trinket
+				|| it instanceof com.shatteredpixel.shatteredpixeldungeon.items.props.Prop
+				// 升级卷轴及其变体（升级卷轴/注魔秘卷/强化符石/注魔菱晶）
+				|| it instanceof com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfUpgrade
+				|| it instanceof com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfEnchantment
+				|| it instanceof com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfAugmentation
+				|| it instanceof com.shatteredpixel.shatteredpixeldungeon.items.spells.MagicalInfusion
+				// 力量药水及其变体（力量药剂/肌肉记忆合剂/根骨秘药）
+				|| it instanceof com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfStrength
+				|| it instanceof com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfMastery
+				|| it instanceof com.shatteredpixel.shatteredpixeldungeon.items.potions.elixirs.ElixirOfMight;
 	}
 
-	/** 背包扩展本身不掉落，但里面的东西要逐件取出并掉落（嵌套背包递归）。 */
+	/** 背包扩展本身不掉落，但里面的东西要逐件取出并掉落（嵌套背包递归）；直面挑战藏品包除外。 */
 	private static void collectDroppableFromBag(
 			com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag bag, ArrayList<Item> out) {
 		if (bag == null || bag.items == null) return;
+		// 直面挑战的藏品包（PropBag）：里面的正/负面/混沌饰品不掉落
+		if (bag instanceof com.shatteredpixel.shatteredpixeldungeon.items.bags.PropBag) return;
 		for (Item it : new ArrayList<>(bag.items)) {
 			if (it == null) continue;
 			if (it instanceof com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag) {
@@ -3164,6 +3178,15 @@ public class Hero extends Char {
 
 	@Override
 	public void damage( int dmg, Object src, DamageType type ) {
+		// 祭坛天谴（严格真实伤害）：跳过英雄身上一切增伤/减伤/免伤/格挡/时停，
+		// 严格按传入数值（最大生命值的 20%）扣血。
+		if (type == DamageType.TRUE
+				&& src instanceof com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp) {
+			interrupt();
+			resting = false;
+			super.damage(dmg, src, type);
+			return;
+		}
 		if (buff(RedBloodMoon.MagicForm.class) != null
 				&& (type == DamageType.PHYSICAL
 				|| (type == null && src instanceof Bleeding))) {
