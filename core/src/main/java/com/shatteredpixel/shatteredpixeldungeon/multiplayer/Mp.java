@@ -1150,6 +1150,8 @@ public class Mp {
     private volatile boolean reloadedDeadHero = false;
     /** 访客接任楼层主控后，镜像怪是否已转成本地真实怪（未完成前不能生成权威层档上传）。 */
     private volatile boolean floorMasterMobsReady = true;
+    /** 房主死亡/永久死亡/死亡期间队友拾取掉落物后，下一帧空闲窗口把房主死亡状态落盘。 */
+    private volatile boolean pendingHostDeathSave = false;
     /** 联机世界级标记（按世界种子落盘）：触媒是否已刷出、幽灵事件是否已出现及任务状态。 */
     private volatile boolean coopCatalystSpawned = false;
     private volatile boolean coopGhostSpawned = false;
@@ -12076,6 +12078,7 @@ public class Mp {
     /** 本机英雄真实死亡：进入魂火祭坛复活流程（替代旧暗影方案）。 */
     public void onLocalHeroReallyDiedAltar() {
         if (!isAltarReviveAvailable()) return;
+        if (isHost()) pendingHostDeathSave = true;
         localShadowDeathPending = true;   // 复用死亡锁定观战/房主世界继续模拟
         localAltarDeathPending = true;
         localAltarFailures = 0;
@@ -15901,6 +15904,18 @@ public class Mp {
                 && r.innerType != Proto.MOB_EXP) {
             return;
         }
+        // GUEST_DAMAGE 是点对点伤害：只发给指定目标访客，绝不能因 targetId<=0 走同层广播
+        if (r.innerType == Proto.GUEST_DAMAGE) {
+            if (r.targetId <= 0) return;
+            Peer target = findPeerById(r.targetId);
+            if (target != null) {
+                try {
+                    sendTo(target, r.innerType, r.data);
+                } catch (Throwable ignored) {
+                }
+            }
+            return;
+        }
         if (r.targetId > 0) {
             Peer target = findPeerById(r.targetId);
             if (target != null) {
@@ -16658,6 +16673,7 @@ public class Mp {
                 broadcastHeapForFloor(req.depth, req.branch, targetLevel, req.pos);
                 saveAuthorityLevel(req.depth, req.branch, targetLevel);
             }
+            if (Dungeon.hero != null && !Dungeon.hero.isAlive()) pendingHostDeathSave = true;
             return;
         }
         byte[] itemBytes;
@@ -16807,6 +16823,7 @@ public class Mp {
             broadcastHeapForFloor(req.depth, req.branch, targetLevel, req.pos);
             saveAuthorityLevel(req.depth, req.branch, targetLevel);
         }
+        if (Dungeon.hero != null && !Dungeon.hero.isAlive()) pendingHostDeathSave = true;
         syncLog("drop applied d=%d b=%d pos=%d item=%s x%d", req.depth, req.branch,
                 req.pos, item.getClass().getSimpleName(), item.quantity);
     }
@@ -17611,6 +17628,10 @@ public class Mp {
                 : (isLocalFloorMaster() && guestCombatShared);
         synchronized (guestProxies) {
             for (Peer p : snapshot) {
+                // 访客楼层主控不为房主创建代理：房主英雄只由房主自己的权威世界模拟。
+                // 若为房主（id=0）建了代理，代理受伤会以 targetId=0 走 FLOOR_RELAY 的“同层广播”，
+                // 导致怪物攻击时同层其他远处访客也收到 GUEST_DAMAGE。
+                if (role == Role.CLIENT && p.id == HOST_ID) continue;
                 boolean sameFloor = (p.gotState || isLocalFloorMaster())
                         && p.remotePos >= 0
                         && p.remoteDepth == Dungeon.depth
@@ -20176,6 +20197,8 @@ public class Mp {
                 SYNC_SEND_EXECUTOR.execute(() -> sendToAll(innerType, payload));
             }
         } else if (isLocalFloorMaster()) {
+            // GUEST_DAMAGE 是点对点伤害帧：没有明确的目标访客时绝不能走 targetId=0 广播
+            if (innerType == Proto.GUEST_DAMAGE && targetId <= 0) return;
             try {
                 byte[] relay = encodeFloorRelay(Dungeon.depth, Dungeon.branch,
                         targetId, myId, innerType, payload);
@@ -23666,6 +23689,12 @@ public class Mp {
      * 避免在观战或死亡界面退出/杀进程后重进时回滚到死亡前的存活快照。
      */
     public void persistGuestHeroAfterDeathChange() {
+        if (role == Role.HOST) {
+            // 房主死亡/永久死亡/复活/死亡期间物品变动：下一帧空闲窗口把房主状态落盘，
+            // 避免退出或被杀进程重进后从旧档恢复出已交给队友的装备/已掉落的物品。
+            if (isInRoom() && isCoopMode()) pendingHostDeathSave = true;
+            return;
+        }
         if (role != Role.CLIENT || !guestWorldActive || enteringNewWorld) return;
         try {
             saveGuestHero();
@@ -27024,6 +27053,17 @@ public class Mp {
         if (role == Role.HOST) {
             tickPendingRoomSave();
             flushRoomStateIfNeeded();
+            // 房主死亡状态落盘：避免房主退出/被杀进程重进时从旧档恢复出已交给队友的装备或已掉落的物品
+            if (pendingHostDeathSave && Actor.idle() && !isSpectating()
+                    && Dungeon.hero != null && Dungeon.level != null) {
+                pendingHostDeathSave = false;
+                try {
+                    Dungeon.saveAll();
+                    syncLog("host death state saved d=%d", Dungeon.depth);
+                } catch (Throwable t) {
+                    syncWarn("host death state save failed: %s", t.getMessage());
+                }
+            }
         }
         // 房主在死亡后点“重新开始”会直接进入新档（不经过 TitleScene）；
         // 世界标识变化时断开旧访客，避免跨世界同层幽灵。未连接时只更新标识。
