@@ -15,7 +15,7 @@ import com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.MissileSprite;
-import com.watabou.noosa.tweeners.AlphaTweener;
+import com.watabou.noosa.Game;
 import com.watabou.utils.Bundle;
 import com.watabou.utils.Callback;
 
@@ -62,15 +62,16 @@ public class MagicFlyBlade extends MissileWeapon {
                 int hitTargetId = -1;
                 if (enemy == null || enemy == curUser) {
                     parent = null;
-                    Splash.at(cell, 0xCC99FFFF, 1);
+                    Splash.at(cell, bladeFxColor(), 1);
                 } else if (curUser.shoot(enemy, this)) {
                     // 只有真正命中，回收时才对该目标触发没骨倒钩
                     hitTargetId = enemy.id();
                 } else {
-                    Splash.at(cell, 0xCC99FFFF, 1);
+                    Splash.at(cell, bladeFxColor(), 1);
                 }
                 MagicPowerReBack reBack = Buff.affect(Dungeon.hero, MagicPowerReBack.class);
-                reBack.setup(this, cell, Dungeon.hero.pos, Dungeon.depth, Dungeon.branch, hitTargetId);
+                reBack.setup(this, bladeReturnCell(cell), Dungeon.hero.pos, Dungeon.depth, Dungeon.branch,
+                        bladeReturnTargetId(hitTargetId));
                 magicPower.usedMagic(1, false);
 
             } else {
@@ -79,6 +80,21 @@ public class MagicFlyBlade extends MissileWeapon {
         } else {
             super.onThrow(cell);
         }
+    }
+
+    /** 空投/落空时的飞溅颜色，子类可以覆盖成各自的主题色 */
+    protected int bladeFxColor() {
+        return 0xCC99FFFF;
+    }
+
+    /** 回收动画的起点格，默认就是投掷落点；自动飞刃弹射后可以改成最后命中的位置 */
+    protected int bladeReturnCell(int fallback) {
+        return fallback;
+    }
+
+    /** 没骨倒钩结算的目标 id，默认就是最初命中的敌人；自动飞刃弹射后可以改成最后命中的目标 */
+    protected int bladeReturnTargetId(int fallback) {
+        return fallback;
     }
 
     @Override
@@ -185,6 +201,14 @@ public class MagicFlyBlade extends MissileWeapon {
 
         private int left;
 
+        // 自动飞刃弹射动画进行中时先挂起回收，等飞刃飞完再飞回
+        private boolean waitBounce = false;
+        private int waitTurns = 0;
+        // 最大等待回合数：只作兜底，万一下标丢失（例如场景切换）也不会把飞刃丢掉
+        private static final int MAX_WAIT_TURNS = 6;
+        // 是否已经开始/完成回收
+        private boolean finished = false;
+
         public void setup( MagicFlyBlade boomerang, int thrownPos, int returnPos, int returnDepth, int returnBranch, int targetId){
             this.boomerang = boomerang;
             this.thrownPos = thrownPos;
@@ -193,6 +217,35 @@ public class MagicFlyBlade extends MissileWeapon {
             this.returnBranch = returnBranch;
             this.targetId = targetId;
             left = 3;
+        }
+
+        /** 自动飞刃：等弹射动画结束再开始回收 */
+        public void waitForBounce() {
+            waitBounce = true;
+            waitTurns = 0;
+        }
+
+        /** 更新回收起点和没骨倒钩目标（自动飞刃弹射后改为最后命中的目标） */
+        public void updateReturnInfo(int thrownPos, int targetId) {
+            this.thrownPos = thrownPos;
+            this.targetId = targetId;
+        }
+
+        /** 弹射链结束：立刻开始回收；若场景还未就绪，则交回 act() 在合适时机回收 */
+        public void returnNow() {
+            if (finished) return;
+            waitBounce = false;
+            Hero hero = Dungeon.hero;
+            if (hero == null
+                    || hero.sprite == null || hero.sprite.parent == null
+                    || Game.switchingScene()
+                    || returnDepth != Dungeon.depth || returnBranch != Dungeon.branch) {
+                left = 1;
+                return;
+            }
+            finished = true;
+            doReturn(hero);
+            detach();
         }
 
         public int returnPos(){
@@ -219,9 +272,18 @@ public class MagicFlyBlade extends MissileWeapon {
                 return true;
             }
             // 不在投掷时的那一层：暂停回收计时，既避免空转，也避免把飞刃丢到别的层
-            if (returnDepth != Dungeon.depth || returnBranch != Dungeon.branch){
+            if (returnDepth != Dungeon.depth || returnBranch != Dungeon.branch || Game.switchingScene()){
                 spend(1f);
                 return true;
+            }
+            if (waitBounce) {
+                // 弹射动画由渲染线程的飞刃回调推进，正常结束时回调会直接调用 returnNow()。
+                // 这里只做兜底：等待若干回合仍没等到，就照常回收。
+                if (++waitTurns < MAX_WAIT_TURNS) {
+                    spend(1f);
+                    return true;
+                }
+                waitBounce = false;
             }
             left--;
             if (left > 0){
@@ -229,6 +291,14 @@ public class MagicFlyBlade extends MissileWeapon {
                 return true;
             }
 
+            finished = true;
+            doReturn(hero);
+            detach();
+            return false;
+        }
+
+        /** 开始回收：没骨倒钩 + 回程漂行 */
+        private void doReturn(Hero hero) {
             // 没骨倒钩：从被命中的单位身上回收时额外造成物理伤害
             // 用 id 定位而不是投掷时的格子，目标移动后依然能结算
             int barb = hero.pointsInTalent(Talent.BONELESS_BARB);
@@ -274,11 +344,9 @@ public class MagicFlyBlade extends MissileWeapon {
                             MagicPowerReBack.this.next();
                         }
                     });
-            visual.alpha(0f);
-            float duration = Dungeon.level.trueDistance(thrownPos, returnPos) / 20f;
-            target.sprite.parent.add(new AlphaTweener(visual, 1f, duration));
-            detach();
-            return false;
+            // 回收的飞刃要全程清晰可见：以前用 alpha 0→1 的淡入时长比飞行时间长得多，
+            // 导致回程几乎透明看不见，这里直接不透明显示
+            visual.alpha(1f);
         }
 
         private static final String BOOMERANG = "boomerang";
