@@ -41,6 +41,12 @@ public class ImpShopRoom extends ShopRoom {
 
 	private boolean impSpawned = false;
 
+	// 小恶魔商店不使用祭坛房布局（保持原版 9×9 商店布局与整店商品摆放）
+	@Override
+	public boolean hasAltarRoom() {
+		return false;
+	}
+
 	//force a certain size here to guarantee enough room for 48 items, and the same center space
 	@Override
 	public int minWidth() {

@@ -103,6 +103,14 @@ public class ShopRoom extends SpecialRoom {
 
 	protected ArrayList<Item> itemsToSpawn;
 
+	/**
+	 * 是否使用祭坛房布局（商店 + 右上角固定祭坛房）。
+	 * 小恶魔商店（ImpShopRoom）作为特例返回 false，完全沿用原版商店布局与物品摆放。
+	 */
+	public boolean hasAltarRoom() {
+		return true;
+	}
+
 	/** 祭坛房固定尺寸（含墙）。 */
 	private static final int ALTAR_SIZE = 7;
 	/** 祭坛房底边与商店顶边之间的墙行数。 */
@@ -156,6 +164,7 @@ public class ShopRoom extends SpecialRoom {
 	@Override
 	public boolean canConnect(Point p) {
 		if (!super.canConnect(p)) return false;
+		if (!hasAltarRoom()) return true;
 		int shop = shopSide();
 		int shopTop = bottom - shop + 1;
 		if (p.y == bottom) {
@@ -187,6 +196,21 @@ public class ShopRoom extends SpecialRoom {
 	}
 
 	public void paint( Level level ) {
+
+		if (!hasAltarRoom()) {
+			// 非祭坛商店（如小恶魔商店）：保持原版商店绘制
+			Painter.fill( level, this, Terrain.WALL );
+			Painter.fill( level, this, 1, Terrain.EMPTY_SP );
+
+			placeShopkeeper( level );
+
+			placeItems( level );
+
+			for (Door door : connected.values()) {
+				door.set( Door.Type.REGULAR );
+			}
+			return;
+		}
 
 		Painter.fill( level, this, Terrain.WALL );
 
@@ -241,9 +265,14 @@ public class ShopRoom extends SpecialRoom {
 
 	protected void placeShopkeeper( Level level ) {
 
-		int shop = shopSide();
-		int shopTop = bottom - shop + 1;
-		int pos = level.pointToCell(new Point(left + (shop - 1) / 2, shopTop + (shop - 1) / 2));
+		int pos;
+		if (hasAltarRoom()) {
+			int shop = shopSide();
+			int shopTop = bottom - shop + 1;
+			pos = level.pointToCell(new Point(left + (shop - 1) / 2, shopTop + (shop - 1) / 2));
+		} else {
+			pos = level.pointToCell(center());
+		}
 
 		Mob shopkeeper = new Shopkeeper();
 		shopkeeper.pos = pos;
@@ -282,6 +311,11 @@ public class ShopRoom extends SpecialRoom {
 	}
 
 	protected void placeItems( Level level ){
+
+		if (!hasAltarRoom()) {
+			placeItemsOriginal( level );
+			return;
+		}
 
 		if (itemsToSpawn == null){
 			itemsToSpawn = generateItems();
@@ -359,6 +393,102 @@ public class ShopRoom extends SpecialRoom {
 							&& level.heaps.get(cell) == null && level.findMob(cell) == null){
 						level.drop( itemsToSpawn.remove(0), cell ).type = Heap.Type.FOR_SALE;
 					}
+				}
+			}
+		}
+
+		if (!itemsToSpawn.isEmpty()){
+			ShatteredPixelDungeon.reportException(new RuntimeException("failed to place all items in a shop!"));
+		}
+
+	}
+
+	/**
+	 * 原版商店物品摆放（整间房顺时针由入口向内，剩余物品补齐到空地板）。
+	 * 供小恶魔商店等不使用祭坛布局的 ShopRoom 子类使用。
+	 */
+	protected void placeItemsOriginal( Level level ){
+
+		if (itemsToSpawn == null){
+			itemsToSpawn = generateItems();
+		}
+
+		Point entryInset = new Point(entrance());
+		if (entryInset.y == top){
+			entryInset.y++;
+		} else if (entryInset.y == bottom) {
+			entryInset.y--;
+		} else if (entryInset.x == left){
+			entryInset.x++;
+		} else {
+			entryInset.x--;
+		}
+
+		Point curItemPlace = entryInset.clone();
+
+		int inset = 1;
+
+		for (Item item : itemsToSpawn.toArray(new Item[0])) {
+
+			//place items in a clockwise pattern
+			if (curItemPlace.x == left+inset && curItemPlace.y != top+inset){
+				curItemPlace.y--;
+			} else if (curItemPlace.y == top+inset && curItemPlace.x != right-inset){
+				curItemPlace.x++;
+			} else if (curItemPlace.x == right-inset && curItemPlace.y != bottom-inset){
+				curItemPlace.y++;
+			} else {
+				curItemPlace.x--;
+			}
+
+			//once we get to the inset from the entrance again, move another cell inward and loop
+			if (curItemPlace.equals(entryInset)){
+
+				if (entryInset.y == top+inset){
+					entryInset.y++;
+				} else if (entryInset.y == bottom-inset){
+					entryInset.y--;
+				}
+				if (entryInset.x == left+inset){
+					entryInset.x++;
+				} else if (entryInset.x == right-inset){
+					entryInset.x--;
+				}
+				inset++;
+
+				if (inset > (Math.min(width(), height())-3)/2){
+					break; //out of space!
+				}
+
+				curItemPlace = entryInset.clone();
+
+				//make sure to step forward again
+				if (curItemPlace.x == left+inset && curItemPlace.y != top+inset){
+					curItemPlace.y--;
+				} else if (curItemPlace.y == top+inset && curItemPlace.x != right-inset){
+					curItemPlace.x++;
+				} else if (curItemPlace.x == right-inset && curItemPlace.y != bottom-inset){
+					curItemPlace.y++;
+				} else {
+					curItemPlace.x--;
+				}
+			}
+
+			int cell = level.pointToCell(curItemPlace);
+			level.drop( item, cell ).type = Heap.Type.FOR_SALE;
+			itemsToSpawn.remove(item);
+		}
+
+		//we didn't have enough space to place everything neatly, so now just fill in anything left
+		if (!itemsToSpawn.isEmpty()){
+			for (Point p : getPoints()){
+				int cell = level.pointToCell(p);
+				if ((level.map[cell] == Terrain.EMPTY_SP || level.map[cell] == Terrain.EMPTY)
+						&& level.heaps.get(cell) == null && level.findMob(cell) == null){
+					level.drop( itemsToSpawn.remove(0), level.pointToCell(p) ).type = Heap.Type.FOR_SALE;
+				}
+				if (itemsToSpawn.isEmpty()){
+					break;
 				}
 			}
 		}
