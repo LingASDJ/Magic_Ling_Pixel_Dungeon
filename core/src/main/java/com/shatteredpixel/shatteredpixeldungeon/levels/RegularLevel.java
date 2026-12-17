@@ -51,6 +51,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GoldenMimic;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GreenDiamndMimic;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mimic;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.NimbleThief;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Statue;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.DragonGirlBlue;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Ghost;
@@ -112,7 +113,7 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard.LoveRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard.MagicDimandRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard.StandardRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.standard.exit.GoldBurretyRoom;
-import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.tomb.DemonShopRoom;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.tomb.TombPawnShopRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.tomb.TombHiddenRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.BlazingTrap;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.BurningTrap;
@@ -425,7 +426,7 @@ public abstract class RegularLevel extends Level {
 		if(Statistics.Tomb_Reach){
 			switch (depth){
 				case 11:
-					initRooms.add(new DemonShopRoom());
+					initRooms.add(new TombPawnShopRoom());
 				break;
 				case 16:
 					initRooms.add(new TombHiddenRoom());
@@ -621,6 +622,9 @@ public abstract class RegularLevel extends Level {
 			}
 		}
 
+		// 第8/9层特殊怪物：飞贼
+		spawnNimbleThiefIfNeeded();
+
 		for (Mob m : mobs){
 			if (map[m.pos] == Terrain.HIGH_GRASS || map[m.pos] == Terrain.FURROWED_GRASS) {
 				map[m.pos] = Terrain.GRASS;
@@ -629,6 +633,71 @@ public abstract class RegularLevel extends Level {
 
 		}
 
+	}
+
+	/**
+	 * 每局在8层或9层中随机一层生成特殊怪物“飞贼”。
+	 * 飞贼剧情完成（Tomb_Reach）后不再生成。
+	 */
+	private void spawnNimbleThiefIfNeeded() {
+		if (Dungeon.branch != 0 || Statistics.bossRushMode || Statistics.RandMode || GameScene.demoMode) {
+			return;
+		}
+		if (Statistics.nimbleThiefFloor == 0 && Dungeon.depth == 8 && !Statistics.Tomb_Reach) {
+			Statistics.nimbleThiefFloor = Random.IntRange(8, 9);
+		}
+		if (Statistics.Tomb_Reach || Statistics.nimbleThiefFloor != Dungeon.depth
+				|| (Dungeon.depth != 8 && Dungeon.depth != 9)) {
+			return;
+		}
+
+		for (Mob m : mobs) {
+			if (m instanceof NimbleThief) {
+				return;
+			}
+		}
+
+		ArrayList<Room> candidates = new ArrayList<>();
+		for (Room room : rooms) {
+			if (room instanceof StandardRoom && room != roomEntrance) {
+				candidates.add(room);
+			}
+		}
+		Random.shuffle(candidates);
+
+		NimbleThief thief = new NimbleThief();
+		for (Room room : candidates) {
+			for (int tries = 0; tries < 50; tries++) {
+				int cell = pointToCell(room.random());
+				if (isValidNimbleThiefCell(room, cell)) {
+					thief.pos = cell;
+					mobs.add(thief);
+					return;
+				}
+			}
+		}
+
+		// 兜底：在整张地图中寻找一个安全的可站立格
+		int start = Random.Int(length());
+		for (int i = 0; i < length(); i++) {
+			int cell = (start + i) % length();
+			if (passable[cell] && !solid[cell] && !pit[cell]
+					&& findMob(cell) == null
+					&& traps.get(cell) == null && plants.get(cell) == null
+					&& cell != entrance() && cell != exit()) {
+				thief.pos = cell;
+				mobs.add(thief);
+				return;
+			}
+		}
+	}
+
+	private boolean isValidNimbleThiefCell(Room room, int cell) {
+		return cell != entrance() && cell != exit()
+				&& findMob(cell) == null
+				&& passable[cell] && !solid[cell] && !pit[cell]
+				&& room.canPlaceCharacter(cellToPoint(cell), this)
+				&& traps.get(cell) == null && plants.get(cell) == null;
 	}
 
 	@Override
