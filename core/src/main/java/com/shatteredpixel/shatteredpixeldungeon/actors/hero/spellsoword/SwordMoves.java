@@ -15,10 +15,14 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mimic;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.custom.buffs.ZeroDefense;
 import com.shatteredpixel.shatteredpixeldungeon.effects.CellEmitter;
-import com.shatteredpixel.shatteredpixeldungeon.effects.DemonicBurstFx;
+import com.shatteredpixel.shatteredpixeldungeon.effects.CircleArc;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Flare;
+import com.shatteredpixel.shatteredpixeldungeon.effects.InsightDangerFx;
 import com.shatteredpixel.shatteredpixeldungeon.effects.MagicMissile;
+import com.shatteredpixel.shatteredpixeldungeon.effects.MoonBladeFx;
+import com.shatteredpixel.shatteredpixeldungeon.effects.RedBurstFx;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Splash;
+import com.shatteredpixel.shatteredpixeldungeon.effects.SwordSlashFx;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Wound;
 import com.shatteredpixel.shatteredpixeldungeon.effects.particles.BloodParticle;
 import com.shatteredpixel.shatteredpixeldungeon.effects.particles.FrostFlameParticle;
@@ -57,6 +61,8 @@ public class SwordMoves {
     public static final int INSIGHT_DURATION = 2;
     public static final int INSIGHT_STOP_DURATION = 2;
     public static final int INSIGHT_ULT_STOP_DURATION = 4;
+    /// 识破成功时奖励的剑意
+    public static final int INSIGHT_SUCCESS_WILL_GAIN = 2;
 
     public static final int PARRY_DURATION = 1;
     public static final int PARRY_COUNTER_MULT = 2;
@@ -306,8 +312,9 @@ public class SwordMoves {
                 castParry(hero, mp, ultimate);
                 break;
             case MOON:
-                castMoon(hero, mp, ultimate, will, spentWill, cell);
-                break;
+                // 月牙像投掷武器一样：先发射月牙剑气，抵达目标时再结算伤害与收尾
+                castMoonDeferred(hero, mp, cds, ultimate, will, spentWill, cell);
+                return;
             case MIO:
                 refreshedMio = castMio(hero, mp, ultimate, will, cell);
                 break;
@@ -318,6 +325,12 @@ public class SwordMoves {
                 return;
         }
 
+        finishCast(hero, mp, cds, index, ultimate, refreshedMio);
+    }
+
+    /** 剑招的收尾：进入冷却、结算剑心通明、消耗回合 */
+    private static void finishCast(Hero hero, MagicPower mp, SwordCooldowns cds,
+                                   int index, boolean ultimate, boolean refreshedMio) {
         int cd = cooldown(index);
         if (index == MIO && (ultimate || refreshedMio)) {
             cd = 0;
@@ -377,15 +390,42 @@ public class SwordMoves {
         return 0;
     }
 
-    private static int castMoon(Hero hero, MagicPower mp, boolean ultimate, int will, float spentWill, int cell) {
+    /**
+     * 月牙：像投掷武器一样先发射月牙剑气，剑气抵达目标后才结算伤害、魔力、
+     * 剑意返还和回合/冷却，避免出现“伤害已经结算，剑气还在飞”的错位。
+     */
+    private static void castMoonDeferred(Hero hero, MagicPower mp, SwordCooldowns cds,
+                                         boolean ultimate, int will, float spentWill, int cell) {
+        final Char target = firstEnemyOnPath(hero, cell);
+        final int targetCell = target == null ? cell : target.pos;
+
+        Callback onArrive = new Callback() {
+            @Override
+            public void call() {
+                if (!hero.isAlive()) {
+                    hero.next();
+                    return;
+                }
+                resolveMoon(hero, mp, cds, ultimate, will, spentWill, target, targetCell);
+            }
+        };
+
+        // 极少数无法创建弹体（例如没有场景/精灵）的情况下直接结算，
+        // 避免英雄一直处于 busy 状态
+        if (!fxMoonCast(hero, target, targetCell, onArrive)) {
+            onArrive.call();
+        }
+    }
+
+    /** 剑气抵达后的结算：伤害、魔力消耗、命中返还剑意/额外剑意、命中特效，最后走通用的剑招收尾 */
+    private static void resolveMoon(Hero hero, MagicPower mp, SwordCooldowns cds,
+                                    boolean ultimate, int will, float spentWill,
+                                    Char target, int targetCell) {
         int dmg = Random.NormalIntRange(moonMinDamage(will), moonMaxDamage(will));
-        Char target = firstEnemyOnPath(hero, cell);
-        int targetCell = target == null ? cell : target.pos;
         // 月牙是近战（物理）伤害，奥义时变为真实伤害
         Char.DamageType type = ultimate ? Char.DamageType.REAL : Char.DamageType.PHYSICAL;
-        // 施放时射出一道剑气
-        fxMoonCast(hero, targetCell);
         boolean hit = target != null && hero.attack(target, 0f, dmg, 1f, type);
+
         // 攻击流程会消耗剑意，所以魔力消耗在攻击后结算，
         // 否则本次消耗魔力获得的剑意会被这次剑招攻击再次消耗。
         mp.usedMagic(manaCost(MOON), false);
@@ -404,7 +444,8 @@ public class SwordMoves {
             // 剑气落空：只在落点留下一小撮粒子
             Splash.at(targetCell, FX_ICE, 4);
         }
-        return 0;
+
+        finishCast(hero, mp, cds, MOON, ultimate, false);
     }
 
     private static boolean castMio(Hero hero, MagicPower mp, boolean ultimate, int will, int cell) {
@@ -436,7 +477,7 @@ public class SwordMoves {
 
         boolean refreshed = false;
         if (hit) {
-            Splash.at(target.pos, 0xE0F0FF, 6);
+            Splash.at(target.pos, FX_MIO_LIGHT, 6);
 
             if (!target.isAlive()) {
                 if (ultimate) {
@@ -457,6 +498,9 @@ public class SwordMoves {
     }
 
     private static int castFrostAsh(Hero hero, MagicPower mp, boolean ultimate, int will){
+        // 伤害只看最大生命值，不受剑意减免或实际扣血上限影响
+        int damage = Math.round(hero.HT * (FROST_ASH_BASE_HP_PERCENT / 100f));
+        // 实际血量消耗：每1点剑意降低1%，并且至少保留1点生命
         int hpCost = Math.round(hero.HT * (FROST_ASH_BASE_HP_PERCENT / 100f)
                 * Math.max(0f, 1f - (FROST_ASH_WILL_REDUCTION_PERCENT / 100f) * will));
         hpCost = Math.min(hpCost, Math.max(0, hero.HP - 1));
@@ -472,8 +516,8 @@ public class SwordMoves {
         for (Mob mob : Dungeon.level.mobs.toArray(new Mob[0])) {
             if (mob.alignment == Char.Alignment.ENEMY
                     && inSquare(hero.pos, mob.pos, FROST_ASH_RADIUS)) {
-                mob.damage(hpCost, hero, Char.DamageType.REAL);
-                total += hpCost;
+                mob.damage(damage, hero, Char.DamageType.REAL);
+                total += damage;
                 int duration = frostAshDebuffDuration(ultimate);
                 Buff.affect(mob, Weakness.class, duration);
                 Buff.affect(mob, ZeroDefense.class, duration);
@@ -485,7 +529,7 @@ public class SwordMoves {
         }
         if (total > 0) {
             Buff.affect(hero, FrostAshShield.class).incShield(total);
-            Splash.at(hero.pos, FX_ICE_LIGHT, 8);
+            Splash.at(hero.pos, FX_BLOOD_LIGHT, 8);
         }
         GLog.p(Messages.get(SwordMoves.class, "frost_ash"));
         return will;
@@ -537,13 +581,18 @@ public class SwordMoves {
         return Messages.get(SwordMoves.class, "ready");
     }
 
-    // ===== 剑招视觉/音效（尽量复用游戏内置效果） =====
+    // ===== 剑招视觉/音效 =====
 
-    /** 沿用原版 Flare 的配色：冰蓝是奥法剑圣的底色，金色用于振刀。 */
+    /** 奥法剑圣的配色：冰蓝是底色，金色用于振刀预备，红色用于振刀触发/识破危字/霜烬，蓝紫用于澪一。 */
     private static final int FX_ICE = 0x9BD9FF;
     private static final int FX_ICE_LIGHT = 0xE0F0FF;
     private static final int FX_PARRY = 0xFFE066;
-    private static final int FX_BLOOD = 0x6B0F1A;
+    private static final int FX_PARRY_RED = 0xFF2A2A;
+    private static final int FX_DANGER = 0xFF2626;
+    private static final int FX_BLOOD = 0xFF2A2A;
+    private static final int FX_BLOOD_LIGHT = 0xFF9A9A;
+    private static final int FX_MIO = 0xB58CFF;
+    private static final int FX_MIO_LIGHT = 0xE0D0FF;
 
     /** 在角色身上加一圈发光光环 */
     private static void fxFlare(Char ch, int rays, float radius, int color, float duration) {
@@ -584,13 +633,19 @@ public class SwordMoves {
         Sample.INSTANCE.play(Assets.Sounds.SCAN, 0.8f, Random.Float(0.96f, 1.05f));
     }
 
-    /** 识破成功：闪避并触发时间凝滞 */
-    public static void fxInsightTrigger(Char ch, boolean ultimate) {
+    /** 识破成功：闪避并触发时间凝滞，攻击者头顶弹出红色“危” */
+    public static void fxInsightTrigger(Char ch, boolean ultimate, Char attacker) {
         if (ch == null) return;
         Splash.at(ch.pos, FX_ICE, ultimate ? 16 : 10);
         fxParticles(ch, MagicMissile.MagicParticle.FACTORY, ultimate ? 14 : 8);
         fxFlare(ch, ultimate ? 8 : 6, ultimate ? 40 : 28, FX_ICE_LIGHT, ultimate ? 0.9f : 0.6f);
         Sample.INSTANCE.play(Assets.Sounds.CHARGEUP, 0.8f, Random.Float(0.96f, 1.05f));
+
+        // 只狼式预警：攻击者头顶出现红色“危”字
+        if (attacker != null && attacker.sprite != null && attacker.sprite.visible) {
+            fxFlare(attacker, 6, 24, FX_DANGER, 0.45f);
+            InsightDangerFx.show(attacker);
+        }
     }
 
     /** 振刀：进入格挡姿态 */
@@ -602,24 +657,36 @@ public class SwordMoves {
         Sample.INSTANCE.play(Assets.Sounds.CHARGEUP, 0.8f, Random.Float(0.96f, 1.05f));
     }
 
-    /** 振刀成功：反击攻击者 */
+    /** 振刀成功：英雄身上爆出醒目红光，并反击攻击者 */
     public static void fxParryCounter(Char hero, Char enemy, boolean ultimate) {
         if (hero == null || enemy == null) return;
-        int color = ultimate ? 0xFFF2A0 : FX_PARRY;
-        Splash.at(enemy.pos, color, ultimate ? 14 : 10);
-        fxFlareAt(hero, enemy.pos, 6, ultimate ? 40 : 32, color, 0.45f);
-        fxParticles(hero, SparkParticle.FACTORY, ultimate ? 12 : 8);
+        int red = ultimate ? 0xFF4040 : FX_PARRY_RED;
+
+        // 英雄身上的红光：红色环形光弧 + 红色光环 + 红色粒子
+        if (hero.sprite != null && hero.sprite.parent != null) {
+            new CircleArc(16, ultimate ? 28f : 22f).color(red, true).show(hero.sprite, 0.45f);
+        }
+        Splash.at(hero.pos, red, ultimate ? 20 : 16);
+        fxFlare(hero, 10, ultimate ? 56 : 48, red, 0.65f);
+        fxFlare(hero, 6, ultimate ? 36 : 30, 0xFF8A7A, 0.4f);
+        fxParticles(hero, BloodParticle.BURST, ultimate ? 12 : 8);
+
+        // 反击命中攻击者
+        int enemyColor = ultimate ? 0xFFB0A0 : 0xFF6A50;
+        Splash.at(enemy.pos, enemyColor, ultimate ? 14 : 10);
+        fxFlareAt(hero, enemy.pos, 6, ultimate ? 36 : 28, enemyColor, 0.4f);
         if (enemy.sprite != null && enemy.sprite.parent != null) {
             Wound.hit(enemy);
         }
         Sample.INSTANCE.play(Assets.Sounds.HIT_PARRY, 1f, Random.Float(0.96f, 1.05f));
     }
 
-    /** 月牙：射出一道剑气 */
-    public static void fxMoonCast(Hero hero, int targetCell) {
-        if (hero == null || hero.sprite == null || hero.sprite.parent == null) return;
-        MagicMissile.boltFromChar(hero.sprite.parent, MagicMissile.FROST, hero.sprite, targetCell, null);
+    /** 月牙：射出一道真正的月牙形剑气，抵达后执行 onArrive 播放命中/落空效果；返回是否成功发射 */
+    public static boolean fxMoonCast(Hero hero, Char target, int targetCell, Callback onArrive) {
+        if (hero == null || hero.sprite == null) return false;
+        if (!MoonBladeFx.launch(hero, target, targetCell, onArrive)) return false;
         Sample.INSTANCE.play(Assets.Sounds.ZAP, 0.8f, Random.Float(0.96f, 1.05f));
+        return true;
     }
 
     /** 月牙命中：剑气斩中目标 */
@@ -631,12 +698,17 @@ public class SwordMoves {
         fxFlare(target, 5, ultimate ? 32 : 24, color, 0.4f);
     }
 
-    /** 澪一：迅如雷霆的一击 */
+    /** 澪一：斜贯目标的蓝紫色斩击 */
     public static void fxMioCast(Char hero, Char target, int cell, boolean ultimate) {
         int at = target != null ? target.pos : cell;
-        int color = ultimate ? 0xFFFFFF : FX_ICE_LIGHT;
+        int color = ultimate ? 0xF0E8FF : FX_MIO;
+
+        // 蓝紫色斜向光刃
+        SwordSlashFx.play(target, cell);
+
         Splash.at(at, color, ultimate ? 14 : 10);
         fxParticlesAt(at, SparkParticle.FACTORY, ultimate ? 12 : 8);
+        fxParticlesAt(at, MagicMissile.MagicParticle.FACTORY, ultimate ? 8 : 5);
         if (hero != null) {
             fxFlareAt(hero, at, 6, ultimate ? 40 : 32, color, 0.4f);
             fxFlare(hero, 5, 24, color, 0.35f);
@@ -651,17 +723,17 @@ public class SwordMoves {
             fxParticlesAt(target.pos, MagicMissile.MagicParticle.FACTORY, 10);
         }
         if (hero != null) {
-            fxFlare(hero, 8, 40, FX_ICE_LIGHT, 0.6f);
+            fxFlare(hero, 8, 40, FX_MIO_LIGHT, 0.6f);
         }
         Sample.INSTANCE.play(Assets.Sounds.EVOKE, 0.7f, Random.Float(0.96f, 1.05f));
     }
 
-    /** 霜烬：恶魔之血撒向四周 */
+    /** 霜烬：恶魔之血撒向四周（红色冲击波） */
     public static void fxFrostAsh(Hero hero, boolean ultimate) {
         if (hero == null) return;
-        int color = ultimate ? 0xB00020 : FX_BLOOD;
-        // 复用恶魔旨意的暗红冲击波，覆盖 7x7 范围
-        DemonicBurstFx.play(hero.pos, 7 * DungeonTilemap.SIZE);
+        int color = ultimate ? 0xFF4040 : FX_BLOOD;
+        // 红色冲击波，覆盖 7x7 范围
+        RedBurstFx.play(hero.pos, 7 * DungeonTilemap.SIZE);
         Splash.at(hero.pos, color, 16);
         fxParticlesAt(hero.pos, BloodParticle.BURST, 14);
         fxFlare(hero, 6, 40, color, 0.8f);
