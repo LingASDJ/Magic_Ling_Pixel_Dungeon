@@ -39,7 +39,7 @@ public class LostTombLevel extends RegularLevel {
     //TODO 等待音乐到达
     @Override
     public void playLevelMusic() {
-        Music.playModeBGM(Assets.Music.TOMB_CACHE, true);
+        Music.playModeBGM(Assets.Music.TOMB_REACH, true);
     }
 
     @Override

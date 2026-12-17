@@ -417,7 +417,7 @@ public class Assets {
 		public static final String HALLS_BOSS   = "music/boss/Boss5.ogg";
 
 		public static final String WEIGHTLESS    = "music/weightless.ogg";
-		public static final String TOMB_CACHE = "music/tomb/tomb_cache.mp3";
+		public static final String TOMB_REACH = "music/tomb/tomb.mp3";
 
         public static final String NBPL = "music/nbpl.ogg";
         public static final String THEME_FINALE = "music/theme_finale.ogg";

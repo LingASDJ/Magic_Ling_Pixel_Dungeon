@@ -36,7 +36,6 @@ import static com.shatteredpixel.shatteredpixeldungeon.Statistics.seedCustom;
 import static com.shatteredpixel.shatteredpixeldungeon.Statistics.youNoItem;
 import static com.shatteredpixel.shatteredpixeldungeon.Statistics.zeroItemLevel;
 import static com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.FIEND_CHOKE;
-import static com.shatteredpixel.shatteredpixeldungeon.actors.hero.spellsoword.OverlimitForm.magicDamageMultiplier;
 import static com.shatteredpixel.shatteredpixeldungeon.levels.RegularLevel.holiday;
 import static java.lang.Math.min;
 
@@ -95,7 +94,6 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ElementalBuff.Damag
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ElementalBuff.Immunities.ScaryImmunitiesBuff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.FlavourBuff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Foresight;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.FrostBite;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.FrostImbueEX;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.GreaterHaste;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.HalomethaneBurning;
@@ -149,7 +147,15 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.duelist.Ch
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.duelist.ElementalStrike;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.huntress.NaturesPower;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.warrior.Endure;
-import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spellsoword.*;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spellsoword.ArcaneSwordSaintUltimate;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spellsoword.KineticCharge;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spellsoword.MagicPower;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spellsoword.OverlimitFocus;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spellsoword.OverlimitForm;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spellsoword.SwordInsight;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spellsoword.SwordMoves;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spellsoword.SwordParry;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spellsoword.SwordWill;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.BloodBat;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.DM100;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.MagicGirlDead;
@@ -285,10 +291,10 @@ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.SpiritBow;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Crossbow;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.EndingBlade;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.ImperialExorcism;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagicTorch;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.RedBloodMoon;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.ImperialExorcism;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.RoundShield;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Sai;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Scimitar;
@@ -3160,7 +3166,7 @@ public class Hero extends Char {
 		return super.defenseProc( enemy, damage );
 	}
 	// 识破
-	public boolean triggerSwordInsight() {
+	public boolean triggerSwordInsight(Char attacker) {
 		if (buff(SwordInsight.class) == null) {
 			return false;
 		}
@@ -3173,8 +3179,14 @@ public class Hero extends Char {
 				: SwordMoves.INSIGHT_STOP_DURATION;
 
 		Buff.affect(this, Swiftthistle.TimeBubble.class).reset(stop);
+		// 识破成功奖励剑意
+		Buff.affect(this, SwordWill.class).addWill(SwordMoves.INSIGHT_SUCCESS_WILL_GAIN);
+		if (sprite != null) {
+			sprite.showStatus(0xA0E8FF, Messages.get(SwordMoves.class, "insight_will_gain",
+					SwordMoves.INSIGHT_SUCCESS_WILL_GAIN));
+		}
 		GLog.i(Messages.get(this, "insight_dodge"));
-		SwordMoves.fxInsightTrigger(this, ultimate);
+		SwordMoves.fxInsightTrigger(this, ultimate, attacker);
 		return true;
 	}
 	// 振刀
