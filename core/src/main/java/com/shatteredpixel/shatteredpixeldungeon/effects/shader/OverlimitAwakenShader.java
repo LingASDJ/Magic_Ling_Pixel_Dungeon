@@ -7,14 +7,22 @@ import com.watabou.noosa.ShaderScript;
 /**
  * 超限魔武：角色变身为“武装形态”的着色器。
  *
- * <p>直接读取当前角色精灵帧的像素，按亮度重映射成蓝白武装配色：
- * 暗部 → 深蓝装甲，中间调 → 亮蓝能量，亮部 → 冰白高光；
- * 再叠加流动的能量条纹和零星火花。通过 uMorph 从原色平滑过渡到武装形态。</p>
+ * <p>只负责角色立绘外围的描边：立绘本体像素输出全透明，不重绘角色本身；
+ * 轮廓外一圈画亮青色的像素描边，外侧再带一点很淡的光晕，颜色随时间
+ * 轻微呼吸。通过 uMorph 让描边从无到有浮现。</p>
+ *
+ * <p>为了在立绘外围画描边，覆盖层的四边形要比角色帧四周多出一圈。
+ * 着色器按像素逐个读取图集中的角色帧，并检查周围是否有不透明的立绘像素
+ * 来判断该像素离轮廓有多远；所有采样都限制在当前帧内，避免读到图集里
+ * 相邻帧的内容。</p>
  */
 public class OverlimitAwakenShader extends ShaderScript {
 
 	private final Uniform uTime;
 	private final Uniform uSize;
+	private final Uniform uTexSize;
+	private final Uniform uFrame;
+	private final Uniform uFlip;
 	private final Uniform uMorph;
 	private final Uniform uAlpha;
 
@@ -23,6 +31,9 @@ public class OverlimitAwakenShader extends ShaderScript {
 
 		uTime = customUniform( "uTime" );
 		uSize = customUniform( "uSize" );
+		uTexSize = customUniform( "uTexSize" );
+		uFrame = customUniform( "uFrame" );
+		uFlip = customUniform( "uFlip" );
 		uMorph = customUniform( "uMorph" );
 		uAlpha = customUniform( "uAlpha" );
 	}
@@ -35,11 +46,27 @@ public class OverlimitAwakenShader extends ShaderScript {
 		uTime.value1f( value );
 	}
 
+	/** 角色当前动画帧的像素宽高 */
 	public void setSize( float width, float height ) {
 		uSize.value2f( width, height );
 	}
 
-	/** 0 = 原色，1 = 完全武装形态 */
+	/** 角色精灵图集的像素宽高 */
+	public void setTextureSize( float width, float height ) {
+		uTexSize.value2f( width, height );
+	}
+
+	/** 当前帧在图集中的 UV 范围 */
+	public void setFrame( float left, float top, float right, float bottom ) {
+		uFrame.value4f( left, top, right, bottom );
+	}
+
+	/** 1 = 角色朝左（画面镜像），采样时需把帧内 x 坐标反过来 */
+	public void setFlip( float value ) {
+		uFlip.value1f( value );
+	}
+
+	/** 0 = 描边未浮现，1 = 完全武装形态 */
 	public void setMorph( float value ) {
 		uMorph.value1f( value );
 	}
@@ -56,40 +83,67 @@ public class OverlimitAwakenShader extends ShaderScript {
 	private static final String EFFECT_SOURCE =
 			"uniform float uTime;\n" +
 			"uniform vec2 uSize;\n" +
+			"uniform vec2 uTexSize;\n" +
+			"uniform vec4 uFrame;\n" +
+			"uniform float uFlip;\n" +
 			"uniform float uMorph;\n" +
 			"uniform float uAlpha;\n" +
 			"\n" +
-			"float owHash(vec2 p) {\n" +
-			"  p = fract(p * vec2(123.34, 456.21));\n" +
-			"  p += dot(p, p + 45.32);\n" +
-			"  return fract(p.x * p.y);\n" +
+			"#if __VERSION__ >= 300\n" +
+			"#define OW_SAMPLE texture\n" +
+			"#else\n" +
+			"#define OW_SAMPLE texture2D\n" +
+			"#endif\n" +
+			"\n" +
+			"// 读取当前帧里的某个像素（p 为帧内像素坐标，越界视为透明）\n" +
+			"vec4 owPixel(vec2 p) {\n" +
+			"  vec2 q = floor(p);\n" +
+			"  if (q.x < 0.0 || q.y < 0.0 || q.x >= uSize.x || q.y >= uSize.y) {\n" +
+			"    return vec4(0.0);\n" +
+			"  }\n" +
+			"  // 角色朝左时，屏幕上的 x 对应图集里该帧镜像后的位置\n" +
+			"  float x = (uFlip > 0.5) ? (uSize.x - 1.0 - q.x) : q.x;\n" +
+			"  vec2 uv = uFrame.xy + (vec2(x, q.y) + 0.5) / uTexSize;\n" +
+			"  return OW_SAMPLE(uTex, uv);\n" +
 			"}\n" +
 			"\n" +
 			"vec4 textEffect(vec4 texel, vec2 uv, vec2 local) {\n" +
-			"  if (texel.a < 0.02) {\n" +
+			"  // local 以原帧像素为单位，0..uSize 正好是立绘本身\n" +
+			"  vec2 p = floor(local);\n" +
+			"  vec4 self = owPixel(p);\n" +
+			"\n" +
+			"  // 立绘本体不重绘（保持透明），这里只画外围描边\n" +
+			"  if (self.a > 0.1) {\n" +
 			"    return vec4(0.0);\n" +
 			"  }\n" +
 			"\n" +
-			"  // 原像素亮度决定武装化的配色层次\n" +
-			"  float lum = dot(texel.rgb, vec3(0.299, 0.587, 0.114));\n" +
+			"  // 立绘外围：找离当前像素最近的立绘像素\n" +
+			"  float dist = 99.0;\n" +
+			"  for (int dy = -2; dy <= 2; dy++) {\n" +
+			"    for (int dx = -2; dx <= 2; dx++) {\n" +
+			"      vec2 d = vec2(float(dx), float(dy));\n" +
+			"      if (owPixel(p + d).a > 0.1) {\n" +
+			"        dist = min(dist, length(d));\n" +
+			"      }\n" +
+			"    }\n" +
+			"  }\n" +
 			"\n" +
-			"  // 按像素取整，保持像素画风\n" +
-			"  vec2 lp = floor(local) + 0.5;\n" +
+			"  if (dist > 2.0) {\n" +
+			"    return vec4(0.0);\n" +
+			"  }\n" +
 			"\n" +
-			"  vec3 deep = vec3(0.03, 0.06, 0.20);\n" +
-			"  vec3 mid = vec3(0.16, 0.46, 1.00);\n" +
-			"  vec3 light = vec3(0.86, 0.97, 1.00);\n" +
+			"  // 紧贴立绘的一圈实心亮青描边，外侧再带一点很淡的光晕\n" +
+			"  float core = 1.0 - smoothstep(1.1, 1.5, dist);\n" +
+			"  float glow = 1.0 - smoothstep(1.5, 2.1, dist);\n" +
+			"  float pulse = 0.85 + 0.15 * sin(uTime * 4.0);\n" +
 			"\n" +
-			"  vec3 armor = mix(deep, mid, smoothstep(0.05, 0.55, lum));\n" +
-			"  armor = mix(armor, light, smoothstep(0.55, 0.95, lum));\n" +
+			"  vec3 cyan = vec3(0.18, 0.96, 1.00);\n" +
+			"  vec3 light = vec3(0.82, 1.00, 1.00);\n" +
+			"  vec3 col = mix(cyan, light, 0.35 * core) * pulse;\n" +
 			"\n" +
-			"  // 流动能量条纹\n" +
-			"  float flow = 0.5 + 0.5 * sin((lp.x * 0.9 + lp.y * 0.6) - uTime * 5.0);\n" +
-			"  armor += vec3(0.20, 0.50, 1.00) * flow * 0.18;\n" +
+			"  float alpha = max(core, glow * 0.30);\n" +
+			"  alpha *= uMorph * uAlpha;\n" +
 			"\n" +
-			"  // 从原色过渡到武装形态\n" +
-			"  vec3 col = mix(texel.rgb, armor, uMorph);\n" +
-			"\n" +
-			"  return vec4(col, texel.a * uAlpha);\n" +
+			"  return vec4(col, alpha);\n" +
 			"}\n";
 }
