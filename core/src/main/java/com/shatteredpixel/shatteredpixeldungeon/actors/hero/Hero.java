@@ -3020,12 +3020,14 @@ public class Hero extends Char {
 
 		Buff.detach(this, SwordInsight.class);
 
-		int stop = buff(ArcaneSwordSaintUltimate.class) != null
+		boolean ultimate = buff(ArcaneSwordSaintUltimate.class) != null;
+		int stop = ultimate
 				? SwordMoves.INSIGHT_ULT_STOP_DURATION
 				: SwordMoves.INSIGHT_STOP_DURATION;
 
 		Buff.affect(this, Swiftthistle.TimeBubble.class).reset(stop);
 		GLog.i(Messages.get(this, "insight_dodge"));
+		SwordMoves.fxInsightTrigger(this, ultimate);
 		return true;
 	}
 	// 振刀
@@ -3046,6 +3048,7 @@ public class Hero extends Char {
 		if (ultimate) {
 			counter *= SwordMoves.PARRY_ULT_DAMAGE_MULT;
 		}
+		SwordMoves.fxParryCounter(this, enemy, ultimate);
 		enemy.damage(counter, this, DamageType.PHYSICAL);
 		if (!ultimate) {
 			Buff.affect(enemy, Paralysis.class, SwordMoves.PARRY_PARALYSIS_DURATION);
@@ -3082,6 +3085,7 @@ public class Hero extends Char {
 					int counter = Random.NormalIntRange(STR, STR * 2);
 					if (ultimate) counter *= SwordMoves.PARRY_ULT_DAMAGE_MULT;
 
+					SwordMoves.fxParryCounter(this, enemy, ultimate);
 					enemy.damage(counter, this, DamageType.PHYSICAL);
 					if (!ultimate) {
 						Buff.affect(enemy, Paralysis.class, SwordMoves.PARRY_PARALYSIS_DURATION);

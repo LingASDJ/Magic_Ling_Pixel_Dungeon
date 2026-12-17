@@ -299,6 +299,8 @@ public class MagicPower extends Buff implements ActionIndicator.Action {
     public int actionIcon() {
         if (hero != null && hero.subClass == HeroSubClass.OVERLIMIT_MAGIC_WARRIOR) {
             return HeroIcon.SUPERMAGIC;
+        } else  if (hero != null && hero.subClass == HeroSubClass.ARCANE_SWORD_SAINT) {
+            return HeroIcon.ARCANASWORD;
         }
         return HeroIcon.ICEMAGIC;
     }

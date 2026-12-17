@@ -1,5 +1,6 @@
 package com.shatteredpixel.shatteredpixeldungeon.actors.hero.spellsoword;
 
+import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
@@ -13,14 +14,25 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mimic;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.custom.buffs.ZeroDefense;
+import com.shatteredpixel.shatteredpixeldungeon.effects.CellEmitter;
+import com.shatteredpixel.shatteredpixeldungeon.effects.DemonicBurstFx;
+import com.shatteredpixel.shatteredpixeldungeon.effects.Flare;
+import com.shatteredpixel.shatteredpixeldungeon.effects.MagicMissile;
+import com.shatteredpixel.shatteredpixeldungeon.effects.Splash;
+import com.shatteredpixel.shatteredpixeldungeon.effects.Wound;
+import com.shatteredpixel.shatteredpixeldungeon.effects.particles.BloodParticle;
+import com.shatteredpixel.shatteredpixeldungeon.effects.particles.FrostFlameParticle;
+import com.shatteredpixel.shatteredpixeldungeon.effects.particles.SparkParticle;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.ImperialExorcism;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.CellSelector;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
+import com.shatteredpixel.shatteredpixeldungeon.tiles.DungeonTilemap;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
+import com.watabou.noosa.audio.Sample;
+import com.watabou.noosa.particles.Emitter;
 import com.watabou.utils.Callback;
 import com.watabou.utils.Random;
-import com.shatteredpixel.shatteredpixeldungeon.effects.Splash;
 import com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica;
 import com.shatteredpixel.shatteredpixeldungeon.plants.Swiftthistle;
 
@@ -335,6 +347,7 @@ public class SwordMoves {
         mp.usedMagic(manaCost(INSIGHT),false);
         Buff.affect(hero, SwordInsight.class, INSIGHT_DURATION);
         GLog.p(Messages.get(SwordMoves.class, "insight_ready"));
+        fxInsightReady(hero);
         return 0;
     }
 
@@ -342,14 +355,18 @@ public class SwordMoves {
         mp.usedMagic(manaCost(PARRY),false);
         Buff.affect(hero, SwordParry.class, PARRY_DURATION);
         GLog.p(Messages.get(SwordMoves.class, "parry_ready"));
+        fxParryReady(hero);
         return 0;
     }
 
     private static int castMoon(Hero hero, MagicPower mp, boolean ultimate, int will, float spentWill, int cell) {
         int dmg = Random.NormalIntRange(moonMinDamage(will), moonMaxDamage(will));
         Char target = firstEnemyOnPath(hero, cell);
+        int targetCell = target == null ? cell : target.pos;
         // 月牙是近战（物理）伤害，奥义时变为真实伤害
         Char.DamageType type = ultimate ? Char.DamageType.REAL : Char.DamageType.PHYSICAL;
+        // 施放时射出一道剑气
+        fxMoonCast(hero, targetCell);
         boolean hit = target != null && hero.attack(target, 0f, dmg, 1f, type);
         // 攻击流程会消耗剑意，所以魔力消耗在攻击后结算，
         // 否则本次消耗魔力获得的剑意会被这次剑招攻击再次消耗。
@@ -361,10 +378,13 @@ public class SwordMoves {
             if (willBuff != null) {
                 willBuff.addWill(spentWill + MOON_HIT_WILL_GAIN);
             }
-            Splash.at(target.pos, 0x9BD9FF, 6);
+            fxMoonHit(target, ultimate);
             if (ultimate) {
                 GLog.i(Messages.get(SwordMoves.class, "moon_true_damage"));
             }
+        } else {
+            // 剑气落空：只在落点留下一小撮粒子
+            Splash.at(targetCell, FX_ICE, 4);
         }
         return 0;
     }
@@ -386,6 +406,8 @@ public class SwordMoves {
         }
         int dmg = Random.NormalIntRange(MIO_MIN_DAMAGE, MIO_MAX_DAMAGE);
         Char.DamageType type = Char.DamageType.MAGIC;
+        // 迅如雷霆的一击：目标格上炸开雷光
+        fxMioCast(hero, target, cell, ultimate);
 
         boolean hit = target != null && hero.attack(target, 0f, dmg, 1f, type);
         // 非奥义澪一在这里实际扣除魔力；放在攻击后，
@@ -410,6 +432,7 @@ public class SwordMoves {
 
                 refreshed = true;
                 GLog.p(Messages.get(SwordMoves.class, "mio_refresh"));
+                fxMioRefresh(hero, target);
             }
         }
         return refreshed;
@@ -424,6 +447,9 @@ public class SwordMoves {
             hero.sprite.showStatus(0xFF6666, "-" + hpCost);
         }
 
+        // 恶魔之血撒向四周：全屏范围冲击波与血雾
+        fxFrostAsh(hero, ultimate);
+
         int total = 0;
         for (Mob mob : Dungeon.level.mobs.toArray(new Mob[0])) {
             if (mob.alignment == Char.Alignment.ENEMY
@@ -435,11 +461,13 @@ public class SwordMoves {
                 Buff.affect(mob, ZeroDefense.class, duration);
                 Buff.affect(mob, Paralysis.class, duration);
                 Buff.affect(mob, Chill.class, duration);
-                Splash.at(mob.pos, 0x6B0F1A, 8);
+                Splash.at(mob.pos, FX_BLOOD, 8);
+                fxParticlesAt(mob.pos, FrostFlameParticle.FACTORY, ultimate ? 6 : 4);
             }
         }
         if (total > 0) {
             Buff.affect(hero, FrostAshShield.class).incShield(total);
+            Splash.at(hero.pos, FX_ICE_LIGHT, 8);
         }
         GLog.p(Messages.get(SwordMoves.class, "frost_ash"));
         return will;
@@ -453,6 +481,7 @@ public class SwordMoves {
         for (int i = 0; i < SwordCooldowns.COUNT - 1; i++) {cds.set(i, 0);}
         cds.set(ULTIMATE, 0); // 持续期间不冷却
         GLog.p(Messages.get(SwordMoves.class, "ultimate_on", duration));
+        fxUltimateOn(hero);
     }
 
     private static Char firstEnemyOnPath(Hero hero, int cell){
@@ -488,5 +517,158 @@ public class SwordMoves {
         int cd = cds == null ? 0 : cds.get(index);
         if (cd > 0) return Messages.get(SwordMoves.class, "cooling", cd);
         return Messages.get(SwordMoves.class, "ready");
+    }
+
+    // ===== 剑招视觉/音效（尽量复用游戏内置效果） =====
+
+    /** 沿用原版 Flare 的配色：冰蓝是奥法剑圣的底色，金色用于振刀。 */
+    private static final int FX_ICE = 0x9BD9FF;
+    private static final int FX_ICE_LIGHT = 0xE0F0FF;
+    private static final int FX_PARRY = 0xFFE066;
+    private static final int FX_BLOOD = 0x6B0F1A;
+
+    /** 在角色身上加一圈发光光环 */
+    private static void fxFlare(Char ch, int rays, float radius, int color, float duration) {
+        if (ch != null && ch.sprite != null && ch.sprite.parent != null) {
+            new Flare(rays, radius).color(color, true).show(ch.sprite, duration);
+        }
+    }
+
+    /** 在指定格中心加一圈发光光环 */
+    private static void fxFlareAt(Char anchor, int cell, int rays, float radius, int color, float duration) {
+        if (anchor != null && anchor.sprite != null && anchor.sprite.parent != null) {
+            new Flare(rays, radius).color(color, true).show(
+                    anchor.sprite.parent, DungeonTilemap.tileCenterToWorld(cell), duration);
+        }
+    }
+
+    /** 在角色中心爆出一组粒子 */
+    private static void fxParticles(Char ch, Emitter.Factory factory, int count) {
+        if (ch != null && ch.sprite != null) {
+            Emitter emitter = ch.sprite.emitter();
+            if (emitter != null) emitter.burst(factory, count);
+        }
+    }
+
+    /** 在指定格中心爆出一组粒子 */
+    private static void fxParticlesAt(int cell, Emitter.Factory factory, int count) {
+        if (GameScene.scene == null) return;
+        Emitter emitter = CellEmitter.center(cell);
+        if (emitter != null) emitter.burst(factory, count);
+    }
+
+    /** 识破：凝神戒备 */
+    public static void fxInsightReady(Char ch) {
+        if (ch == null) return;
+        Splash.at(ch.pos, FX_ICE, 8);
+        fxParticles(ch, MagicMissile.MagicParticle.FACTORY, 8);
+        fxFlare(ch, 6, 24, FX_ICE, 0.5f);
+        Sample.INSTANCE.play(Assets.Sounds.SCAN, 0.8f, Random.Float(0.96f, 1.05f));
+    }
+
+    /** 识破成功：闪避并触发时间凝滞 */
+    public static void fxInsightTrigger(Char ch, boolean ultimate) {
+        if (ch == null) return;
+        Splash.at(ch.pos, FX_ICE, ultimate ? 16 : 10);
+        fxParticles(ch, MagicMissile.MagicParticle.FACTORY, ultimate ? 14 : 8);
+        fxFlare(ch, ultimate ? 8 : 6, ultimate ? 40 : 28, FX_ICE_LIGHT, ultimate ? 0.9f : 0.6f);
+        Sample.INSTANCE.play(Assets.Sounds.CHARGEUP, 0.8f, Random.Float(0.96f, 1.05f));
+    }
+
+    /** 振刀：进入格挡姿态 */
+    public static void fxParryReady(Char ch) {
+        if (ch == null) return;
+        Splash.at(ch.pos, FX_PARRY, 8);
+        fxParticles(ch, SparkParticle.FACTORY, 6);
+        fxFlare(ch, 6, 28, FX_PARRY, 0.5f);
+        Sample.INSTANCE.play(Assets.Sounds.CHARGEUP, 0.8f, Random.Float(0.96f, 1.05f));
+    }
+
+    /** 振刀成功：反击攻击者 */
+    public static void fxParryCounter(Char hero, Char enemy, boolean ultimate) {
+        if (hero == null || enemy == null) return;
+        int color = ultimate ? 0xFFF2A0 : FX_PARRY;
+        Splash.at(enemy.pos, color, ultimate ? 14 : 10);
+        fxFlareAt(hero, enemy.pos, 6, ultimate ? 40 : 32, color, 0.45f);
+        fxParticles(hero, SparkParticle.FACTORY, ultimate ? 12 : 8);
+        if (enemy.sprite != null && enemy.sprite.parent != null) {
+            Wound.hit(enemy);
+        }
+        Sample.INSTANCE.play(Assets.Sounds.HIT_PARRY, 1f, Random.Float(0.96f, 1.05f));
+    }
+
+    /** 月牙：射出一道剑气 */
+    public static void fxMoonCast(Hero hero, int targetCell) {
+        if (hero == null || hero.sprite == null || hero.sprite.parent == null) return;
+        MagicMissile.boltFromChar(hero.sprite.parent, MagicMissile.FROST, hero.sprite, targetCell, null);
+        Sample.INSTANCE.play(Assets.Sounds.ZAP, 0.8f, Random.Float(0.96f, 1.05f));
+    }
+
+    /** 月牙命中：剑气斩中目标 */
+    public static void fxMoonHit(Char target, boolean ultimate) {
+        if (target == null) return;
+        int color = ultimate ? 0xFFF2C8 : FX_ICE;
+        Splash.at(target.pos, color, ultimate ? 14 : 8);
+        fxParticlesAt(target.pos, MagicMissile.MagicParticle.FACTORY, ultimate ? 8 : 5);
+        fxFlare(target, 5, ultimate ? 32 : 24, color, 0.4f);
+    }
+
+    /** 澪一：迅如雷霆的一击 */
+    public static void fxMioCast(Char hero, Char target, int cell, boolean ultimate) {
+        int at = target != null ? target.pos : cell;
+        int color = ultimate ? 0xFFFFFF : FX_ICE_LIGHT;
+        Splash.at(at, color, ultimate ? 14 : 10);
+        fxParticlesAt(at, SparkParticle.FACTORY, ultimate ? 12 : 8);
+        if (hero != null) {
+            fxFlareAt(hero, at, 6, ultimate ? 40 : 32, color, 0.4f);
+            fxFlare(hero, 5, 24, color, 0.35f);
+        }
+        Sample.INSTANCE.play(Assets.Sounds.LIGHTNING, 0.7f, Random.Float(0.96f, 1.05f));
+    }
+
+    /** 澪一击杀目标：剑意回流、冷却刷新 */
+    public static void fxMioRefresh(Char hero, Char target) {
+        if (target != null) {
+            Splash.at(target.pos, 0xFFFFFF, 12);
+            fxParticlesAt(target.pos, MagicMissile.MagicParticle.FACTORY, 10);
+        }
+        if (hero != null) {
+            fxFlare(hero, 8, 40, FX_ICE_LIGHT, 0.6f);
+        }
+        Sample.INSTANCE.play(Assets.Sounds.EVOKE, 0.7f, Random.Float(0.96f, 1.05f));
+    }
+
+    /** 霜烬：恶魔之血撒向四周 */
+    public static void fxFrostAsh(Hero hero, boolean ultimate) {
+        if (hero == null) return;
+        int color = ultimate ? 0xB00020 : FX_BLOOD;
+        // 复用恶魔旨意的暗红冲击波，覆盖 7x7 范围
+        DemonicBurstFx.play(hero.pos, 7 * DungeonTilemap.SIZE);
+        Splash.at(hero.pos, color, 16);
+        fxParticlesAt(hero.pos, BloodParticle.BURST, 14);
+        fxFlare(hero, 6, 40, color, 0.8f);
+        Sample.INSTANCE.play(Assets.Sounds.BLAST, 0.7f, Random.Float(0.96f, 1.05f));
+    }
+
+    /** 奥义开启 */
+    public static void fxUltimateOn(Hero hero) {
+        if (hero == null) return;
+        Splash.at(hero.pos, FX_ICE, 24);
+        Splash.at(hero.pos, 0xFFFFFF, 12);
+        fxParticles(hero, MagicMissile.MagicParticle.FACTORY, 16);
+        fxParticles(hero, SparkParticle.FACTORY, 10);
+        fxFlare(hero, 10, 64, FX_ICE, 1.2f);
+        fxFlare(hero, 6, 40, 0xFFFFFF, 0.8f);
+        Sample.INSTANCE.play(Assets.Sounds.CHARGEUP, 1f, Random.Float(0.96f, 1.05f));
+        Sample.INSTANCE.play(Assets.Sounds.MASTERY, 0.8f);
+    }
+
+    /** 奥义结束 */
+    public static void fxUltimateOff(Char hero) {
+        if (hero == null) return;
+        Splash.at(hero.pos, FX_ICE, 16);
+        fxParticles(hero, MagicMissile.MagicParticle.FACTORY, 10);
+        fxFlare(hero, 8, 48, FX_ICE, 0.8f);
+        Sample.INSTANCE.play(Assets.Sounds.EVOKE, 0.7f, Random.Float(0.96f, 1.05f));
     }
 }
