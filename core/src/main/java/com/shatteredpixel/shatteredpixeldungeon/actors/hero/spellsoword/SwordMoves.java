@@ -133,6 +133,15 @@ public class SwordMoves {
     public static int ultimateManaRefund(int maxWill){
         return maxWill / 3;
     }
+    /**
+     * 剑心通明：释放剑招后直接补足的剑意。
+     * +2/+3 级额外获得的 1 点魔力还会经剑圣被动（每获得1魔力+1剑意）
+     * 带来 1 点剑意，所以这里补足后每次剑招额外获得的剑意合计为 1/2/3。
+     */
+    public static int swordMindDirectWill(int mind){
+        if (mind <= 0) return 0;
+        return mind >= 3 ? 2 : 1;
+    }
     public static String description(Hero hero, SwordWill will, int index){
         int willValue = will == null ? 0 : (int)will.getWill();
         int maxWill = will == null ? SwordWill.BASE_MAX : will.maxWill();
@@ -315,9 +324,18 @@ public class SwordMoves {
         }
         cds.set(index, cd);
 
-        // 剑心通明：释放剑招后额外获得魔力
-        if (hero.pointsInTalent(Talent.SWORD_MIND) >= 2) {
-            mp.getCountMagic(1, true);
+        // 剑心通明：释放剑招时额外获得魔力与剑意
+        int swordMind = hero.pointsInTalent(Talent.SWORD_MIND);
+        if (swordMind > 0) {
+            if (swordMind >= 2) {
+                // 额外获得的 1 点魔力，会经剑圣被动（每获得1魔力+1剑意）带来 1 点剑意
+                mp.getCountMagic(1, true);
+            }
+            // 再补足其余剑意，使本次剑招额外获得的剑意合计为 1/2/3
+            SwordWill mindWill = hero.buff(SwordWill.class);
+            if (mindWill != null) {
+                mindWill.addWill(swordMindDirectWill(swordMind));
+            }
         }
 
         // 回合消耗
