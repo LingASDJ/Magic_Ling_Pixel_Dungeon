@@ -53,7 +53,6 @@ public class ManaPane extends Component {
     private Image bar;
 
     private BitmapText[] digits;
-    private BitmapText[] shadows;
 
     private String shown = "";
 
@@ -78,14 +77,7 @@ public class ManaPane extends Component {
         add(bar);
 
         digits = new BitmapText[MAX_CHARS];
-        shadows = new BitmapText[MAX_CHARS];
         for (int i = 0; i < MAX_CHARS; i++) {
-            shadows[i] = new BitmapText(PixelScene.pixelFont);
-            shadows[i].hardlight(0x0E1E33);
-            shadows[i].alpha(0.9f);
-            shadows[i].visible = false;
-            add(shadows[i]);
-
             digits[i] = new BitmapText(PixelScene.pixelFont);
             digits[i].hardlight(0xECFAFF);
             digits[i].alpha(0.98f);
@@ -171,11 +163,7 @@ public class ManaPane extends Component {
             String ch = String.valueOf(text.charAt(i));
             digits[i].text(ch);
             digits[i].measure();
-            shadows[i].text(ch);
-            shadows[i].measure();
             digits[i].scale.set(base);
-            shadows[i].scale.set(base);
-            shadows[i].alpha(0.7f);
             total += digits[i].width;
             if (i < n - 1) total += TEXT_SPACING;
             maxH = Math.max(maxH, digits[i].height);
@@ -198,20 +186,11 @@ public class ManaPane extends Component {
                 digits[i].scale.set(fit);
                 digits[i].x = cur;
                 digits[i].y = ty;
-                digits[i].alpha(0.7f);
+                digits[i].alpha(0.75f);
                 PixelScene.align(digits[i]);
-
-                shadows[i].visible = true;
-                shadows[i].scale.set(fit);
-                shadows[i].x = digits[i].x + 1f;
-                shadows[i].y = digits[i].y + 1f;
-                shadows[i].alpha(0.7f);
-                PixelScene.align(shadows[i]);
-
                 cur += (digits[i].width + TEXT_SPACING) * fit;
             } else {
                 digits[i].visible = false;
-                shadows[i].visible = false;
             }
         }
     }
