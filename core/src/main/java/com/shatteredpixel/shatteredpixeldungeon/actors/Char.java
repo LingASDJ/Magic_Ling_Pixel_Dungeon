@@ -785,7 +785,7 @@ public abstract class Char extends Actor {
 			((Hero) defender).interrupt();
 		}
 		// 奥法剑圣识破优先于普通闪避判定
-		if (attacker != defender && defender instanceof Hero && ((Hero) defender).triggerSwordInsight()) {
+		if (attacker != defender && defender instanceof Hero && ((Hero) defender).triggerSwordInsight(attacker)) {
 			hitMissIcon = -1;
 			return false;
 		}
