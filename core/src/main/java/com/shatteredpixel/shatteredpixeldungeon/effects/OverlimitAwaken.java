@@ -11,9 +11,9 @@ import com.watabou.utils.RectF;
 /**
  * 超限魔武（OverlimitForm）开启期间，角色变身为“武装形态”的覆盖层。
  *
- * <p>它是角色当前动画帧的一份拷贝，通过 {@link OverlimitAwakenShader}
- * 把像素重新着色成蓝白武装形态并叠加流动能量，叠在角色精灵之上。
- * 开启时从原色逐步变为武装形态，关闭时淡出露出原本的角色。</p>
+ * <p>它读取角色当前动画帧，通过 {@link OverlimitAwakenShader} 只绘制
+ * 角色轮廓外围的一圈亮青色描边（立绘本体不重绘，保持透明），叠在角色精灵之上。
+ * 开启时描边逐渐浮现，关闭时淡出。</p>
  */
 public class OverlimitAwaken extends Image {
 
@@ -21,6 +21,8 @@ public class OverlimitAwaken extends Image {
 	private static final float MORPH_TIME = 0.35f;
 	/** 出现/消失的淡入淡出时长 */
 	private static final float FADE_TIME = 0.20f;
+	/** 覆盖层向四周扩展的像素数，给立绘外围的描边留出位置 */
+	private static final float PAD = 3f;
 
 	private final CharSprite sprite;
 
@@ -91,9 +93,26 @@ public class OverlimitAwaken extends Image {
 
 		shader.setTime( time );
 		shader.setSize( width, height );
+		shader.setTextureSize( texture.width, texture.height );
+		shader.setFrame( frame.left, frame.top, frame.right, frame.bottom );
+		shader.setFlip( flipHorizontal ? 1f : 0f );
 		shader.setMorph( morph );
 		shader.setAlpha( Math.max( 0f, Math.min( 1f, fade ) ) );
 
 		return shader;
+	}
+
+	@Override
+	protected void updateVertices() {
+		// 顶点向四周扩张 PAD 像素，立绘外围的描边才有地方绘制
+		vertices[0] = -PAD;
+		vertices[1] = -PAD;
+		vertices[4] = width + PAD;
+		vertices[5] = -PAD;
+		vertices[8] = width + PAD;
+		vertices[9] = height + PAD;
+		vertices[12] = -PAD;
+		vertices[13] = height + PAD;
+		dirty = true;
 	}
 }
