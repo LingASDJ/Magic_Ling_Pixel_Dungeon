@@ -289,6 +289,8 @@ public enum HeroClass {
 
 			new ScrollOfGolems().collect();
 
+			new Amulet().collect();
+
 			new PotionBandolier().collect();
 			Dungeon.LimitedDrops.POTION_BANDOLIER.dropped();
 			new ScrollHolder().collect();
