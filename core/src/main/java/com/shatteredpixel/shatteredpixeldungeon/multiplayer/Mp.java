@@ -52,6 +52,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.NPC;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Sheep;
 import com.shatteredpixel.shatteredpixeldungeon.custom.utils.NetIcons;
 import com.shatteredpixel.shatteredpixeldungeon.items.Amulet;
+import com.shatteredpixel.shatteredpixeldungeon.Challenges;
 import com.shatteredpixel.shatteredpixeldungeon.items.Ankh;
 import com.shatteredpixel.shatteredpixeldungeon.items.keys.Key;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Notes;
@@ -77,6 +78,9 @@ import com.shatteredpixel.shatteredpixeldungeon.items.bombs.ShrapnelBomb;
 import com.shatteredpixel.shatteredpixeldungeon.items.food.Food;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfFrost;
+import com.shatteredpixel.shatteredpixeldungeon.items.potions.elixirs.ElixirOfHoneyedHealing;
+import com.shatteredpixel.shatteredpixeldungeon.items.quest.MIME;
+import com.shatteredpixel.shatteredpixeldungeon.items.quest.UnlessFlower;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfInvisibility;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfLiquidFlame;
@@ -2334,6 +2338,9 @@ public class Mp {
         }
     }
 
+    /** 已永久死亡（三次祭坛仪式失败）的玩家 id：用于清理可能仍在他人背包中的魂火。 */
+    private final Set<Integer> altarPermanentDeadIds = Collections.synchronizedSet(new HashSet<>());
+
     private static final class AltarState {
         int deadPlayerId;
         String deadName = "";
@@ -2341,13 +2348,17 @@ public class Mp {
         int carrierId = -1;
         int emberFloorPos = -1;
         boolean hordeSpawned = false;
+        /** 魂火已放在祭坛中心 3×3 范围内（祭品生效中；不再自动移动到正中心）。 */
         boolean emberAtCenter = false;
         final ArrayList<Integer> hordeIds = new ArrayList<>();
         int failures = 0;
         boolean permanent = false;
         boolean resolved = false;
         boolean ritualActive = false;
+        /** 已满足祭品条件并开始雷击仪式。 */
         boolean ankhPlaced = false;
+        /** true=本次仪式使用的是荒芜之地组合祭品（未祝福十字架 + 圣愈蜜药）；false=祝福十字架。 */
+        boolean comboOffering = false;
         int countTurns = 0;
         int shopDepth = Integer.MIN_VALUE, shopBranch = -1, centerPos = -1;
         boolean warnPending = false;
@@ -11046,6 +11057,9 @@ public class Mp {
             }
             altarStates.clear();
         }
+        synchronized (altarPermanentDeadIds) {
+            altarPermanentDeadIds.clear();
+        }
         pendingShadowReviveAt = 0L;
         pendingShadowReviveDepth = Integer.MIN_VALUE;
         pendingShadowReviveBranch = -1;
@@ -12375,10 +12389,15 @@ public class Mp {
             altarStates.put(ev.deadId, st);
         }
         if (st.permanent || st.resolved) return;
+        // 仪式进行期间取走已放在 3×3 范围内的魂火：直接判仪式失败。
+        boolean tookOffering = st.ritualActive && st.emberAtCenter;
+        if (tookOffering) {
+            failAltarRitual(st);
+        }
         st.carrierId = ev.carrierId;
         st.emberFloorPos = -1;
         st.emberAtCenter = false;
-        if (!st.hordeSpawned) {
+        if (!st.permanent && !st.resolved && !st.hordeSpawned) {
             if (spawnSoulHorde(st, findCarrierChar(ev.carrierId))) {
                 st.hordeSpawned = true;
             }
@@ -12389,7 +12408,7 @@ public class Mp {
         } catch (Throwable ignored) {}
     }
 
-    /** 房主：魂火落地 → 护送怪追落点；落在祭坛中心时记录祭坛层/中心格（房主可不在该层）。 */
+    /** 房主：魂火落地 → 护送怪追落点；只有落在祭坛中心 3×3 范围内才算放入祭坛（房主可不在该层）。 */
     private void updateAltarDrop(AltarEventPayload ev) {
         if (!isHost() || ev == null) return;
         AltarState st = altarStates.get(ev.deadId);
@@ -12401,12 +12420,16 @@ public class Mp {
         int dropBranch = (ev.branch < 0) ? st.deathBranch : ev.branch;
         Level dropLevel = altarLevelFor(dropDepth, dropBranch);
         ShopRoom dropRoom = dropLevel == null ? null : findShopRoom(dropLevel);
-        if (dropRoom != null && dropRoom.isAltarCell(ev.pos, dropLevel)) {
-            st.shopDepth = dropDepth;
-            st.shopBranch = dropBranch;
-            st.centerPos = dropRoom.altarCenterCell(dropLevel);
+        st.emberAtCenter = false;
+        if (dropRoom != null) {
+            int center = dropRoom.altarCenterCell(dropLevel);
+            if (isAltarCenter3x3Cell(dropLevel, center, ev.pos)) {
+                st.shopDepth = dropDepth;
+                st.shopBranch = dropBranch;
+                st.centerPos = center;
+                st.emberAtCenter = true;
+            }
         }
-        st.emberAtCenter = st.centerPos >= 0 && ev.pos == st.centerPos;
         sendAltarEventAll(ev);
     }
 
@@ -12668,23 +12691,8 @@ public class Mp {
         for (AltarState st : states) {
             if (st.permanent || st.resolved) continue;
             if (st.shopDepth == Integer.MIN_VALUE) {
-                // 魂火还在携带/等待到达：按携带者当前所在层检查是否进入祭坛房
-                if (st.carrierId < 0) continue;
-                int cDepth, cBranch;
-                if (st.carrierId == HOST_ID) {
-                    if (Dungeon.level == null) continue;
-                    cDepth = Dungeon.depth; cBranch = Dungeon.branch;
-                } else {
-                    Peer cp = findPeerById(st.carrierId);
-                    if (cp == null) continue;
-                    cDepth = cp.remoteDepth; cBranch = Math.max(0, cp.remoteBranch);
-                }
-                if (cDepth < 0 || isIsolatedDepth(cDepth, cBranch)) continue;
-                Level cLevel = altarLevelFor(cDepth, cBranch);
-                ShopRoom cRoom = cLevel == null ? null : findShopRoom(cLevel);
-                if (cRoom != null && isCarrierInAltarRoom(st.carrierId, cRoom, cLevel, cDepth, cBranch)) {
-                    startAltarRitual(st, cRoom, false, cLevel, cDepth, cBranch);
-                }
+                // 魂火尚未放入祭坛中心 3×3 范围（仍被携带或丢在别处）：
+                // 必须由玩家放入 3×3 范围后由 updateAltarDrop 记录祭坛层/中心格。
                 continue;
             }
             Level level = altarLevelFor(st.shopDepth, st.shopBranch);
@@ -12696,14 +12704,10 @@ public class Mp {
                     failAltarRitual(st);
                     continue;
                 }
-                checkAltarAnkh(st, room, level, st.shopDepth, st.shopBranch);
-            } else if (st.carrierId >= 0) {
-                if (isCarrierInAltarRoom(st.carrierId, room, level, st.shopDepth, st.shopBranch)) {
-                    startAltarRitual(st, room, false, level, st.shopDepth, st.shopBranch);
-                }
+                checkAltarOfferings(st, room, level, st.shopDepth, st.shopBranch);
             } else if (st.emberAtCenter
                     && playersInsideAltar(st, level, st.shopDepth, st.shopBranch, room) > 0) {
-                // 魂火已放在祭坛中心（首次丢在中心或失败后留在中心）：玩家回到祭坛即可开启/重试。
+                // 魂火已放在祭坛中心 3×3 范围内：玩家在祭坛内即可开始/重试仪式。
                 startAltarRitual(st, room, true, level, st.shopDepth, st.shopBranch);
             }
         }
@@ -12739,22 +12743,33 @@ public class Mp {
     private void startAltarRitual(AltarState st, ShopRoom room, boolean alreadyAtCenter,
                                   Level level, int depth, int branch) {
         if (st == null || room == null || level == null) return;
-        st.ritualActive = true;
-        st.emberAtCenter = true;
         st.shopDepth = depth;
         st.shopBranch = branch;
         st.centerPos = room.altarCenterCell(level);
+        // 魂火必须确实放在祭坛中心 3×3 范围内（不再自动移动到中心）。
+        if (!st.emberAtCenter) {
+            st.ritualActive = false;
+            return;
+        }
+        if (findAltarOfferingCell(level, st.centerPos,
+                ALTAR_OFFER_EMBER, st.deadPlayerId) < 0) {
+            // 访客掉落的 ALTAR_DROP 可能早于 DROP_REQ 到达房主，魂火尚未入账：
+            // 保留 emberAtCenter 稍后重试；若魂火真被取走，updateAltarPickup 会将其清除。
+            st.ritualActive = false;
+            return;
+        }
+        st.ritualActive = true;
         st.countTurns = 0;
         st.strikesDone = 0;
         st.turnCount = 0;
         st.pendingStrikeCells = null;
         st.ankhPlaced = false;
+        st.comboOffering = false;
         st.warnPending = false;
         st.warnCells = new int[0];
-        // 魂火已经放在祭坛中心：护送怪改为守魂火，并在魂火归位时立即删除。
+        // 魂火已放在祭坛中心 3×3 范围内：护送怪改为守魂火，并在魂火归位时立即删除。
         int carrierForEvent = st.carrierId;
         st.carrierId = -1;
-        st.emberFloorPos = st.centerPos;
         clearSoulHorde(st);
 
         AltarEventPayload ev = new AltarEventPayload();
@@ -12769,21 +12784,9 @@ public class Mp {
         ev.name = st.deadName;
         sendAltarEventAll(ev);
 
-        // 祭坛中心放置/补放一个魂火（视觉/占位，带玩家名标签）；已在中心则不重复放置。
-        if (!hasAltarEmberAt(level, st.centerPos, st.deadPlayerId)) {
-            SoulEmber center = new SoulEmber();
-            center.ownerPlayerId = st.deadPlayerId;
-            center.ownerName = st.deadName;
-            center.deathDepth = st.deathDepth;
-            center.deathBranch = st.deathBranch;
-            center.deathPos = st.deathPos;
-            center.ritualFailures = st.failures;
-            altarAuthorityDrop(level, depth, branch, center, st.centerPos);
-        }
-
-        // 十字架放上魂火之前不开始雷击：先清掉可能残留的旧雷击节拍，等 checkAltarAnkh 启动。
+        // 祭品（祝福十字架；荒芜之地为未祝福十字架 + 圣愈蜜药）放入 3×3 之前不开始雷击。
         stopAltarActor(st);
-        syncLog("altar arrival, waiting for ankh dead=%d shopDepth=%d center=%d attempt=%d",
+        syncLog("altar arrival, waiting for offerings dead=%d shopDepth=%d center=%d attempt=%d",
                 st.deadPlayerId, depth, st.centerPos, st.failures + 1);
     }
 
@@ -12819,31 +12822,6 @@ public class Mp {
         return count;
     }
 
-    /**
-     * 魂火是否已归位在祭坛中心（仪式进行中或失败后等待重试），此时任何人都不能再拾取它。
-     * 只在房主（权威端）有祭坛状态时判定。
-     */
-    private boolean isAltarEmberLocked(int depth, int branch, int pos) {
-        if (!isHost() || !isCoopMode() || pos < 0) return false;
-        synchronized (altarStates) {
-            for (AltarState st : altarStates.values()) {
-                if (st == null || st.permanent || st.resolved) continue;
-                if (st.shopDepth != depth || st.shopBranch != branch) continue;
-                if (st.centerPos >= 0 && st.centerPos == pos
-                        && (st.ritualActive || st.emberAtCenter)) {
-                    return true;
-                }
-            }
-        }
-        return false;
-    }
-
-    /** 本机权威端当前层该格是否是被锁定的祭坛魂火。 */
-    public boolean isAltarEmberPosLocked(int pos) {
-        if (Dungeon.level == null) return false;
-        return isAltarEmberLocked(Dungeon.depth, Dungeon.branch, pos);
-    }
-
     /** 祭坛地板内第一个存活玩家（房主为 0，其他为 peer id）；无则 -1。 */
     private int firstPlayerInsideAltar(AltarState st, Level level,
                                        int depth, int branch, ShopRoom room) {
@@ -12862,6 +12840,74 @@ public class Mp {
                         ? p.proxy.pos : p.remotePos;
                 if (pos >= 0 && room.isAltarCell(pos, level)) return p.id;
             }
+        }
+        return -1;
+    }
+
+    // 祭坛仪式祭品类型
+    private static final int ALTAR_OFFER_EMBER = 1;
+    private static final int ALTAR_OFFER_BLESSED_ANKH = 2;
+    private static final int ALTAR_OFFER_UNBLESSED_ANKH = 3;
+    private static final int ALTAR_OFFER_HONEY = 4;
+
+    /** 某格是否在祭坛中心 3×3 范围内（与复活法阵贴图覆盖区域一致）。 */
+    private static boolean isAltarCenter3x3Cell(Level level, int centerCell, int cell) {
+        if (level == null || centerCell < 0 || centerCell >= level.length()
+                || cell < 0 || cell >= level.length()) return false;
+        int w = level.width();
+        if (w <= 0) return false;
+        return Math.abs(cell % w - centerCell % w) <= 1
+                && Math.abs(cell / w - centerCell / w) <= 1;
+    }
+
+    private static boolean isAltarOfferingItem(Item it, int kind, int ownerDeadId) {
+        if (it == null) return false;
+        switch (kind) {
+            case ALTAR_OFFER_EMBER:
+                return it instanceof SoulEmber && (ownerDeadId < 0
+                        || ((SoulEmber) it).ownerPlayerId == ownerDeadId);
+            case ALTAR_OFFER_BLESSED_ANKH:
+                return it instanceof Ankh && ((Ankh) it).isBlessed()
+                        && !(it instanceof UnlessFlower);
+            case ALTAR_OFFER_UNBLESSED_ANKH:
+                return it instanceof Ankh && !((Ankh) it).isBlessed()
+                        && !(it instanceof UnlessFlower) && !(it instanceof MIME.GOLD_FIVE);
+            case ALTAR_OFFER_HONEY:
+                return it instanceof ElixirOfHoneyedHealing;
+            default:
+                return false;
+        }
+    }
+
+    private boolean hasAltarOfferingAt(Level level, int cell, int kind, int ownerDeadId) {
+        if (level == null || level.heaps == null || cell < 0 || cell >= level.length()) return false;
+        Heap h = level.heaps.get(cell);
+        if (h == null || h.items == null) return false;
+        for (Item it : h.items) {
+            if (isAltarOfferingItem(it, kind, ownerDeadId)) return true;
+        }
+        return false;
+    }
+
+    private int countAltarOfferings(Level level, int centerPos, int kind, int ownerDeadId) {
+        int count = 0;
+        for (int c : altarCenter3x3(level, centerPos)) {
+            Heap h = level.heaps.get(c);
+            if (h == null || h.items == null) continue;
+            for (Item it : h.items) {
+                if (isAltarOfferingItem(it, kind, ownerDeadId)) count++;
+            }
+        }
+        return count;
+    }
+
+    /** 在祭坛中心 3×3 范围内找第一件指定祭品（优先中心格），找不到返回 -1。 */
+    private int findAltarOfferingCell(Level level, int centerPos, int kind, int ownerDeadId) {
+        if (level == null || centerPos < 0) return -1;
+        if (hasAltarOfferingAt(level, centerPos, kind, ownerDeadId)) return centerPos;
+        for (int c : altarCenter3x3(level, centerPos)) {
+            if (c == centerPos) continue;
+            if (hasAltarOfferingAt(level, c, kind, ownerDeadId)) return c;
         }
         return -1;
     }
@@ -12885,32 +12931,50 @@ public class Mp {
         return java.util.Arrays.copyOf(out, idx);
     }
 
-    private void checkAltarAnkh(AltarState st, ShopRoom room, Level level, int depth, int branch) {
+    private void checkAltarOfferings(AltarState st, ShopRoom room, Level level, int depth, int branch) {
         if (level == null || st.centerPos < 0) return;
-        // 不再要求十字架与魂火重叠：丢在祭坛中心的 3×3 范围内任意一格都算献上祝福十字架。
-        int blessedAnkhs = 0;
-        for (int ankhCell : altarCenter3x3(level, st.centerPos)) {
-            Heap h = level.heaps.get(ankhCell);
-            if (h == null || h.items == null) continue;
-            for (Item it : h.items) {
-                if (it instanceof Ankh && ((Ankh) it).isBlessed()
-                        && !(it instanceof com.shatteredpixel.shatteredpixeldungeon.items.quest.UnlessFlower)) {
-                    blessedAnkhs++;
-                }
-            }
+        // 魂火必须在祭坛中心 3×3 范围内；被取走/移出即判仪式失败。
+        if (findAltarOfferingCell(level, st.centerPos, ALTAR_OFFER_EMBER, st.deadPlayerId) < 0) {
+            st.emberAtCenter = false;
+            st.emberFloorPos = -1;
+            failAltarRitual(st);
+            return;
         }
-        // 多名玩家同时进行仪式时，每个已开始的仪式占用一个祝福十字架
-        int claimedByOthers = 0;
+        int blessedAnkhs = countAltarOfferings(level, st.centerPos, ALTAR_OFFER_BLESSED_ANKH, -1);
+        boolean barren = Dungeon.isChallenged(Challenges.NO_HERBALISM);
+        int unblessedAnkhs = countAltarOfferings(level, st.centerPos, ALTAR_OFFER_UNBLESSED_ANKH, -1);
+        int honeyElixirs = countAltarOfferings(level, st.centerPos, ALTAR_OFFER_HONEY, -1);
+        // 多名玩家同时进行仪式时，每个已开始的仪式占用一套祭品
+        int claimedBlessed = 0;
+        int claimedCombo = 0;
         synchronized (altarStates) {
             for (AltarState other : altarStates.values()) {
                 if (other == null || other == st || other.permanent || other.resolved) continue;
                 if (other.shopDepth != depth || other.shopBranch != branch) continue;
-                if (other.ankhPlaced) claimedByOthers++;
+                if (other.ankhPlaced) {
+                    if (other.comboOffering) claimedCombo++;
+                    else claimedBlessed++;
+                }
             }
         }
-        boolean placed = blessedAnkhs > claimedByOthers;
+        boolean placed;
+        boolean useCombo = false;
+        if (st.ankhPlaced) {
+            // 已开启雷击：只校验本仪式实际使用的祭品，任意一件被取走即失败。
+            if (st.comboOffering) {
+                placed = barren && unblessedAnkhs > claimedCombo && honeyElixirs > claimedCombo;
+            } else {
+                placed = blessedAnkhs > claimedBlessed;
+            }
+        } else {
+            boolean blessedAvail = blessedAnkhs > claimedBlessed;
+            boolean comboAvail = barren && unblessedAnkhs > claimedCombo && honeyElixirs > claimedCombo;
+            placed = blessedAvail || comboAvail;
+            useCombo = !blessedAvail && comboAvail;
+        }
         if (placed && !st.ankhPlaced) {
             st.ankhPlaced = true;
+            st.comboOffering = useCombo;
             st.countTurns = 0;
             st.strikesDone = 0;
             st.turnCount = 0;
@@ -12926,7 +12990,7 @@ public class Mp {
             ev.name = st.deadName;
             sendAltarEventAll(ev);
         } else if (!placed && st.ankhPlaced) {
-            // 仪式结束前十字架被拿走/消失：直接判为仪式失败（消耗一次仪式机会）。
+            // 仪式结束前魂火/十字架/圣愈蜜药被取走或移出 3×3：直接判为仪式失败（消耗一次仪式机会）。
             failAltarRitual(st);
         }
     }
@@ -13126,8 +13190,10 @@ public class Mp {
         st.failures++;
         // 三次仪式机会：第三次失败才永久死亡。
         st.permanent = st.failures >= 3;
+        if (st.permanent) altarPermanentDeadIds.add(st.deadPlayerId);
         st.ritualActive = false;
         st.ankhPlaced = false;
+        st.comboOffering = false;
         st.countTurns = 0;
         st.strikesDone = 0;
         st.turnCount = 0;
@@ -13135,17 +13201,15 @@ public class Mp {
         st.warnPending = false;
         st.warnCells = new int[0];
         stopAltarActor(st);
-        // 魂火留在祭坛中心：玩家回到祭坛即可继续重试。
-        st.carrierId = -1;
-        st.emberAtCenter = true;
-        if (st.centerPos >= 0) st.emberFloorPos = st.centerPos;
+        // 不再自动把魂火挪回中心：保留魂火实际位置（仍在地面 3×3 内可直接重试；
+        // 若被取走则等待玩家重新放入 3×3）。十字架/圣愈蜜药同样留在原地。
         if (st.permanent && st.shopDepth != Integer.MIN_VALUE && st.centerPos >= 0) {
             Level level = altarLevelFor(st.shopDepth, st.shopBranch);
-            // 玩家完全死亡：只删除该玩家自己的魂火（十字架留在原地，其他死者魂火不动）。
-            removeAltarHeapItem(st.centerPos, SoulEmber.class, false, st.deadPlayerId,
-                    level, st.shopDepth, st.shopBranch);
+            // 玩家完全死亡：只删除该玩家自己的魂火（3×3 任意格，其他祭品不动）。
+            removeAltarOfferingIn3x3(st, ALTAR_OFFER_EMBER, level);
             st.emberAtCenter = false;
             st.emberFloorPos = -1;
+            st.carrierId = -1;
         }
         AltarEventPayload ev = new AltarEventPayload();
         ev.sub = ALTAR_FAILED;
@@ -13176,6 +13240,7 @@ public class Mp {
                 : altarLevelFor(st.shopDepth, st.shopBranch);
         ShopRoom room = level == null ? null : findShopRoom(level);
         removeAltarOfferings(st);
+        st.comboOffering = false;
         AltarEventPayload ev = new AltarEventPayload();
         ev.sub = ALTAR_REVIVED;
         ev.deadId = st.deadPlayerId;
@@ -13264,44 +13329,48 @@ public class Mp {
         Game.runOnRenderThread(() -> applyAltarEventLocally(ev));
     }
 
-    /** 复活成功：消耗祭坛中心属于该死者的魂火与其上的一个祝福十字架。 */
+    /** 复活成功：消耗祭坛中心 3×3 范围内属于该死者的魂火与对应的一套祭品。 */
     private void removeAltarOfferings(AltarState st) {
         if (st == null || st.shopDepth == Integer.MIN_VALUE || st.centerPos < 0) return;
         Level level = altarLevelFor(st.shopDepth, st.shopBranch);
         if (level == null) return;
-        // 魂火仍在祭坛中心：按死者 id 精确删除对应魂火。
-        removeAltarHeapItem(st.centerPos, SoulEmber.class, false, st.deadPlayerId,
-                level, st.shopDepth, st.shopBranch);
-        // 祝福十字架可能在祭坛中心 3×3 范围内任意一格：优先删中心格，没有再依次找周围 8 格，只消耗一个。
-        int[] cells3x3 = altarCenter3x3(level, st.centerPos);
-        if (removeAltarHeapItem(st.centerPos, Ankh.class, true, -1,
-                level, st.shopDepth, st.shopBranch)) {
-            return;
-        }
-        for (int c : cells3x3) {
-            if (c == st.centerPos) continue;
-            if (removeAltarHeapItem(c, Ankh.class, true, -1,
-                    level, st.shopDepth, st.shopBranch)) {
-                return;
-            }
+        // 魂火可能在祭坛中心 3×3 范围内任意一格：按死者 id 精确删除对应魂火。
+        removeAltarOfferingIn3x3(st, ALTAR_OFFER_EMBER, level);
+        if (st.comboOffering) {
+            // 荒芜之地组合祭品：未祝福十字架 + 圣愈蜜药 各消耗一个
+            removeAltarOfferingIn3x3(st, ALTAR_OFFER_UNBLESSED_ANKH, level);
+            removeAltarOfferingIn3x3(st, ALTAR_OFFER_HONEY, level);
+        } else {
+            // 祝福十字架：在祭坛中心 3×3 范围内任意一格，只消耗一个
+            removeAltarOfferingIn3x3(st, ALTAR_OFFER_BLESSED_ANKH, level);
         }
     }
 
-    private boolean removeAltarHeapItem(int cell, Class<?> cls, boolean blessedAnkhOnly,
-                                        int ownerDeadId, Level level, int depth, int branch) {
+    private boolean removeAltarOfferingIn3x3(AltarState st, int kind, Level level) {
+        if (st == null || level == null || st.centerPos < 0 || st.shopDepth == Integer.MIN_VALUE) {
+            return false;
+        }
+        int owner = kind == ALTAR_OFFER_EMBER ? st.deadPlayerId : -1;
+        int cell = findAltarOfferingCell(level, st.centerPos, kind, owner);
+        if (cell < 0) return false;
+        return removeAltarHeapItem(cell, kind, owner, level, st.shopDepth, st.shopBranch);
+    }
+
+    /** 从某格地面堆中移除一件指定祭品（可堆叠的圣愈蜜药只减 1 个）。 */
+    private boolean removeAltarHeapItem(int cell, int kind, int ownerDeadId,
+                                        Level level, int depth, int branch) {
         if (level == null || cell < 0 || cell >= level.length()) return false;
         Heap h = level.heaps.get(cell);
         if (h == null || h.items == null) return false;
         boolean removed = false;
         for (java.util.Iterator<Item> it = h.items.iterator(); it.hasNext(); ) {
             Item item = it.next();
-            if (!cls.isInstance(item)) continue;
-            if (cls == SoulEmber.class && ownerDeadId >= 0
-                    && ((SoulEmber) item).ownerPlayerId != ownerDeadId) continue;
-            if (blessedAnkhOnly
-                    && !(item instanceof Ankh && ((Ankh) item).isBlessed()
-                    && !(item instanceof com.shatteredpixel.shatteredpixeldungeon.items.quest.UnlessFlower))) continue;
-            it.remove();
+            if (!isAltarOfferingItem(item, kind, ownerDeadId)) continue;
+            if (item.stackable && item.quantity > 1) {
+                item.quantity -= 1;
+            } else {
+                it.remove();
+            }
             removed = true;
             break;
         }
@@ -13363,24 +13432,7 @@ public class Mp {
                 break;
             case ALTAR_ARRIVED:
                 systemNotice(Messages.get(Mp.class, "altar_arrived"));
-                // 死亡界面是死者的主界面：不自动切观战，由玩家点“观战”自行查看。
-                if (ev.carrierId == selfPlayerId() && ev.failures == 0
-                        && Dungeon.hero != null) {
-                    // 按死者 id 精确扣除对应的魂火（多人同时死亡时背包里可能有多颗魂火）
-                    SoulEmber targetEmber = null;
-                    for (SoulEmber se : Dungeon.hero.belongings.getAllItems(SoulEmber.class)) {
-                        if (se != null && se.ownerPlayerId == ev.deadId) {
-                            targetEmber = se;
-                            break;
-                        }
-                    }
-                    if (targetEmber == null) {
-                        targetEmber = Dungeon.hero.belongings.getItem(SoulEmber.class);
-                    }
-                    if (targetEmber != null) {
-                        targetEmber.detachAll(Dungeon.hero.belongings.backpack);
-                    }
-                }
+                // 魂火已由玩家放入祭坛中心 3×3 范围，不再从背包自动扣除魂火。
                 // 根据被复活的玩家本人提示其还剩几次仪式机会
                 if (ev.deadId == selfPlayerId() && !ev.permanent) {
                     int chances = Math.max(0, 3 - ev.failures);
@@ -13410,6 +13462,20 @@ public class Mp {
                 addMpLogLine(Messages.get(Mp.class,
                         ev.permanent ? "altar_failed_permanent" : "altar_failed",
                         displayName(ev.name)), MPLOG_NEGATIVE);
+                if (ev.permanent) altarPermanentDeadIds.add(ev.deadId);
+                if (ev.permanent && Dungeon.hero != null && Dungeon.hero.belongings != null) {
+                    // 第三次失败永久死亡：若魂火已被某位玩家拿在手里，也一并清除（避免残留无用魂火）。
+                    boolean removedEmber = false;
+                    for (SoulEmber se : Dungeon.hero.belongings.getAllItems(SoulEmber.class)) {
+                        if (se != null && se.ownerPlayerId == ev.deadId) {
+                            se.detachAll(Dungeon.hero.belongings.backpack);
+                            removedEmber = true;
+                        }
+                    }
+                    if (removedEmber) {
+                        persistGuestHeroAfterDeathChange();
+                    }
+                }
                 if (ev.deadId == selfPlayerId()) {
                     localAltarFailures = ev.failures;
                     if (ev.permanent) {
@@ -16488,6 +16554,11 @@ public class Mp {
         pendingGuestGrants.offer(gp);
     }
 
+    /** 该死者的祭坛仪式已永久失败：魂火应被清理，不能再被拾取。 */
+    public boolean isAltarDeadPermanent(int deadId) {
+        return altarPermanentDeadIds.contains(deadId);
+    }
+
     private void applyPickupGrant(PickupGrantPayload gp) {
         if (Dungeon.hero == null || Dungeon.level == null) return;
         if (!(ShatteredPixelDungeon.scene() instanceof GameScene)
@@ -16498,6 +16569,12 @@ public class Mp {
         Item item = BigSync.deserializeItem(gp.item);
         if (item == null) {
             syncWarn("grant item restore failed seq=%d", gp.seq);
+            return;
+        }
+        if (item instanceof SoulEmber && isAltarDeadPermanent(((SoulEmber) item).ownerPlayerId)) {
+            // 魂火对应的仪式已永久失败：丢弃这次迟到的拾取授权。
+            syncLog("stale permanent soul ember grant dropped owner=%d",
+                    ((SoulEmber) item).ownerPlayerId);
             return;
         }
         if (item.doPickUp(Dungeon.hero, Dungeon.hero.pos)) {
@@ -16615,12 +16692,6 @@ public class Mp {
             } else {
                 denyPickup(pp, req.seq);
             }
-            return;
-        }
-        // 魂火已归位在祭坛中心：仪式期间不允许队友再把它捡走（否则仪式被打断）。
-        if (matched instanceof com.shatteredpixel.shatteredpixeldungeon.items.quest.SoulEmber
-                && isAltarEmberLocked(req.depth, req.branch, req.pos)) {
-            denyPickup(pp, req.seq);
             return;
         }
         // 队伍份额：原物品继续留在原地，领取者获得一份私有复制品；
