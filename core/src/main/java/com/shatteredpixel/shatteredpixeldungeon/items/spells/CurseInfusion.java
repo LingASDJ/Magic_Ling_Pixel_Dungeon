@@ -68,6 +68,10 @@ public class CurseInfusion extends InventorySpell {
 		Sample.INSTANCE.play(Assets.Sounds.CURSED);
 
 		item.cursed = true;
+		// 使用诅咒菱晶是主动行为，物品被诅咒的事实应当立刻对玩家可见。
+		// 魔剑士的飞刀等物品不会经过普通生成流程，cursedKnown 可能仍为 false，
+		// 导致诅咒已生效但名称/图标/描述都不显示。
+		item.cursedKnown = true;
 
 		if (item instanceof MeleeWeapon || item instanceof SpiritBow || item instanceof MissileWeapon) {
 			Weapon w = (Weapon) item;
