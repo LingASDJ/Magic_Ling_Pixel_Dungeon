@@ -38,6 +38,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.levels.features.Door;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.TenguDartTrap;
+import com.shatteredpixel.shatteredpixeldungeon.levels.traps.tomb.DeadDoorTrap;
 import com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
@@ -84,8 +85,11 @@ public class WandOfBlastWave extends DamageWand {
 		BlastWave.blast(bolt.collisionPos);
 
 		//presses all tiles in the AOE first, with the exception of tengu dart traps
+		//古墓的通道陷阱会把范围内的所有生物传送回死亡晶塔，被冲击波隔空触发会让
+		//击退目标瞬间回到塔旁（看起来就像推开后立刻回到原地），因此同样跳过。
 		for (int i : PathFinder.NEIGHBOURS9){
-			if (!(Dungeon.level.traps.get(bolt.collisionPos+i) instanceof TenguDartTrap)) {
+			if (!(Dungeon.level.traps.get(bolt.collisionPos+i) instanceof TenguDartTrap)
+					&& !(Dungeon.level.traps.get(bolt.collisionPos+i) instanceof DeadDoorTrap)) {
 				Dungeon.level.pressCell(bolt.collisionPos + i);
 			}
 		}
@@ -145,8 +149,9 @@ public class WandOfBlastWave extends DamageWand {
 		}
 
 		if (Actor.findChar(trajectory.path.get(dist)) != null){
+			//被其他生物挡住时只缩短击退距离；只有真正撞到墙体/障碍地形才造成碰撞伤害与麻痹
 			dist--;
-			collided = true;
+			collided = false;
 		}
 
 		if (dist < 0) return;
@@ -161,17 +166,32 @@ public class WandOfBlastWave extends DamageWand {
 
 		Actor.add(new Pushing(ch, ch.pos, newPos, new Callback() {
 			public void call() {
-				if (initialpos != ch.pos || Actor.findChar(newPos) != null) {
-					//something caused movement or added chars before pushing resolved, cancel to be safe.
+				if (initialpos != ch.pos) {
+					//something caused movement before pushing resolved, cancel to be safe.
 					ch.sprite.place(ch.pos);
 					return;
 				}
+				int actualDist = finalDist;
+				int actualPos = newPos;
+				if (Actor.findChar(actualPos) != null) {
+					//击退动画结算前目标格被其他角色占据时，沿弹道就近寻找空闲格，
+					//而不是把已经推出去的角色弹回原位（这会让击退看起来完全无效）。
+					while (actualDist > 0 && Actor.findChar(actualPos) != null) {
+						actualDist--;
+						actualPos = trajectory.path.get(actualDist);
+					}
+					if (actualDist <= 0 || actualPos == ch.pos || Actor.findChar(actualPos) != null) {
+						ch.sprite.place(ch.pos);
+						return;
+					}
+				}
 				int oldPos = ch.pos;
-				ch.pos = newPos;
-				if (finalCollided && ch.isActive()) {
-					ch.damage(Random.NormalIntRange(finalDist, 2*finalDist), new Knockback());
+				ch.pos = actualPos;
+				boolean actualCollided = finalCollided && actualDist == finalDist;
+				if (actualCollided && ch.isActive()) {
+					ch.damage(Random.NormalIntRange(actualDist, 2*actualDist), new Knockback());
 					if (ch.isActive()) {
-						Paralysis.prolong(ch, Paralysis.class, 1 + finalDist/2f);
+						Paralysis.prolong(ch, Paralysis.class, 1 + actualDist/2f);
 					} else if (ch == Dungeon.hero){
 						if (cause instanceof WandOfBlastWave){
 							Badges.validateDeathFromFriendlyMagic();

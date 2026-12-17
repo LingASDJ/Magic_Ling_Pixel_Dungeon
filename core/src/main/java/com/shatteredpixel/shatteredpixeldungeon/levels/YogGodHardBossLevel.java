@@ -295,7 +295,8 @@ public class YogGodHardBossLevel extends Level {
             });
             return false;
         } else if (transition.type == LevelTransition.Type.REGULAR_ENTRANCE
-                && hero.belongings.getItem(Amulet.class) != null) {
+                && hero.belongings.getItem(Amulet.class) != null
+                && hero.buff(AscensionChallenge.class) == null) {
 
             Game.runOnRenderThread(new Callback() {
                 @Override
@@ -321,6 +322,10 @@ public class YogGodHardBossLevel extends Level {
                                 InterlevelScene.curTransition.type = LevelTransition.Type.REGULAR_EXIT;
                                 InterlevelScene.curTransition.centerCell = -1;
                                 Game.switchScene(InterlevelScene.class);
+                            } else {
+                                Buff.affect(hero, AscensionChallenge.class);
+                                Statistics.highestAscent = 25;
+                                YogGodHardBossLevel.super.activateTransition(hero, transition);
                             }
                         }
                     } );
