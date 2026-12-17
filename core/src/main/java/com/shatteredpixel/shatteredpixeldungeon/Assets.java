@@ -582,6 +582,7 @@ public class Assets {
 
 		public static final String FAYINA_0 = "splashes/firedragon/guard_npc_portraits(0).png";
 		public static final String EGRET_0 = "splashes/tombs/egret/egret_portraits(0).png";
+		public static final String NIMBLE_THIEF = "splashes/tombs/nimble_thief_portraits.png";
 		public static final String FAYINA_1 = "splashes/firedragon/guard_npc_portraits(1).png";
 		public static final String FAYINA_2 = "splashes/firedragon/guard_npc_portraits(2).png";
 		public static final String FAYINA_3 = "splashes/firedragon/guard_npc_portraits(3).png";
@@ -858,6 +859,8 @@ public class Assets {
 
 		//NPC
 		public static final String GORE	= "sprites/tumulus/npc/gore.png";
+		public static final String NIMBLE_THIEF	= "sprites/tumulus/nimble_thief.png";
+		public static final String NIMBLE_THIEF_NPC	= "sprites/tumulus/npc/nimble_thief_npc.png";
 
 		public static final String NECRO_ARCHER	= "sprites/tumulus/necro_arbalester.png";
 

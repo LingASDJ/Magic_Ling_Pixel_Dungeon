@@ -198,6 +198,10 @@ public abstract class Mob extends Char {
 	//该敌人死亡时是否实际为英雄提供过经验值。用于“仅在击杀获得经验值时触发”的效果（例如铲子的遗骸）
 	public boolean grantedExpOnDeath = false;
 
+	//非玩家击杀且不需要结算奖励时置为true（例如古墓当铺激光防御）：
+	//死亡时不掉落战利品，也不提供经验值。
+	public boolean suppressDeathRewards = false;
+
 	/** 联机：最后一次造成伤害的访客 peer id（0=本机英雄/环境）。 */
 	public int mpKillerPeerId = 0;
 	/** 联机：对本怪造成过实际伤害的访客 peer id（经验助攻分账）。 */
@@ -1544,7 +1548,7 @@ public abstract class Mob extends Char {
 
 		// 联机：按击杀/助攻/旁观分账。先算本机英雄份额，再给访客发各自的份额。
 		float hostExpMult = 1f;
-		if (alignment == Alignment.ENEMY) {
+		if (alignment == Alignment.ENEMY && !suppressDeathRewards) {
 			hostExpMult = Mp.get().hostMobExpMultiplier(this);
 			Mp.get().awardGuestMobExp(this);
 		}
@@ -1567,26 +1571,28 @@ public abstract class Mob extends Char {
 
 				AscensionChallenge.processEnemyKill(this);
 
-				int exp = hero.lvl <= maxLvl ? EXP : 0;
+				if (!suppressDeathRewards) {
+					int exp = hero.lvl <= maxLvl ? EXP : 0;
 
-				//during ascent, under-levelled enemies grant 10 xp each until level 30
-				// after this enemy kills which reduce the amulet curse still grant 10 effective xp
-				// for the purposes of on-exp effects, see AscensionChallenge.processEnemyKill
-				if (hero.buff(AscensionChallenge.class) != null &&
-						exp == 0 && maxLvl > 0 && EXP > 0 && hero.lvl < Hero.MAX_LEVEL){
-					exp = Math.round(10 * spawningWeight());
-				}
+					//during ascent, under-levelled enemies grant 10 xp each until level 30
+					// after this enemy kills which reduce the amulet curse still grant 10 effective xp
+					// for the purposes of on-exp effects, see AscensionChallenge.processEnemyKill
+					if (hero.buff(AscensionChallenge.class) != null &&
+							exp == 0 && maxLvl > 0 && EXP > 0 && hero.lvl < Hero.MAX_LEVEL){
+						exp = Math.round(10 * spawningWeight());
+					}
 
-				// 多人分账：击杀 1.0 / 助攻 0.8 / 旁观 0.5；Boss 全队满额。
-				exp = Math.round(exp * hostExpMult);
-				if (exp > 0) {
-					hero.sprite.showStatus(CharSprite.POSITIVE, Messages.get(this, "exp", exp));
-					grantedExpOnDeath = true;
-				}
-				hero.earnExp(exp, getClass());
+					// 多人分账：击杀 1.0 / 助攻 0.8 / 旁观 0.5；Boss 全队满额。
+					exp = Math.round(exp * hostExpMult);
+					if (exp > 0) {
+						hero.sprite.showStatus(CharSprite.POSITIVE, Messages.get(this, "exp", exp));
+						grantedExpOnDeath = true;
+					}
+					hero.earnExp(exp, getClass());
 
-				if (hostExpMult > 0 && hero.subClass == HeroSubClass.MONK) {
-					Buff.affect(hero, MonkEnergy.class).gainEnergy(this);
+					if (hostExpMult > 0 && hero.subClass == HeroSubClass.MONK) {
+						Buff.affect(hero, MonkEnergy.class).gainEnergy(this);
+					}
 				}
 			}
 		}
@@ -1615,7 +1621,7 @@ public abstract class Mob extends Char {
 		}
 		DemonicWillTracker.trySpreadFrom(this);
 		// 在super.die()前读取，此时伏击状态和本次伤害的溢出值仍然有效。
-		if (alignment == Alignment.ENEMY) {
+		if (alignment == Alignment.ENEMY && !suppressDeathRewards) {
 			Talent.onAmbushKill(
 					Dungeon.hero,
 					this,
@@ -1650,9 +1656,9 @@ public abstract class Mob extends Char {
 			}
 		}
 
-		if (Dungeon.level.feeling == Level.Feeling.SKYCITY && alignment == Alignment.ENEMY) {
+		if (Dungeon.level.feeling == Level.Feeling.SKYCITY && alignment == Alignment.ENEMY && !suppressDeathRewards) {
 			rollToDropLoot();
-		} else if (alignment == Alignment.ENEMY) {
+		} else if (alignment == Alignment.ENEMY && !suppressDeathRewards) {
 			rollToDropLoot();
 
 			if (phantomKiller != null) {
@@ -1736,6 +1742,10 @@ public abstract class Mob extends Char {
 	}
 
 	public void rollToDropLoot(){
+
+		if (suppressDeathRewards) {
+			return;
+		}
 
 		if (lanterfireactive && hero.lanterfire <= 25) {
 			return;
