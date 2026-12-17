@@ -56,6 +56,8 @@ public class SwordMoves {
     public static final int MOON_MAX_DAMAGE = 36;
     public static final int MOON_MIN_WILL_MULT = 1;
     public static final int MOON_MAX_WILL_MULT = 3;
+    /// 月牙命中后额外获得的剑意
+    public static final int MOON_HIT_WILL_GAIN = 3;
 
     public static final int MIO_MIN_DAMAGE = 20;
     public static final int MIO_MAX_DAMAGE = 50;
@@ -267,9 +269,11 @@ public class SwordMoves {
         boolean ultimate = isUltimate(hero);
 
         boolean consumeWill = index != INSIGHT && index != PARRY;
+        // 本次施放实际消耗的剑意，月牙命中后需要原样返还
+        float spentWill = 0f;
         // 识破、振刀只消耗魔力，不消耗剑意
         if (!ultimate && consumeWill) {
-            willBuff.spendAll();
+            spentWill = willBuff.spendAll();
         }
 
         boolean refreshedMio = false;
@@ -281,7 +285,7 @@ public class SwordMoves {
                 castParry(hero, mp, ultimate);
                 break;
             case MOON:
-                castMoon(hero, mp, ultimate, will, cell);
+                castMoon(hero, mp, ultimate, will, spentWill, cell);
                 break;
             case MIO:
                 refreshedMio = castMio(hero, mp, ultimate, will, cell);
@@ -341,15 +345,22 @@ public class SwordMoves {
         return 0;
     }
 
-    private static int castMoon(Hero hero, MagicPower mp, boolean ultimate, int will, int cell) {
+    private static int castMoon(Hero hero, MagicPower mp, boolean ultimate, int will, float spentWill, int cell) {
         int dmg = Random.NormalIntRange(moonMinDamage(will), moonMaxDamage(will));
         Char target = firstEnemyOnPath(hero, cell);
-        boolean hit = target != null && hero.attack(target, 0f, dmg, 1f, ultimate ? Char.DamageType.REAL : Char.DamageType.PHYSICAL);
+        // 月牙是近战（物理）伤害，奥义时变为真实伤害
+        Char.DamageType type = ultimate ? Char.DamageType.REAL : Char.DamageType.PHYSICAL;
+        boolean hit = target != null && hero.attack(target, 0f, dmg, 1f, type);
         // 攻击流程会消耗剑意，所以魔力消耗在攻击后结算，
         // 否则本次消耗魔力获得的剑意会被这次剑招攻击再次消耗。
         mp.usedMagic(manaCost(MOON), false);
 
         if (hit) {
+            // 月牙命中：返还本次施放消耗的剑意，并额外获得3点剑意
+            SwordWill willBuff = hero.buff(SwordWill.class);
+            if (willBuff != null) {
+                willBuff.addWill(spentWill + MOON_HIT_WILL_GAIN);
+            }
             Splash.at(target.pos, 0x9BD9FF, 6);
             if (ultimate) {
                 GLog.i(Messages.get(SwordMoves.class, "moon_true_damage"));
