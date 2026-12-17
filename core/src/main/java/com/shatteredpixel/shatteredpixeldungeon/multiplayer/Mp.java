@@ -12627,7 +12627,7 @@ public class Mp {
         if (!(level instanceof RegularLevel)) return null;
         for (com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room r
                 : ((RegularLevel) level).rooms()) {
-            if (r instanceof ShopRoom) return (ShopRoom) r;
+            if (r instanceof ShopRoom && ((ShopRoom) r).hasAltarRoom()) return (ShopRoom) r;
         }
         return null;
     }
