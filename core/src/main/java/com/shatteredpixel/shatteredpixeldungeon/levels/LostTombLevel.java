@@ -132,6 +132,8 @@ public class LostTombLevel extends RegularLevel {
                 return Messages.get(LostTombLevel.class, "high_grass_name");
             case Terrain.WATER:
                 return Messages.get(LostTombLevel.class, "water_name");
+            case Terrain.BOOKSHELF:
+                return Messages.get(LostTombLevel.class, "bookshelf_name");
             default:
                 return super.tileName( tile );
         }
