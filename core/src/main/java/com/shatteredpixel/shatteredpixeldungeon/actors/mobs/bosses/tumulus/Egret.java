@@ -25,6 +25,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tumulus.Wisp;
 import com.shatteredpixel.shatteredpixeldungeon.effects.CellEmitter;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Splash;
+import com.shatteredpixel.shatteredpixeldungeon.items.KingsCrown;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfTeleportation;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfBlastWave;
 import com.shatteredpixel.shatteredpixeldungeon.levels.tomb.PalePalaceBossLevel;
@@ -279,6 +280,9 @@ public class Egret extends Boss implements DeathListener {
         }
         Dungeon.level.unseal();
         GameScene.bossSlain();
+
+        //TODO 临时掉落
+        Dungeon.level.drop(new KingsCrown(), pos).sprite.drop();
     }
 
     @Override

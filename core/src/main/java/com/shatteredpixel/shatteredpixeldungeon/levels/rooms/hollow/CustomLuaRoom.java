@@ -187,10 +187,29 @@ public abstract class CustomLuaRoom extends ConnectionRoom {
                 }
             }
 
+            // 自定义地图的外圈必须是实体墙，避免地图里的水/裂隙等边界地形
+            // 覆盖相邻房间共享的墙体，或形成破坏其他区域的通道。
+            // 连接门的位置会在 RegularPainter.paintDoors 中统一改写为门地形。
+            for (int x = left; x <= right; x++) {
+                sealBoundary(level, x + top * level.width());
+                sealBoundary(level, x + bottom * level.width());
+            }
+            for (int y = top; y <= bottom; y++) {
+                sealBoundary(level, left + y * level.width());
+                sealBoundary(level, right + y * level.width());
+            }
+
             for (Door door : connected.values()) {
                 door.set(  Door.Type.REGULAR );
             }
 
+        }
+
+        private static void sealBoundary(Level level, int cell) {
+            int terrain = level.map[cell];
+            if ((Terrain.flags[terrain] & Terrain.SOLID) == 0) {
+                level.map[cell] = WALL;
+            }
         }
     }
 

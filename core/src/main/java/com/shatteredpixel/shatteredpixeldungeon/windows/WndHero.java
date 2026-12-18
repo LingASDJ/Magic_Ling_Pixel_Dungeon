@@ -42,6 +42,8 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ElementalBuff.Eleme
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Hunger;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MagicGirlDebuff.MagicGirlDebuff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spellsoword.MagicPower;
 import com.shatteredpixel.shatteredpixeldungeon.custom.ch.GameTracker;
 import com.shatteredpixel.shatteredpixeldungeon.custom.messages.M;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
@@ -394,6 +396,14 @@ public class WndHero extends WndTabbed {
 			if(lanterfireactive){
 				RestatSlot( Messages.get(this, "lanterfire"), (double)(hero.lanterfire) + "/" + 100 );
 			}
+
+			MagicPower mp = Dungeon.hero.buff(MagicPower.class);
+			if(mp != null){
+				if(Dungeon.hero.heroClass == HeroClass.SPELLSWORD){
+					statSlot( Messages.get(this, "magicpower"), (double)(mp.getMagic()) + "/" + mp.maxMagic() );
+				}
+			}
+
 
 			pos += GAP;
 

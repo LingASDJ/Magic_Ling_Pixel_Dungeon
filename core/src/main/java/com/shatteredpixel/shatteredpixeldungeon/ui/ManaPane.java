@@ -11,51 +11,48 @@ import com.watabou.noosa.ui.Component;
 import com.watabou.utils.ColorMath;
 
 /**
- * 左侧的竖直魔力面板。
+ * 魔力面板（水平朝向）。
  *
- * <p>由两张图组成：</p>
+ * <p>整体是把原来的竖直面板顺时针旋转 90° 得到：</p>
  * <ul>
- *   <li>{@code interfaces/mana_pane.png}：左边固定的外框，不随魔力变化；</li>
- *   <li>{@code interfaces/mana_bar.png}：右边那根魔力条，按「当前/上限」从上往下缩放，底部固定。</li>
+ *   <li>{@code interfaces/mana_pane.png} 左侧外框旋转后成为顶部的横向边框；</li>
+ *   <li>{@code interfaces/mana_pane.png} 右侧的魔力条旋转后成为下方的横向魔力条，
+ *       按「当前/上限」从左向右缩放；</li>
+ *   <li>数值逐位横排在边框和魔力条之间，每个字符都有深色投影。</li>
  * </ul>
  *
- * <p>数值与 {@link MagicPower} 绑定，逐位竖排叠在两根条之间，
- * 每个字符都有深色投影，立体又清晰。</p>
+ * <p>由 GameScene 放在状态栏的饥饿条（hg）下方。</p>
  */
 public class ManaPane extends Component {
 
-    /** 面板尺寸 */
-    public static final int PANE_W = 32;
-    public static final int PANE_H = 48;
+    /** 面板尺寸（原竖直 32×48 顺时针旋转 90° 后为 48×32，这里去掉右侧留白） */
+    public static final int PANE_W = 48;
+    public static final int PANE_H = 20;
 
-    /** 最多显示的字符数，够放 999/999 */
-    private static final int MAX_CHARS = 8;
-    /** 竖排时每个字符占的高度 */
-    private static final int LINE_STEP = 8;
+    /** 魔力条在面板里的位置：旋转后横条从 x+5 到 x+46、y+16 到 y+20 */
+    public static final float BAR_X = 4f;
+    public static final float BAR_Y = 1f;
 
-    /** 外框在面板里的位置 */
-    private static final int FRAME_X = 0;
-    private static final int FRAME_Y = 0;
+    /** 数字带：位于边框(6px)和魔力条(16px)之间 */
+    private static final float TEXT_BAND_TOP = 2f;
+    private static final float TEXT_BAND_H = 2f;
 
-    /** 魔力条在面板里的位置：和底图里右条的实际位置对齐 */
-    private static final float BAR_X = 1f;
-    private static final float BAR_Y = 2f;
-
-    /** 数字所在的横向位置（外框和魔力条之间的空隙） */
-    private static final float TEXT_X = 8f;
+    /** 最多显示的字符数 */
+    private static final int MAX_CHARS = 10;
+    /** 相邻字符的间距 */
+    private static final float TEXT_SPACING = 1f;
 
     /** 正常数字颜色 */
     private static final int NORMAL_TEXT = 0xECFAFF;
     /** 低魔力闪烁时的深蓝色 */
     private static final int LOW_MANA_TEXT = 0x14D4E3;
 
-    /** 固定不动的外框 */
+    /** 固定不动的外框（竖直 6×48，旋转后为顶部 48×6 的横条） */
     private Image frame;
-    /** 随魔力缩放的条 */
+    /** 随魔力缩放的魔力条（竖直 4×41，旋转后为 41×4 的横条） */
     private Image bar;
 
     private BitmapText[] digits;
-    private BitmapText[] shadows;
 
     private String shown = "";
 
@@ -66,25 +63,21 @@ public class ManaPane extends Component {
     protected void createChildren() {
         //注意：createChildren() 在 Component 构造器里就被调用，
         //此时子类字段还没初始化，所以数组必须在这里创建
-        frame = new Image(Assets.Interfaces.MANA_PANE,0,0,6,48);
+
+        // 竖向外框 6×48：顺时针转 90° 后变成顶部 48×6 的横条
+        frame = new Image(Assets.Interfaces.MANA_PANE, 0, 0, 6, 48);
+        frame.angle = 90f;
         add(frame);
 
-        //只切出右条本身的像素范围（x16-19, y2-42），不要把上下空白也算进去，
-        //否则缩放锚点会落在空白底边上，低魔力时条会整体偏移
-        bar = new Image(Assets.Interfaces.MANA_PANE,16,2,4,41);
-        //缩放锚点放在条的真实底边：顶部往下缩、底部固定
+        // 魔力条：只切出右条本身的像素范围（x16-19, y2-42），不要把上下空白也算进去
+        bar = new Image(Assets.Interfaces.MANA_PANE, 16, 2, 4, 41);
+        bar.angle = 90f;
+        // 旋转 90° 后，原来条的底边在左侧：缩放锚点取条的底边，从左往右增长
         bar.origin.set(0f, bar.height);
         add(bar);
 
         digits = new BitmapText[MAX_CHARS];
-        shadows = new BitmapText[MAX_CHARS];
         for (int i = 0; i < MAX_CHARS; i++) {
-            shadows[i] = new BitmapText(PixelScene.pixelFont);
-            shadows[i].hardlight(0x0E1E33);
-            shadows[i].alpha(0.9f);
-            shadows[i].visible = false;
-            add(shadows[i]);
-
             digits[i] = new BitmapText(PixelScene.pixelFont);
             digits[i].hardlight(0xECFAFF);
             digits[i].alpha(0.98f);
@@ -98,13 +91,16 @@ public class ManaPane extends Component {
     @Override
     protected void layout() {
         if (frame != null) {
-            frame.x = x + FRAME_X;
-            frame.y = y + FRAME_Y;
+            // 原竖直外框(6×48)顺时针转 90° 后，占 x..x+48, y..y+6
+            frame.angle = 90f;
+            frame.x = x + PANE_W;
+            frame.y = y;
         }
         if (bar != null) {
-            //位置固定，缩放由 origin（底边）负责，避免低魔力时错位
+            // 旋转后魔力条从 x+BAR_X 到 x+BAR_X+41、y+BAR_Y 到 y+BAR_Y+4
+            bar.angle = 90f;
             bar.x = x + BAR_X;
-            bar.y = y + BAR_Y;
+            bar.y = y + BAR_Y - bar.height;
         }
         if (shown != null && !shown.isEmpty()) {
             layoutDigits(shown);
@@ -125,11 +121,11 @@ public class ManaPane extends Component {
         int current = (int)magic.getMagic();
         int max = magic.maxMagic();
 
-        //只缩放右边的条：满值时 1，没魔力时 0。origin 在底边，所以底部固定、只缩顶部
+        //只缩放魔力条：满值时 1，没魔力时 0。旋转后锚点在左侧，从左往右增长
         float ratio = max <= 0 ? 0f : Math.max(0f, Math.min(1f, (float)current / max));
         bar.scale.set(1f, ratio);
-        bar.x = x + BAR_X;
-        bar.y = y + BAR_Y;
+        bar.x = x + 5f;
+        bar.y = y + BAR_Y - bar.height;
         bar.visible = ratio > 0f;
 
         String text = current + "/" + max;
@@ -141,7 +137,7 @@ public class ManaPane extends Component {
         //魔力低于 16% 时数字深蓝闪烁，提醒快没魔力了
         if (ratio < 0.16f) {
             blinkTime += Game.elapsed;
-            //角速度 4 → 约 1.6 秒一个来回，比之前慢一半
+            //角速度 4 → 约 1.6 秒一个来回
             float pulse = (float)(0.5 + 0.5 * Math.sin(blinkTime * 4f));
             int color = ColorMath.interpolate(NORMAL_TEXT, LOW_MANA_TEXT, pulse);
             for (int i = 0; i < MAX_CHARS; i++) {
@@ -155,34 +151,46 @@ public class ManaPane extends Component {
         }
     }
 
-    /** 把「当前/上限」逐位竖排到面板上，每个字符带一层深色投影 */
+    /** 把「当前/上限」逐位横排在边框和魔力条之间，每个字符带一层深色投影 */
     private void layoutDigits(String text) {
         int n = Math.min(text.length(), MAX_CHARS);
-        //字符多的时候压缩行距，避免超出面板高度
-        float step = Math.min(LINE_STEP, (PANE_H - 4f) / Math.max(1, n));
-        float total = n * step - 2;
-        float y0 = (PANE_H - total) / 2f;
+
+        float base = PixelScene.align(0.5f);
+
+        float total = 0f;
+        float maxH = 0f;
+        for (int i = 0; i < n; i++) {
+            String ch = String.valueOf(text.charAt(i));
+            digits[i].text(ch);
+            digits[i].measure();
+            digits[i].scale.set(base);
+            total += digits[i].width;
+            if (i < n - 1) total += TEXT_SPACING;
+            maxH = Math.max(maxH, digits[i].height);
+        }
+
+        //太宽时整体缩小，尽量放进面板
+        float fit = base;
+        float avail = PANE_W - 4f;
+        if (total * base > avail) {
+            fit = avail / total;
+        }
+
+        float startX = x + 5f;
+        float ty = y + TEXT_BAND_TOP + (TEXT_BAND_H - maxH * fit) / 2f;
+        float cur = startX;
 
         for (int i = 0; i < MAX_CHARS; i++) {
             if (i < n) {
-                String ch = String.valueOf(text.charAt(i));
-
                 digits[i].visible = true;
-                digits[i].text(ch);
-                digits[i].measure();
-                digits[i].x = x + TEXT_X;
-                digits[i].y = y + y0 + i * step;
+                digits[i].scale.set(fit);
+                digits[i].x = cur;
+                digits[i].y = ty;
+                digits[i].alpha(0.75f);
                 PixelScene.align(digits[i]);
-
-                shadows[i].visible = true;
-                shadows[i].text(ch);
-                shadows[i].measure();
-                shadows[i].x = digits[i].x + 1;
-                shadows[i].y = digits[i].y + 1;
-                PixelScene.align(shadows[i]);
+                cur += (digits[i].width + TEXT_SPACING) * fit;
             } else {
                 digits[i].visible = false;
-                shadows[i].visible = false;
             }
         }
     }

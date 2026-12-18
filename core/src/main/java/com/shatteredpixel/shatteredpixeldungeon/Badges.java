@@ -39,6 +39,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.bags.PotionBandolier;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.ScrollHolder;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.VelvetPouch;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
+import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.shatteredpixel.shatteredpixeldungeon.utils.PreviewMode;
@@ -1385,6 +1386,11 @@ public class Badges {
 	private static void displayBadge( Badge badge ) {
 
 		if (silentValidation || PreviewMode.active()) {
+			return;
+		}
+
+		// 演示世界不弹徽章提醒（也不会真正解锁/写入真实存档）
+		if (GameScene.demoMode) {
 			return;
 		}
 

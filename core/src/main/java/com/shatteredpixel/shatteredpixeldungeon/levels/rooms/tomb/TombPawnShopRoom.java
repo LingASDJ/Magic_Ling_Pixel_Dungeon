@@ -33,7 +33,7 @@ package com.shatteredpixel.shatteredpixeldungeon.levels.rooms.tomb;
  import com.shatteredpixel.shatteredpixeldungeon.Statistics;
  import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Belongings;
  import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
- import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.tomb.Gore;
+ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.tomb.NimbleThiefNPC;
  import com.shatteredpixel.shatteredpixeldungeon.items.Ankh;
  import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
  import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
@@ -91,7 +91,7 @@ package com.shatteredpixel.shatteredpixeldungeon.levels.rooms.tomb;
  import java.util.HashMap;
  import java.util.List;
  import java.util.stream.Collectors;
-public class DemonShopRoom extends CustomLuaRoom.FullLuaCustomRoom {
+public class TombPawnShopRoom extends CustomLuaRoom.FullLuaCustomRoom {
     protected ArrayList<Item> itemsToSpawn;
     {
         width = 15;
@@ -101,6 +101,8 @@ public class DemonShopRoom extends CustomLuaRoom.FullLuaCustomRoom {
     @Override
     public void paint(Level level) {
         super.paint(level);
+        // 将四个角落内侧的墙体改为书架：保留角落水域，烧毁书架后可进入其中
+        paintCornerBookshelves(level);
         // 初始化并生成商品列表，限制最大40个商品
         if (itemsToSpawn == null){
             itemsToSpawn = generateItems();
@@ -109,8 +111,21 @@ public class DemonShopRoom extends CustomLuaRoom.FullLuaCustomRoom {
         while (itemsToSpawn.size() > 40) {
             itemsToSpawn.remove(itemsToSpawn.size() - 1);
         }
-        // 放置恶魔商店NPC
-        placeDemonShopkeeper(level);
+        // 补足商品数量，确保房间内每一个PEDESTAL都摆有商品
+        int pedestalCount = 0;
+        for (Point p : getPoints()) {
+            if (level.map[level.pointToCell(p)] == Terrain.PEDESTAL) {
+                pedestalCount++;
+            }
+        }
+        if (itemsToSpawn.size() < pedestalCount) {
+            while (itemsToSpawn.size() < pedestalCount) {
+                itemsToSpawn.add(fillPedestalItem());
+            }
+            Random.shuffle(itemsToSpawn);
+        }
+        // 放置古墓当铺商人（飞贼NPC形态）
+        placeShopkeeper(level);
         // 在基座及基座附近摆放所有商品
         placePedestalItems(level);
         // 设置房间门为普通门
@@ -118,10 +133,38 @@ public class DemonShopRoom extends CustomLuaRoom.FullLuaCustomRoom {
             door.set(Door.Type.REGULAR);
         }
     }
-    // 放置恶魔商店NPC
-    protected void placeDemonShopkeeper( Level level ) {
+    /**
+     * 将房间四个角内侧的墙体替换为书架，保留角落里的水域。
+     * 外圈边界墙保持不变，避免破坏房间与相邻区域的隔离；
+     * 玩家烧毁这些书架后即可进入四个角落的水域。
+     */
+    private void paintCornerBookshelves(Level level) {
+        for (int dx = 0; dx < 5; dx++) {
+            for (int dy = 0; dy < 5; dy++) {
+                replaceWallWithBookshelf(level, left + dx, top + dy);
+                replaceWallWithBookshelf(level, right - dx, top + dy);
+                replaceWallWithBookshelf(level, left + dx, bottom - dy);
+                replaceWallWithBookshelf(level, right - dx, bottom - dy);
+            }
+        }
+    }
+
+    private void replaceWallWithBookshelf(Level level, int x, int y) {
+        //保留房间外圈边界墙
+        if (x <= left || x >= right || y <= top || y >= bottom) {
+            return;
+        }
+        int cell = x + y * level.width();
+        int terrain = level.map[cell];
+        if (terrain == Terrain.WALL || terrain == Terrain.WALL_DECO) {
+            level.map[cell] = Terrain.BOOKSHELF;
+        }
+    }
+
+    // 放置古墓当铺商人：飞贼NPC形态
+    protected void placeShopkeeper( Level level ) {
         int shopPos = (top + 7) * level.width() + left +7;
-        Mob n = new Gore();
+        Mob n = new NimbleThiefNPC();
         n.pos = shopPos;
         level.mobs.add(n);
     }
@@ -181,9 +224,25 @@ public class DemonShopRoom extends CustomLuaRoom.FullLuaCustomRoom {
         }
         // 异常捕获：防止物品摆放失败
         if (!itemsToSpawn.isEmpty()){
-            ShatteredPixelDungeon.reportException(new RuntimeException("DemonShop failed to place all items!"));
+            ShatteredPixelDungeon.reportException(new RuntimeException("TombPawnShop failed to place all items!"));
         }
     }
+    /**
+     * 当生成的商品不足以铺满全部基座时，用来补位的基础商品。
+     */
+    private static Item fillPedestalItem() {
+        switch (Random.Int(4)) {
+            case 0:
+                return Generator.randomUsingDefaults(Generator.Category.POTION);
+            case 1:
+                return Generator.randomUsingDefaults(Generator.Category.SCROLL);
+            case 2:
+                return new SmallRation();
+            default:
+                return new Torch();
+        }
+    }
+
     // 复刻原版商店商品生成逻辑
     protected static ArrayList<Item> generateItems() {
         ArrayList<Item> itemsToSpawn = new ArrayList<>();

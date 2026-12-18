@@ -11,6 +11,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Invisibility;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LockedFloor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LostSoul;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Sleep;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.SoulLossTracker;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tumulus.Aggregatus;
@@ -96,6 +97,7 @@ public class LichKing extends Boss {
         initBaseStatus(ATTACK_MIN, ATTACK_MAX, ACCURACY, EVASION, HEALTH, ARMOR_MIN, ARMOR_MAX);
         initStatus(0);
         spriteClass = LichKingSprite.class;
+        immunities.add(Sleep.class);
     }
 
     // ====================== 状态 ======================

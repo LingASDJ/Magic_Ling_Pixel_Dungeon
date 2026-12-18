@@ -416,7 +416,7 @@ public class Assets {
 		public static final String HALLS_BOSS   = "music/boss/Boss5.ogg";
 
 		public static final String WEIGHTLESS    = "music/weightless.ogg";
-		public static final String TOMB_CACHE = "music/tomb/tomb_cache.mp3";
+		public static final String TOMB_REACH = "music/tomb/tomb.mp3";
 
         public static final String NBPL = "music/nbpl.ogg";
         public static final String THEME_FINALE = "music/theme_finale.ogg";
@@ -581,6 +581,7 @@ public class Assets {
 
 		public static final String FAYINA_0 = "splashes/firedragon/guard_npc_portraits(0).png";
 		public static final String EGRET_0 = "splashes/tombs/egret/egret_portraits(0).png";
+		public static final String NIMBLE_THIEF = "splashes/tombs/nimble_thief_portraits.png";
 		public static final String FAYINA_1 = "splashes/firedragon/guard_npc_portraits(1).png";
 		public static final String FAYINA_2 = "splashes/firedragon/guard_npc_portraits(2).png";
 		public static final String FAYINA_3 = "splashes/firedragon/guard_npc_portraits(3).png";
@@ -704,6 +705,8 @@ public class Assets {
 		public static final String GOLD_CRAB	   = "sprites/gold/crab.png";
 		public static final String GOLD_GNOLL	   = "sprites/gold/gnoll.png";
 		public static final String GIANT_WORM      = "sprites/gold/giant_worm.png";
+
+
 		public static final String HEROGNOLLOLD    = "sprites/gold/tribesman_old.png";
 		public static final String MAYFLY          = "sprites/gold/mayfly.png";
 		public static final String PRISONER        = "sprites/gold/prisoner.png";
@@ -717,6 +720,7 @@ public class Assets {
 
 
 		//NPCS
+		public static final String STELE      = "sprites/npc/far_frontier_stele.png";
 		public static final String KEEPERKING	= "sprites/npc/ShopKing.png";
 
 		public static final String DOGMUSIC		= "sprites/npc/ken_chan.png";
@@ -854,6 +858,8 @@ public class Assets {
 
 		//NPC
 		public static final String GORE	= "sprites/tumulus/npc/gore.png";
+		public static final String NIMBLE_THIEF	= "sprites/tumulus/nimble_thief.png";
+		public static final String NIMBLE_THIEF_NPC	= "sprites/tumulus/npc/nimble_thief_npc.png";
 
 		public static final String NECRO_ARCHER	= "sprites/tumulus/necro_arbalester.png";
 

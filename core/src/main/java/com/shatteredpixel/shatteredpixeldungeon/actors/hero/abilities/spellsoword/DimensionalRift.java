@@ -9,6 +9,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ArmorAbility;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.NPC;
+import com.shatteredpixel.shatteredpixeldungeon.effects.DimensionalRiftFx;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Splash;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfBlastWave;
@@ -37,6 +38,9 @@ public class DimensionalRift extends ArmorAbility {
     protected void activate(ClassArmor armor, Hero hero, Integer target) {
         if (target == null) return;
 
+        // 传送前的起点，用于播放空间撕裂特效
+        int origin = hero.pos;
+
         int swift = hero.pointsInTalent(Talent.SWIFT_RIFT);
         float coef = 2f + 0.5f * swift;
         int maxDist = Math.max(2, Math.round(hero.speed() * coef));
@@ -63,24 +67,46 @@ public class DimensionalRift extends ArmorAbility {
             }
             if (knockTo >= 0) {
                 occupant.pos = knockTo;
-                occupant.sprite.place(knockTo);
+                if (occupant.sprite != null) {
+                    occupant.sprite.place(knockTo);
+                }
                 Dungeon.level.occupyCell(occupant);
             } else {
                 // NPC、不可移动或无法被击退的单位不能被推开，
-                // 改为英雄自身向后退一格。
+                // 改为英雄自身向后退一格；退无可退则本次释放失败
                 int back = freeAdjacent(dest, hero.pos, hero);
-                dest = back >= 0 ? back : hero.pos;
+                if (back < 0) {
+                    GLog.w(Messages.get(this, "no_target"));
+                    return;
+                }
+                dest = back;
             }
         }
 
         hero.pos = dest;
-        hero.sprite.place(dest);
         Dungeon.level.occupyCell(hero);
         GameScene.updateFog();
+
+        // 强魔裂空：英雄走进起点裂隙、从落点裂隙中出来，
+        // 同时按天赋追加时间气泡与动力蓄能的表现
+        boolean played = DimensionalRiftFx.play(origin, dest,
+                new Ballistica(origin, dest, Ballistica.STOP_CHARS).path,
+                swift, hero.pointsInTalent(Talent.CURVED_RIFT),
+                hero.pointsInTalent(Talent.KINETIC_CHARGE),
+                hero.sprite);
+
+        if (!played) {
+            hero.sprite.place(dest);
+        }
+
         Splash.at(hero.pos, 0x8A6BFF, 10);
 
         int bubble = 1 + hero.pointsInTalent(Talent.CURVED_RIFT);
-        Buff.affect(hero, Swiftthistle.TimeBubble.class).reset(bubble);
+        //已有更长的气泡时不要把它覆盖成更短
+        Swiftthistle.TimeBubble existing = hero.buff(Swiftthistle.TimeBubble.class);
+        if (existing == null || existing.left() < bubble) {
+            Buff.affect(hero, Swiftthistle.TimeBubble.class).reset(bubble);
+        }
 
         Invisibility.dispel();
         armor.charge -= chargeUse(hero);
