@@ -604,6 +604,9 @@ public class Hero extends Char {
 	 */
 	public static Object lastDeathCause = null;
 
+	/** 是否已经走过 Hero.reallyDie 的完整死亡结算（掉落/GameOver/删档），防止失败兜底重复执行。 */
+	public boolean deathFinalized = false;
+
 	public Hero() {
 		super();
 
@@ -614,9 +617,12 @@ public class Hero extends Char {
 
 		visibleEnemies = new ArrayList<>();
 		lastDeathCause = null;
+		deathFinalized = false;
 	}
 
 	public static void reallyDie( Object cause ) {
+
+		if (hero != null) hero.deathFinalized = true;
 
 		int length = level.length();
 		int[] map = level.map;

@@ -228,6 +228,8 @@ public class Assets {
 		public static final String QliPhothEX_Title  = "interfaces/bosslogo/qliphoth-title-ex.png";
 		public static final String QliPhoth_Title  = "interfaces/bosslogo/qliphoth-title.png";
 		public static final String EGRET_TITLE = "interfaces/bosslogo/egret-title.png";
+		/** BZMDR 开场标题 PNG（赛博故障 PNG，替代原 intro_title 文本；玩家可直接替换此图片）。 */
+		public static final String BZMDR_TITLE = "interfaces/bosslogo/bzmdr-title.png";
 		public static final String EGRET_CLEAR = "interfaces/bosslogo/egret-clear.png";
 		public static final String QliPhoth_Clear  = "interfaces/bosslogo/qliphoth-clear.png";
 
@@ -890,6 +892,7 @@ public class Assets {
 		public static final String NECRO_WARLOCK	= "sprites/tumulus/necro_warlock.png";
 
 		public static final String EGRET	= "sprites/tumulus/boss/egret.png";
+		public static final String BZMDR_BOSS	= "sprites/tumulus/boss/bzmdr_boss.png";
 		public static final String WHITEFLOWER	= "sprites/tumulus/boss/whiteflower.png";
 		public static final String NECRO_WARRIOR	= "sprites/tumulus/boss/necro_warrior.png";
 		public static final String NECRO_PREDATOR	= "sprites/tumulus/boss/necro_predator.png";
