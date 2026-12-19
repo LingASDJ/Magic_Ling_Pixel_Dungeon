@@ -6025,6 +6025,9 @@ public class Mp {
 
     /** 房主进入新档：让旧访客先保存旧英雄，回 WORLD_READY 后再发新世界 STATE（自动跟随）。 */
     private void restartWorldForGuests() {
+        // 换新世界：上一局的祭坛状态/雷击节拍全部作废，避免旧 deadId 的残留状态
+        // 占住新世界的祭品名额或阻断新一轮死亡的魂火生成。
+        clearAltarStates();
         final String msg = Messages.get(Mp.class, "host_new_game_sync");
         status = msg;
         addMpLogLine(msg, MPLOG_WARNING);
@@ -11096,12 +11099,39 @@ public class Mp {
 
     /**
      * 联合对抗中房主死亡时，Actor/Hero 仍需继续推进本层世界。
-     * 只在“房主 + 联合对抗 + 暗影复活流程中”成立，单机行为不变。
+     * 只在“房主 + 联合对抗 + 死亡流程中，且本层还有存活访客”时成立，单机行为不变。
+     *
+     * <p>稳定性约束：</p>
+     * <ul>
+     *   <li>本层没有存活访客时停止推进：否则房主死亡界面里世界会按秒无限空转
+     *       （怪物乱动、回合数一直涨）；</li>
+     *   <li>共享回合期间不由死亡心跳推进（共享回合由访客代理行动/等待驱动，
+     *       房主死亡时 {@code updateCombatMode} 也会直接退出共享回合）；</li>
+     *   <li>房主观战其他层的预览层是静态快照，不推进。</li>
+     * </ul>
      */
     public boolean shouldKeepLocalWorldRunningWhileDead() {
         return role == Role.HOST && isCoopMode() && connected && isInRoom()
                 && localShadowDeathPending
-                && Dungeon.hero != null && !Dungeon.hero.isAlive();
+                && Dungeon.hero != null && !Dungeon.hero.isAlive()
+                && !isCombatShared()
+                && !hostSpectatorPreview()
+                && hostFloorHasLivingGuest();
+    }
+
+    /** 房主当前层是否还有存活的访客（同层、已入局、血量 > 0 且代理未判死、不在观战）。 */
+    private boolean hostFloorHasLivingGuest() {
+        if (Dungeon.level == null) return false;
+        synchronized (peers) {
+            for (Peer p : peers) {
+                if (p.id <= 0 || !p.gotState || p.hp <= 0 || p.proxyDead) continue;
+                if (spectatingPeers.contains(p.id)) continue;
+                if (p.remoteDepth != Dungeon.depth) continue;
+                if (p.remoteBranch >= 0 && p.remoteBranch != Dungeon.branch) continue;
+                return true;
+            }
+        }
+        return false;
     }
 
     /** 本机英雄真实死亡（由 Hero.reallyDie 调用，仅联合对抗生效）。 */
@@ -12164,7 +12194,8 @@ public class Mp {
     private void spawnAltarEmberOnLevel(AltarEventPayload ev, Level level) {
         if (ev == null || level == null) return;
         AltarState prev = altarStates.get(ev.deadId);
-        if (prev != null) return;
+        if (prev != null && !prev.resolved && !prev.permanent) return;
+        if (prev != null) altarStates.remove(ev.deadId);
         if (hasSoulEmberForDeadOnLevel(level, ev.deadId)) return;
         int cell = safeShadowCellOnLevel(level, ev.pos);
         if (cell < 0) {
@@ -12260,14 +12291,19 @@ public class Mp {
             Game.runOnRenderThread(() -> spawnAltarEmber(retry));
             return;
         }
-        // 幂等保护：同一死亡玩家已有一个进行中/已结束的祭坛流程，或本层已有他的魂火，
+        // 幂等保护：同一死亡玩家已有一个“进行中”的祭坛流程，或本层已有他的魂火，
         // 不再重复生成（防止重进/重复请求刷出多颗魂火）。
+        // 已结束（已复活 resolved / 已永久死亡 permanent）的旧条目必须允许被新一轮死亡替换：
+        // 否则同一玩家在同一房主进程内第二次死亡起永远不会再生成魂火（死亡界面卡死）。
         AltarState prevState = altarStates.get(ev.deadId);
-        if (prevState != null) {
-            // 已存在该玩家的祭坛流程（活动/已结束）：忽略重复的魂火生成请求。
-            syncLog("altar ember spawn ignored (existing state) dead=%d permanent=%s resolved=%s",
-                    ev.deadId, prevState.permanent, prevState.resolved);
+        if (prevState != null && !prevState.resolved && !prevState.permanent) {
+            syncLog("altar ember spawn ignored (active state) dead=%d", ev.deadId);
             return;
+        }
+        if (prevState != null) {
+            altarStates.remove(ev.deadId);
+            syncLog("altar ember spawn replaces finished state dead=%d resolved=%s permanent=%s",
+                    ev.deadId, prevState.resolved, prevState.permanent);
         }
         if (hasSoulEmberForDead(ev.deadId)) {
             syncLog("altar ember already exists dead=%d; ignore duplicate request", ev.deadId);
@@ -12372,6 +12408,11 @@ public class Mp {
             return;
         }
         AltarState st = altarStates.get(ev.deadId);
+        if (st != null && (st.permanent || st.resolved)) {
+            // 上一轮祭坛流程已结束（已复活/永久死亡）：这次拾取属于新一轮死亡，重建状态。
+            altarStates.remove(ev.deadId);
+            st = null;
+        }
         if (st == null) {
             // 房主没看到 ember 生成事件（例如来自其他层主控），只记录基本状态。
             st = new AltarState();
@@ -12381,7 +12422,6 @@ public class Mp {
             st.deathBranch = ev.branch;
             altarStates.put(ev.deadId, st);
         }
-        if (st.permanent || st.resolved) return;
         st.carrierId = ev.carrierId;
         st.emberFloorPos = -1;
         st.emberAtCenter = false;
@@ -12661,6 +12701,47 @@ public class Mp {
         Actor.add(a);
     }
 
+    /** 停掉所有祭坛雷击节拍并清空祭坛状态（换世界/重开时调用）。 */
+    private void clearAltarStates() {
+        synchronized (altarStates) {
+            for (AltarState st : altarStates.values()) {
+                if (st == null) continue;
+                AltarLightningActor a = st.actor;
+                st.actor = null;
+                if (a != null) Actor.remove(a);
+            }
+            altarStates.clear();
+        }
+    }
+
+    /**
+     * 层档切换后自愈：雷击节拍 Actor 只存在于房主内存的 Actor 列表里，
+     * Dungeon.loadLevel / newLevel（换层、掉层、读档）会 Actor.clear() 把它清掉。
+     * 如果仪式已经进入“祭品放齐、正在劈雷”阶段（ankhPlaced），必须把节拍重新补回，
+     * 否则会出现“道具放齐了但不再劈雷、也不复活”的永久卡死。
+     */
+    private void rearmAltarLightningActors() {
+        if (!isHost() || !isCoopMode()) return;
+        synchronized (altarStates) {
+            for (AltarState st : altarStates.values()) {
+                ensureAltarLightningActor(st);
+            }
+        }
+    }
+
+    /** 雷击节拍自愈：仪式已开启（ankhPlaced）但节拍 Actor 不在调度里时重新挂回。 */
+    private void ensureAltarLightningActor(AltarState st) {
+        if (st == null || !isHost() || st.permanent || st.resolved) return;
+        if (!st.ritualActive || !st.ankhPlaced || st.shopDepth == Integer.MIN_VALUE) return;
+        if (st.actor != null && Actor.findById(st.actor.id()) == st.actor
+                && st.actor.deadId == st.deadPlayerId) {
+            return;   // 节拍仍然有效
+        }
+        startAltarActor(st);
+        syncLog("altar lightning actor re-armed dead=%d d=%d b=%d",
+                st.deadPlayerId, st.shopDepth, st.shopBranch);
+    }
+
     /** 祭坛权威端（房主）推进所有祭坛状态：即使房主不在祭坛所在层，也用该层权威层档推进。 */
     private void tickAltar() {
         if (!isHost() || !isCoopMode() || !connected) return;
@@ -12703,6 +12784,8 @@ public class Mp {
                     failAltarRitual(st);
                     continue;
                 }
+                // 自愈：节拍 Actor 被 Actor.clear()（换层/读档）清掉时补回，避免“道具放齐却不劈雷”。
+                ensureAltarLightningActor(st);
                 checkAltarOfferings(st, room, level, st.shopDepth, st.shopBranch);
             } else if (st.carrierId >= 0) {
                 if (isCarrierInAltarRoom(st.carrierId, room, level, st.shopDepth, st.shopBranch)) {
@@ -13969,6 +14052,8 @@ public class Mp {
             if (role == Role.HOST && connected && Dungeon.level == level) {
                 // 换层后旧缓存可能已过期；下次离开该层时按最新层档重新加载。
                 offFloorLevels.clear();
+                // 读档/换层会 Actor.clear() 清掉祭坛雷击节拍：为仍在进行的仪式重新补回节拍。
+                rearmAltarLightningActors();
                 // 联合对抗：把本层关键道具标记为队伍份额（所有人各领一份），
                 // 不再按人数复制物品，避免一层铺出十几堆特殊道具。
                 markCoopPartyLoot(level);
@@ -16866,14 +16951,40 @@ public class Mp {
             list = pendingOffFloorDrops.remove(code);
         }
         if (list == null) return 0;
+        // 排队期间该层层档可能已被更新（楼层主控回写 FLOOR_SYNC / 访客层档上传），
+        // 而访客上传的层档本身就包含它在本地落下的同一件物品，补应用时必须去重。
         for (DropReqPayload req : list) {
-            handleHostDrop(req);
+            handleHostDrop(req, true);
         }
         syncLog("off-floor drops flushed d=%d b=%d count=%d", depth, branch, list.size());
         return list.size();
     }
 
+    /** 指定层某格地面堆里是否已有一件序列化内容与 itemBytes 完全相同的物品。 */
+    private static boolean heapHasSerializedItem(Level level, int pos, byte[] itemBytes) {
+        if (level == null || level.heaps == null || itemBytes == null) return false;
+        if (pos < 0 || pos >= level.length()) return false;
+        Heap heap = level.heaps.get(pos);
+        if (heap == null || heap.items == null) return false;
+        for (Item it : new ArrayList<>(heap.items)) {
+            if (it == null) continue;
+            try {
+                if (java.util.Arrays.equals(BigSync.serializeItem(it), itemBytes)) return true;
+            } catch (Throwable ignored) {
+            }
+        }
+        return false;
+    }
+
     private void handleHostDrop(DropReqPayload req) {
+        handleHostDrop(req, false);
+    }
+
+    /**
+     * @param skipIfAlreadyInLevel true=补应用排队的离层掉落：若目标层档里已经有同一件物品
+     *                            （访客上传的层档已包含其本地掉落），直接跳过，避免重复入账。
+     */
+    private void handleHostDrop(DropReqPayload req, boolean skipIfAlreadyInLevel) {
         if (Dungeon.level == null) return;
         boolean onCurrent = req.depth == Dungeon.depth && req.branch == Dungeon.branch;
         Level targetLevel = onCurrent ? Dungeon.level : authorityLevel(req.depth, req.branch);
@@ -16884,6 +16995,11 @@ public class Mp {
             return;
         }
         if (req.pos < 0 || req.pos >= targetLevel.length()) return;
+        if (skipIfAlreadyInLevel && heapHasSerializedItem(targetLevel, req.pos, req.item)) {
+            syncLog("off-floor drop already present in level; skip duplicate d=%d b=%d pos=%d",
+                    req.depth, req.branch, req.pos);
+            return;
+        }
         Item item = BigSync.deserializeItem(req.item);
         if (item == null) {
             syncWarn("drop restore failed pos=%d", req.pos);
@@ -22424,6 +22540,19 @@ public class Mp {
         multiBattleActive = false;
         // 用本帧的参战结果决定调度分支，避免房主刚进/刚出战斗时还按上一帧
         // 的 hostInBattle 走错分支（会闪一帧组状态或丢访客行动）。
+        // 房主英雄死亡：本机不再担任共享回合权威。共享回合的节拍依赖房主英雄/访客代理
+        // 在 Actor 线程里阻塞等待；房主英雄死亡被移出 Actor 后，hostInBattle=false 的共享
+        // 暂停路径会让 Actor 线程没有任何节流空转（时间暴涨、Actor.idle() 永远为 false）。
+        // 因此房主死亡后直接退回自由模式，存活访客按自由移动继续游戏。
+        boolean hostAliveNow = Dungeon.hero != null && Dungeon.hero.isAlive();
+        if (!hostAliveNow) {
+            bPlayers.clear();
+            if (combatShared) {
+                sharedTurnOwner = -2;
+                hostTurn = false;
+                guestTurn = false;
+            }
+        }
         boolean hostNow = bPlayers.contains(0);
         hostInBattle = hostNow;
         if (hostNow) resetBattlePause();
@@ -27135,7 +27264,34 @@ public class Mp {
      *
      * @param gs 参数。
      */
-    public void tick(GameScene gs) { // skipcq: JAVA-R1000 联机每帧主循环，复杂度高但已实测稳定
+    public void tick(GameScene gs) {
+        // 稳定性兜底：联机子系统里任何未预期异常都不能打断 GameScene.update 的正常渲染/输入
+        // （一处同步代码异常不应让整个游戏卡死/崩溃）。同一错误 5 秒内只记录一次。
+        try {
+            tickInternal(gs);
+        } catch (Throwable t) {
+            reportTickFailure(t);
+        }
+    }
+
+    private long lastTickErrorAt = 0L;
+    private String lastTickErrorMsg = "";
+    private int tickErrorCount = 0;
+
+    private void reportTickFailure(Throwable t) {
+        long now = System.currentTimeMillis();
+        String msg = t == null ? "unknown" : (t.getClass().getSimpleName() + ": " + t.getMessage());
+        tickErrorCount++;
+        if (now - lastTickErrorAt < 5000L && msg.equals(lastTickErrorMsg)) return;
+        lastTickErrorAt = now;
+        lastTickErrorMsg = msg;
+        try {
+            syncWarn("tick failed (#%d): %s", tickErrorCount, msg);
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void tickInternal(GameScene gs) { // skipcq: JAVA-R1000 联机每帧主循环，复杂度高但已实测稳定
         uiHeartbeat();   // 看门狗：渲染线程每帧喂一次
         // 行动线程的世界时间在推进说明怪物/环境阶段没有卡死（共享回合停滞检测用）。
         float actorNow = Actor.now();
