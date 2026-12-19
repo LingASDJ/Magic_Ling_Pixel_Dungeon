@@ -98,6 +98,7 @@ public class Assets {
 		public static final String TOMB_ROAD  = "environment/custom_tiles/palace_aisle.png";
 
 		public static final String TOMB_PALACE = "environment/custom_tiles/palace_apse.png";
+		public static final String TOMB_B_PALACE = "environment/custom_tiles/palace_apse_bzmder.png";
 
 		public static final String CITY_PO  = "environment/custom_tiles/parliament_above.png";
 		public static final String CITY_POX  = "environment/custom_tiles/parliament_before_behind.png";
