@@ -4440,12 +4440,11 @@ public class Hero extends Char {
 				}
 		}
 
-		// 联合对抗魂火祭坛：若没有任何可自动触发的复活道具（花环/创世神之心/祝福十字架），
-		// 才进入魂火复活流程；普通十字架保留在背包里供祭坛使用。
+		// 联合对抗魂火祭坛：只有在没有任何重生道具（不朽花环/创世神之心/祝福或未祝福十字架）时，
+		// 才进入魂火复活流程；持有十字架时按原版处理——花环/创世神之心/祝福十字架自动复活，
+		// 未祝福十字架弹出原版“选择保留物品”复活窗（WndResurrect）。
 		if (Mp.get().isInRoom() && !Dungeon.daily && Mp.get().isAltarReviveAvailable()
-				&& !(ankh instanceof UnlessFlower)
-				&& !(ankh instanceof MIME.GOLD_FIVE)
-				&& !(ankh != null && ankh.isBlessed())) {
+				&& ankh == null) {
 			Actor.fixTime();
 			lastDeathCause = cause;
 			super.die( cause );
