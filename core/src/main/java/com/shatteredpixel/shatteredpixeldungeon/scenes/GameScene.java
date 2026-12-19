@@ -94,6 +94,8 @@ import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.DriedRose;
 import com.shatteredpixel.shatteredpixeldungeon.items.journal.Guidebook;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion;
+import com.shatteredpixel.shatteredpixeldungeon.items.quest.MIME;
+import com.shatteredpixel.shatteredpixeldungeon.items.quest.UnlessFlower;
 import com.shatteredpixel.shatteredpixeldungeon.items.quest.hollow.PacManQuest;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfTeleportation;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.DimensionalSundial;
@@ -2248,24 +2250,22 @@ if (!demoMode) Dungeon.level.playLevelMusic();
 		//re-show WndResurrect if needed
 		// 观战中不要弹死亡界面（否则每次观战层重建都会盖住画面）。
 		if (!demoMode && !Dungeon.hero.isAlive() && !Mp.get().isSpectating()){
-			if (Mp.get().isAltarDeathFlowActive() || Mp.get().isAltarReviveAvailable()) {
-				// 魂火祭坛流程（含死亡后重进恢复的死档）：十字架要留给祭坛，
-				// 不弹 WndResurrect；显示死亡界面
-				//（“观战”按钮可进入观战，退出后回到这里）。
-				gameOver();
+			// 有未祝福十字架时按原版弹出“选择保留物品”复活窗（联机祭坛可用时也一样，
+			// 只有没有任何重生道具/十字架时才进入魂火祭坛死亡界面）。
+			Ankh ankh = null;
+			for (Ankh i : Dungeon.hero.belongings.getAllItems(Ankh.class)){
+				if (!i.isBlessed()
+						&& !(i instanceof UnlessFlower)
+						&& !(i instanceof MIME.GOLD_FIVE)){
+					ankh = i;
+				}
+			}
+			if (ankh != null && GamesInProgress.gameExists(GamesInProgress.curSlot)) {
+				add(new WndResurrect(ankh));
 			} else {
-				//check if hero has an unblessed ankh
-				Ankh ankh = null;
-				for (Ankh i : Dungeon.hero.belongings.getAllItems(Ankh.class)){
-					if (!i.isBlessed()){
-						ankh = i;
-					}
-				}
-				if (ankh != null && GamesInProgress.gameExists(GamesInProgress.curSlot)) {
-					add(new WndResurrect(ankh));
-				} else {
-					gameOver();
-				}
+				// 魂火祭坛流程（含死亡后重进恢复的死档）或普通死亡：显示死亡界面
+				//（祭坛流程下“观战”按钮可进入观战，退出后回到这里）。
+				gameOver();
 			}
 		}
 

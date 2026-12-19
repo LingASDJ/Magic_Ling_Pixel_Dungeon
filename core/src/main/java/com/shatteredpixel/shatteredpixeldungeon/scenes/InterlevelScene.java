@@ -697,6 +697,12 @@ public class InterlevelScene extends PixelScene {
 	}
 	//一个辅助方法，用于让特定在英雄使用未祝福十字架复活会重置的楼层在boss死后变为不重置的楼层（目前用于子层boss战）
 	private boolean shouldResetOnResurrect() {
+		// 联机房间（联合对抗等）：楼层是多人共享的，未祝福十字架复活不能像单人那样
+		// 重新生成一份新楼层（会与队友的楼层/楼层主控状态失去同步），统一走
+		// “本层随机位置复活 + 死亡位置掉失物背包”分支。
+		if (Mp.get().isInRoom() && !Dungeon.daily) {
+			return false;
+		}
 		// BOSS 还活着，仍然执行原有的重置逻辑
 		if (Dungeon.level.locked) {
 			return true;
