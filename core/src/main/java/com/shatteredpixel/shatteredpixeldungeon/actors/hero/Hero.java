@@ -218,7 +218,6 @@ import com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfExperience;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfHealing;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfPurity;
-import com.shatteredpixel.shatteredpixeldungeon.items.potions.elixirs.ElixirOfHoneyedHealing;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.elixirs.ElixirOfMight;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfDivineInspiration;
 import com.shatteredpixel.shatteredpixeldungeon.items.props.ArmorScalesOfBzmdr;
@@ -4390,9 +4389,7 @@ public class Hero extends Char {
 		curAction = null;
 
 		// 先检查复活类道具：有可用的复活道具就先消耗并复活，没有才进入死亡流程。
-		// 优先级：不朽花环 > 创世神之心 > 祝福十字架；
-		// 荒芜之地挑战（NO_HERBALISM）下没有露珠、无法祝福十字架，
-		// 此时未祝福十字架 + 圣愈蜜药 可代替祝福十字架触发一次复活（同时消耗两者）。
+		// 优先级：不朽花环 > 创世神之心 > 祝福十字架。
 		Ankh ankh = null;
 
 		UnlessFlower unlessFlower = hero.belongings.getItem(UnlessFlower.class);
@@ -4411,20 +4408,12 @@ public class Hero extends Char {
 				}
 		}
 
-		boolean barrenHoneyRevive = ankh != null
-				&& !(ankh instanceof UnlessFlower)
-				&& !(ankh instanceof MIME.GOLD_FIVE)
-				&& !ankh.isBlessed()
-				&& Dungeon.isChallenged(Challenges.NO_HERBALISM)
-				&& belongings.getItem(ElixirOfHoneyedHealing.class) != null;
-
-		// 联合对抗魂火祭坛：若没有任何可自动触发的复活道具（花环/创世神之心/祝福十字架/
-		// 荒芜之地十字架+圣愈蜜药），才进入魂火复活流程；普通十字架保留在背包里供祭坛使用。
+		// 联合对抗魂火祭坛：若没有任何可自动触发的复活道具（花环/创世神之心/祝福十字架），
+		// 才进入魂火复活流程；普通十字架保留在背包里供祭坛使用。
 		if (Mp.get().isInRoom() && !Dungeon.daily && Mp.get().isAltarReviveAvailable()
 				&& !(ankh instanceof UnlessFlower)
 				&& !(ankh instanceof MIME.GOLD_FIVE)
-				&& !(ankh != null && ankh.isBlessed())
-				&& !barrenHoneyRevive) {
+				&& !(ankh != null && ankh.isBlessed())) {
 			Actor.fixTime();
 			lastDeathCause = cause;
 			super.die( cause );
@@ -4530,34 +4519,6 @@ public class Hero extends Char {
 					GLog.w("索托斯：谨慎一点，再失误一次可就危险了。");
 				}
 
-				ankh.detach(belongings.backpack);
-				Mp.get().persistGuestHeroAfterDeathChange();
-
-				for (Char ch : Actor.chars()) {
-					if (ch instanceof DriedRose.GhostHero) {
-						((DriedRose.GhostHero) ch).sayAnhk();
-						return;
-					}
-				}
-			} else if (barrenHoneyRevive) {
-				// 荒芜之地：十字架 + 圣愈蜜药 代替祝福十字架复活
-				this.HP = HT / 4;
-				PotionOfHealing.cure(this);
-				Buff.prolong(this, Invulnerability.class, Invulnerability.DURATION);
-				SpellSprite.show(this, SpellSprite.ANKH);
-				GameScene.flash(0x80FFFF40);
-				Sample.INSTANCE.play(Assets.Sounds.TELEPORT);
-				GLog.w(Messages.get(this, "revive_honeyed"));
-				Statistics.ankhsUsed++;
-				Buff.detach(this,UnlessFlower.UnlessFlowerTime.class);
-				if(branch == 10 && Dungeon.depth == 26){
-					GLog.w("索托斯：谨慎一点，再失误一次可就危险了。");
-				}
-
-				Item honeyedElixir = belongings.getItem(ElixirOfHoneyedHealing.class);
-				if (honeyedElixir != null) {
-					honeyedElixir.detach(belongings.backpack);
-				}
 				ankh.detach(belongings.backpack);
 				Mp.get().persistGuestHeroAfterDeathChange();
 
