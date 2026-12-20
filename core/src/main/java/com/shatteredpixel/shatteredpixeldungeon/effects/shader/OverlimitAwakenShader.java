@@ -77,73 +77,8 @@ public class OverlimitAwakenShader extends ShaderScript {
 
 	@Override
 	protected String effectSource() {
-		return EFFECT_SOURCE;
+		return loadEffect( SHADER_PATH );
 	}
 
-	private static final String EFFECT_SOURCE =
-			"uniform float uTime;\n" +
-			"uniform vec2 uSize;\n" +
-			"uniform vec2 uTexSize;\n" +
-			"uniform vec4 uFrame;\n" +
-			"uniform float uFlip;\n" +
-			"uniform float uMorph;\n" +
-			"uniform float uAlpha;\n" +
-			"\n" +
-			"#if __VERSION__ >= 300\n" +
-			"#define OW_SAMPLE texture\n" +
-			"#else\n" +
-			"#define OW_SAMPLE texture2D\n" +
-			"#endif\n" +
-			"\n" +
-			"// 读取当前帧里的某个像素（p 为帧内像素坐标，越界视为透明）\n" +
-			"vec4 owPixel(vec2 p) {\n" +
-			"  vec2 q = floor(p);\n" +
-			"  if (q.x < 0.0 || q.y < 0.0 || q.x >= uSize.x || q.y >= uSize.y) {\n" +
-			"    return vec4(0.0);\n" +
-			"  }\n" +
-			"  // 角色朝左时，屏幕上的 x 对应图集里该帧镜像后的位置\n" +
-			"  float x = (uFlip > 0.5) ? (uSize.x - 1.0 - q.x) : q.x;\n" +
-			"  vec2 uv = uFrame.xy + (vec2(x, q.y) + 0.5) / uTexSize;\n" +
-			"  return OW_SAMPLE(uTex, uv);\n" +
-			"}\n" +
-			"\n" +
-			"vec4 textEffect(vec4 texel, vec2 uv, vec2 local) {\n" +
-			"  // local 以原帧像素为单位，0..uSize 正好是立绘本身\n" +
-			"  vec2 p = floor(local);\n" +
-			"  vec4 self = owPixel(p);\n" +
-			"\n" +
-			"  // 立绘本体不重绘（保持透明），这里只画外围描边\n" +
-			"  if (self.a > 0.1) {\n" +
-			"    return vec4(0.0);\n" +
-			"  }\n" +
-			"\n" +
-			"  // 立绘外围：找离当前像素最近的立绘像素\n" +
-			"  float dist = 99.0;\n" +
-			"  for (int dy = -2; dy <= 2; dy++) {\n" +
-			"    for (int dx = -2; dx <= 2; dx++) {\n" +
-			"      vec2 d = vec2(float(dx), float(dy));\n" +
-			"      if (owPixel(p + d).a > 0.1) {\n" +
-			"        dist = min(dist, length(d));\n" +
-			"      }\n" +
-			"    }\n" +
-			"  }\n" +
-			"\n" +
-			"  if (dist > 2.0) {\n" +
-			"    return vec4(0.0);\n" +
-			"  }\n" +
-			"\n" +
-			"  // 紧贴立绘的一圈实心亮青描边，外侧再带一点很淡的光晕\n" +
-			"  float core = 1.0 - smoothstep(1.1, 1.5, dist);\n" +
-			"  float glow = 1.0 - smoothstep(1.5, 2.1, dist);\n" +
-			"  float pulse = 0.85 + 0.15 * sin(uTime * 4.0);\n" +
-			"\n" +
-			"  vec3 cyan = vec3(0.18, 0.96, 1.00);\n" +
-			"  vec3 light = vec3(0.82, 1.00, 1.00);\n" +
-			"  vec3 col = mix(cyan, light, 0.35 * core) * pulse;\n" +
-			"\n" +
-			"  float alpha = max(core, glow * 0.30);\n" +
-			"  alpha *= uMorph * uAlpha;\n" +
-			"\n" +
-			"  return vec4(col, alpha);\n" +
-			"}\n";
+	private static final String SHADER_PATH = "shaders/overlimit_awaken.glsl";
 }

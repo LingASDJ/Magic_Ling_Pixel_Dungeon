@@ -37,40 +37,8 @@ public class NimbleThiefLaserShader extends ShaderScript {
 
     @Override
     protected String effectSource() {
-        return EFFECT_SOURCE;
+        return loadEffect( SHADER_PATH );
     }
 
-    private static final String EFFECT_SOURCE =
-            "uniform float uTime;\n" +
-            "uniform float uSeed;\n" +
-            "\n" +
-            "vec4 textEffect(vec4 texel, vec2 uv, vec2 local) {\n" +
-            "  // uv.x 为光束方向（柱子 -> 汇聚点/目标），uv.y 为光束宽度方向\n" +
-            "  float across = abs(uv.y - 0.5) * 2.0;\n" +
-            "  float core = 1.0 - smoothstep(0.0, 0.32, across);\n" +
-            "  float halo = 1.0 - smoothstep(0.0, 1.0, across);\n" +
-            "  halo *= halo;\n" +
-            "  float ends = smoothstep(0.0, 0.05, uv.x) * (1.0 - smoothstep(0.95, 1.0, uv.x));\n" +
-            "\n" +
-            "  // 沿光束向汇聚点移动的能量脉冲\n" +
-            "  float flow1 = 0.5 + 0.5 * sin((uv.x * 7.0 - uTime * 3.2 + uSeed) * 6.2831853);\n" +
-            "  float flow2 = 0.5 + 0.5 * sin((uv.x * 13.0 - uTime * 5.0 + uSeed * 1.7) * 6.2831853);\n" +
-            "  float packets = pow(flow2, 4.0);\n" +
-            "\n" +
-            "  float head = smoothstep(0.82, 1.0, uv.x);\n" +
-            "  float breathe = 0.90 + 0.10 * sin(uTime * 4.5 + uSeed * 2.0);\n" +
-            "\n" +
-            "  vec3 deep = vec3(0.08, 0.28, 0.72);\n" +
-            "  vec3 glow = vec3(0.28, 0.78, 1.00);\n" +
-            "  vec3 white = vec3(0.88, 1.00, 1.00);\n" +
-            "\n" +
-            "  vec3 col = mix(deep, glow, halo);\n" +
-            "  col = mix(col, white, core * (0.55 + 0.45 * flow1));\n" +
-            "  col += white * packets * 0.55;\n" +
-            "  col += glow * head * 0.35;\n" +
-            "\n" +
-            "  float alpha = ends * (core * (0.65 + 0.35 * flow1) + halo * 0.30 + packets * 0.25);\n" +
-            "  alpha = clamp(alpha + ends * core * head * 0.15, 0.0, 1.0);\n" +
-            "  return vec4(col * breathe, alpha);\n" +
-            "}\n";
+    private static final String SHADER_PATH = "shaders/nimble_thief_laser.glsl";
 }
