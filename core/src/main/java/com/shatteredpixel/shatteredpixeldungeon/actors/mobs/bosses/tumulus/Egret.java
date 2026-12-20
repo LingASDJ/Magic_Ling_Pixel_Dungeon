@@ -22,6 +22,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Wraith;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tumulus.Wisp;
+import com.shatteredpixel.shatteredpixeldungeon.custom.utils.plot.EgretEndingPlot;
 import com.shatteredpixel.shatteredpixeldungeon.effects.CellEmitter;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Splash;
@@ -32,10 +33,13 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.tomb.PalePalaceBossLevel;
 import com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
+import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.EgretSprite;
 import com.shatteredpixel.shatteredpixeldungeon.ui.BossHealthBar;
 import com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator;
+import com.shatteredpixel.shatteredpixeldungeon.windows.WndDialog;
 import com.watabou.noosa.Camera;
+import com.watabou.noosa.Game;
 import com.watabou.noosa.Image;
 import com.watabou.noosa.audio.Sample;
 import com.watabou.utils.Bundle;
@@ -72,6 +76,17 @@ public class Egret extends Boss implements DeathListener {
     private boolean deathMarriageLock = false;
     private boolean resolvingDeaths = false;
 
+    // ===== 白魔女结局选择（血条清空后由 WndDialog 选择） =====
+    private static final int ENDING_NONE = 0;
+    private static final int ENDING_KILL = 1;
+    private static final int ENDING_WAIT = 2;
+    private volatile boolean endingPending = false;   // 已清空血条，等待玩家选择
+    private volatile int endingDecision = ENDING_NONE; // 选择结果：杀死 / 等她醒来
+    private volatile boolean endingReady = false;     // 选择/剧情完成，下一次 Actor 行动时收尾
+    private volatile boolean endingResolved = false;  // 结局已收尾
+    private volatile boolean endingDialogShown = false;
+    private Object endingCause;
+
     /** 三圣祝福之礼全破后的内部麻痹回合数（不挂游戏 Paralysis） */
     private int paralysisTurns = 0;
 
@@ -89,7 +104,7 @@ public class Egret extends Boss implements DeathListener {
     private final HashSet<Integer> holyBalls = new HashSet<>();
     private final boolean[] ballBroken = new boolean[3];
     private int ballsRemaining = 0;
-    /** 三圣球最多保留 2 个白鹭回合；只用于没有施法收尾的召出路径。 */
+    /** 三圣球初始保留 2 个白鹭回合；只用于没有施法收尾的召出路径，每击破一个球再延长 1 回合。 */
     private int holyBallTurns = 0;
 
     {
@@ -107,6 +122,33 @@ public class Egret extends Boss implements DeathListener {
             fieldOfView = new boolean[Dungeon.level.length()];
         }
         Dungeon.level.updateFieldOfView(this, fieldOfView);
+
+        // 白魔女结局：血条清空后先弹 WndDialog 选择；选择完成后在 Actor 线程收尾
+        if (endingResolved) {
+            spend(TICK);
+            return true;
+        }
+        if (endingPending) {
+            if (!endingDialogShown || !GameScene.showingWindow()) {
+                endingDialogShown = false;
+                showEndingChoice();
+            }
+            spend(TICK);
+            return true;
+        }
+        if (endingDecision != ENDING_NONE) {
+            if (endingReady) {
+                finishEnding();
+            } else {
+                // 结局2的剧情页尚未关闭；若被异常关闭则重新弹出
+                if (!endingDialogShown || !GameScene.showingWindow()) {
+                    endingDialogShown = false;
+                    showEndingLore();
+                }
+                spend(TICK);
+            }
+            return true;
+        }
 
         if (!isAlive()) {
             spend(TICK);
@@ -251,6 +293,13 @@ public class Egret extends Boss implements DeathListener {
 
     @Override
     public void notice() {
+        // 结局已定/血条已空/开场等待/结局对话期间：不再触发 Boss 封门、血条注册与开场吼叫。
+        // 读档时 GameScene.create 会因 amuletObtained 对全部 mob 调用 beckon，若此时白鹭已进入
+        // 结局/已消失流程，绝不能再走 seal()->updateMap()（场景尚未建好会空指针）。
+        if (endingResolved || endingPending || endingDecision != ENDING_NONE
+                || !isAlive() || awaitingDialogue || introPending) {
+            return;
+        }
         super.notice();
         if (!BossHealthBar.isAssigned()) {
             BossHealthBar.assignBoss(this);
@@ -267,6 +316,123 @@ public class Egret extends Boss implements DeathListener {
 
     @Override
     public void die(Object cause) {
+        // 血条清空后先不真正死亡：弹出 WndDialog 让玩家选择结局
+        if (endingResolved || endingPending || endingDecision != ENDING_NONE) {
+            return;
+        }
+        endingPending = true;
+        endingCause = cause != null ? cause : this;
+
+        // 提前标记关卡已击败，避免血条清空到结局选择期间被保底逻辑重新生成白鹭
+        if (Dungeon.level instanceof PalePalaceBossLevel) {
+            ((PalePalaceBossLevel) Dungeon.level).onEgretDefeated();
+        }
+        resetCasting();
+        clearHolyBalls();
+        clearFlowers();
+        // 白鹭血条清空即作战结束：场上其余敌方怪物（怨灵/亡灵战士/亡灵猎手/幽灵等）自动死亡
+        killRemainingEnemies();
+        showEndingChoice();
+    }
+
+    private void showEndingChoice() {
+        if (endingDialogShown || endingResolved || !endingPending || endingDecision != ENDING_NONE) {
+            return;
+        }
+        endingDialogShown = true;
+        Game.runOnRenderThread(() -> {
+            if (endingResolved || !endingPending || endingDecision != ENDING_NONE
+                    || GameScene.scene == null || PixelScene.uiCamera == null) {
+                endingDialogShown = false;
+                return;
+            }
+            // 已有窗口（读档恢复与 Actor 重试可能各排队一次）时不重复弹出
+            if (GameScene.showingWindow()) {
+                return;
+            }
+            GameScene.show(new WndDialog(new EgretEndingPlot(
+                    this::chooseEndingKill, this::chooseEndingWait, this::chooseEndingLoreDone), false));
+        });
+    }
+
+    private void showEndingLore() {
+        if (endingDialogShown || endingResolved || endingPending
+                || endingDecision != ENDING_WAIT || endingReady) {
+            return;
+        }
+        endingDialogShown = true;
+        Game.runOnRenderThread(() -> {
+            if (endingResolved || endingPending || endingDecision != ENDING_WAIT || endingReady
+                    || GameScene.scene == null || PixelScene.uiCamera == null) {
+                endingDialogShown = false;
+                return;
+            }
+            if (GameScene.showingWindow()) {
+                return;
+            }
+            GameScene.show(new WndDialog(EgretEndingPlot.forLore(this::chooseEndingLoreDone), false));
+        });
+    }
+
+    private void chooseEndingLoreDone() {
+        if (endingResolved || endingPending || endingDecision != ENDING_WAIT) {
+            return;
+        }
+        endingReady = true;
+    }
+
+    private void chooseEndingKill() {
+        if (endingResolved || endingDecision != ENDING_NONE) return;
+        endingPending = false;
+        endingDecision = ENDING_KILL;
+        endingReady = true;
+    }
+
+    private void chooseEndingWait() {
+        if (endingResolved || endingDecision != ENDING_NONE) return;
+        endingPending = false;
+        endingDecision = ENDING_WAIT;
+        endingReady = false; // 等剧情页关闭后再收尾，让白鹭在对话结束后才消失
+        // 结局 2：等她醒来，获悉秘辛；返程将挑战 BZMDR
+        Statistics.amuletObtained = true;
+        Statistics.Tomb_Reach = true;
+    }
+
+    private void finishEnding() {
+        if (endingResolved || endingDecision == ENDING_NONE) return;
+        if (endingDecision == ENDING_KILL) {
+            finishEndingKill();
+        } else {
+            finishEndingWait();
+        }
+        // 收尾时再清理一次，确保结局流程/读档后场上不残留敌方怪物
+        killRemainingEnemies();
+    }
+
+    /**
+     * 白鹭作战结束后，场上其他敌方怪物自动死亡（白鹭召唤的怨灵、亡灵战士、亡灵猎手、幽灵等）。
+     * 只处理 ENEMY 阵营，避免误杀玩家友军、召唤物或 NPC。
+     */
+    private void killRemainingEnemies() {
+        if (Dungeon.level == null) {
+            return;
+        }
+        for (Mob mob : Dungeon.level.mobs.toArray(new Mob[0])) {
+            if (mob == null || mob == this || !mob.isAlive()) {
+                continue;
+            }
+            if (mob.alignment != Alignment.ENEMY) {
+                continue;
+            }
+            mob.HP = 0;
+            mob.die(this);
+        }
+    }
+
+    /** 结局 1：彻底杀死白魔女；秘辛随她逝去掩埋，无后续。 */
+    private void finishEndingKill() {
+        endingResolved = true;
+        endingReady = false;
         yell(Messages.get(this, "yell_death"));
         Statistics.egretDefeated = true;
 
@@ -274,15 +440,52 @@ public class Egret extends Boss implements DeathListener {
         clearHolyBalls();
         clearFlowers();
 
-        super.die(cause);
+        super.die(endingCause != null ? endingCause : this);
         if (Dungeon.level instanceof PalePalaceBossLevel) {
             ((PalePalaceBossLevel) Dungeon.level).onEgretDefeated();
         }
-        Dungeon.level.unseal();
-        GameScene.bossSlain();
+        if (Dungeon.level != null) {
+            Dungeon.level.unseal();
+            GameScene.bossSlain();
+            //TODO 临时掉落
+            Dungeon.level.drop(new KingsCrown(), pos).sprite.drop();
+        }
+    }
 
-        //TODO 临时掉落
-        Dungeon.level.drop(new KingsCrown(), pos).sprite.drop();
+    /** 结局 2：等她醒来；不杀死白鹭，剧情对话结束后白鹭消失，开启返程并记录 amuletObtained。 */
+    private void finishEndingWait() {
+        endingResolved = true;
+        endingReady = false;
+        Statistics.egretDefeated = true;
+        Statistics.amuletObtained = true;
+        Statistics.Tomb_Reach = true;
+
+        resetCasting();
+        clearHolyBalls();
+        clearFlowers();
+
+        if (Dungeon.level instanceof PalePalaceBossLevel) {
+            ((PalePalaceBossLevel) Dungeon.level).onEgretDefeated();
+        }
+        if (Dungeon.level != null) {
+            Dungeon.level.unseal();
+            GameScene.bossSlain();
+            //TODO 临时掉落
+            Dungeon.level.drop(new KingsCrown(), pos).sprite.drop();
+        }
+        // 返程时让 20 层重新生成，按 amuletObtained 进入 BZMDR 关卡，而不是读档回 PalePalace
+        if (Dungeon.depth == 20 && Dungeon.branch == 0) {
+            Dungeon.generatedLevels.remove(Integer.valueOf(20));
+        }
+        // 剧情对话结束后白鹭消失（非死亡），不再留在场上或读档后复原
+        state = PASSIVE;
+        if (sprite != null) {
+            sprite.killAndErase();
+        }
+        if (Dungeon.level != null) {
+            Dungeon.level.mobs.remove(this);
+        }
+        Actor.remove(this);
     }
 
     @Override
@@ -1158,13 +1361,17 @@ public class Egret extends Boss implements DeathListener {
         ballBroken[colorType] = true;
         ballsRemaining--;
 
-        // 每打破一个球都会延长当前施法 1 回合
+        // 每打破一个球都会延长当前施法 1 回合；
+        // 非施法的三圣球召出路径则延长圣光球存续回合（holyBallTurns）。
         if (casting) {
             castTurns += 1;
+        } else if (holyBallTurns > 0) {
+            holyBallTurns += 1;
         }
 
         if (ballsRemaining <= 0) {
             // 三个球均被对应方式打破：5% 真实伤害 + 打断所有技能 + 内部麻痹 3 回合
+            holyBallTurns = 0;
             damage(Math.max(1, Math.round(HT * 0.05f)), this, DamageType.REAL);
             interruptCast();
             paralysisTurns = 3;
@@ -1227,12 +1434,50 @@ public class Egret extends Boss implements DeathListener {
 
     private static final String DR_BONUS = "dr_bonus";
     private static final String HOLY_BALL_TURNS = "holy_ball_turns";
+    private static final String ENDING_PENDING = "egret_ending_pending";
+    private static final String ENDING_DECISION = "egret_ending_decision";
+    private static final String ENDING_READY = "egret_ending_ready";
+    private static final String ENDING_RESOLVED = "egret_ending_resolved";
+    private static final String CASTING = "egret_casting";
+    private static final String CAST_TYPE = "egret_cast_type";
+    private static final String CAST_TURNS = "egret_cast_turns";
+    private static final String CAST_TARGET_ID = "egret_cast_target_id";
+    private static final String CAST_LINKED_TRIPLE = "egret_cast_linked_triple";
+    private static final String PARALYSIS_TURNS = "egret_paralysis_turns";
+    private static final String BALL_BROKEN_MASK = "egret_ball_broken_mask";
+    private static final String BALLS_REMAINING = "egret_balls_remaining";
+    private static final String HOLY_BALL_IDS = "egret_holy_ball_ids";
 
     @Override
     public void storeInBundle(Bundle bundle) {
         super.storeInBundle(bundle);
         bundle.put(DR_BONUS, drBonus);
         bundle.put(HOLY_BALL_TURNS, holyBallTurns);
+        bundle.put(ENDING_PENDING, endingPending);
+        bundle.put(ENDING_DECISION, endingDecision);
+        bundle.put(ENDING_READY, endingReady);
+        bundle.put(ENDING_RESOLVED, endingResolved);
+        // 施法/三圣球状态：中途退出菜单读档后仍需保留当前施法回合与球击破进度
+        bundle.put(CASTING, casting);
+        bundle.put(CAST_TYPE, castType.name());
+        bundle.put(CAST_TURNS, castTurns);
+        bundle.put(CAST_TARGET_ID, castTargetId);
+        bundle.put(CAST_LINKED_TRIPLE, castLinkedTriple);
+        bundle.put(PARALYSIS_TURNS, paralysisTurns);
+        int brokenMask = 0;
+        for (int i = 0; i < ballBroken.length; i++) {
+            if (ballBroken[i]) {
+                brokenMask |= (1 << i);
+            }
+        }
+        bundle.put(BALL_BROKEN_MASK, brokenMask);
+        bundle.put(BALLS_REMAINING, ballsRemaining);
+        int[] holyIds = new int[holyBalls.size()];
+        int hi = 0;
+        for (Integer id : holyBalls) {
+            holyIds[hi++] = id;
+        }
+        bundle.put(HOLY_BALL_IDS, holyIds);
     }
 
     @Override
@@ -1242,9 +1487,39 @@ public class Egret extends Boss implements DeathListener {
         if (bundle.contains(HOLY_BALL_TURNS)) {
             holyBallTurns = bundle.getInt(HOLY_BALL_TURNS);
         }
-
-        // 圣光球是独立 Mob，读完档后重建引用，避免 clearHolyBalls 找不到它们
-        if (Dungeon.level != null) {
+        endingPending = bundle.contains(ENDING_PENDING) && bundle.getBoolean(ENDING_PENDING);
+        endingDecision = bundle.contains(ENDING_DECISION) ? bundle.getInt(ENDING_DECISION) : ENDING_NONE;
+        endingReady = bundle.contains(ENDING_READY) && bundle.getBoolean(ENDING_READY);
+        endingResolved = bundle.contains(ENDING_RESOLVED) && bundle.getBoolean(ENDING_RESOLVED);
+        endingDialogShown = false;
+        endingCause = null;
+        casting = bundle.contains(CASTING) && bundle.getBoolean(CASTING);
+        castType = Cast.NONE;
+        if (bundle.contains(CAST_TYPE)) {
+            try {
+                castType = Cast.valueOf(bundle.getString(CAST_TYPE));
+            } catch (Exception ignored) {
+                castType = Cast.NONE;
+            }
+        }
+        castTurns = bundle.contains(CAST_TURNS) ? bundle.getInt(CAST_TURNS) : 0;
+        castTargetId = bundle.contains(CAST_TARGET_ID) ? bundle.getInt(CAST_TARGET_ID) : -1;
+        castLinkedTriple = bundle.contains(CAST_LINKED_TRIPLE) && bundle.getBoolean(CAST_LINKED_TRIPLE);
+        paralysisTurns = bundle.contains(PARALYSIS_TURNS) ? bundle.getInt(PARALYSIS_TURNS) : 0;
+        int brokenMask = bundle.contains(BALL_BROKEN_MASK) ? bundle.getInt(BALL_BROKEN_MASK) : 0;
+        for (int i = 0; i < ballBroken.length; i++) {
+            ballBroken[i] = (brokenMask & (1 << i)) != 0;
+        }
+        // 圣光球是独立 Mob。读档时 Dungeon.level 仍为 null，不能再依赖它来扫描重建，
+        // 因此优先使用存档中的球 id 与剩余数；旧档才退回扫描关卡。
+        holyBalls.clear();
+        if (bundle.contains(HOLY_BALL_IDS)) {
+            for (int id : bundle.getIntArray(HOLY_BALL_IDS)) {
+                holyBalls.add(id);
+            }
+            ballsRemaining = bundle.contains(BALLS_REMAINING)
+                    ? bundle.getInt(BALLS_REMAINING) : holyBalls.size();
+        } else if (Dungeon.level != null) {
             for (Mob mob : Dungeon.level.mobs) {
                 if (mob instanceof HolyBall && mob.isAlive()) {
                     holyBalls.add(mob.id());
@@ -1252,6 +1527,14 @@ public class Egret extends Boss implements DeathListener {
                 }
             }
         }
+        if (endingPending) {
+            // 读档回到“血条已空、尚未选择结局”的状态：重新弹出选择框
+            Game.runOnRenderThread(this::showEndingChoice);
+        } else if (endingDecision == ENDING_WAIT && !endingReady && !endingResolved) {
+            // 读档回到“剧情页尚未关闭”的状态：恢复剧情页，关闭后白鹭再消失
+            Game.runOnRenderThread(this::showEndingLore);
+        }
+
     }
 
     /** 抵抗敌厄之拒的冷却：只计时，不显示 icon。 */

@@ -8,6 +8,7 @@ import com.shatteredpixel.shatteredpixeldungeon.effects.shader.BzmdrIntroShader;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
+import com.shatteredpixel.shatteredpixeldungeon.ui.BzmdrHealthBar;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RenderedTextBlock;
 import com.watabou.glwrap.Blending;
 import com.watabou.noosa.Camera;
@@ -25,42 +26,58 @@ import com.watabou.utils.PointF;
  * 演出流程（{@link #DURATION} 4.2 秒）：
  * <ol>
  *   <li>暗幕与紫色死亡之环/魂流（{@link BzmdrIntroShader}）铺开；</li>
- *   <li>屏幕中央出现 <b>赛博故障标题 PNG</b>（{@link Assets.Interfaces#BZMDR_TITLE}，不再用文本渲染），
+ *   <li>屏幕上方出现 <b>赛博故障标题 PNG</b>（{@link Assets.Interfaces#BZMDR_TITLE}，不再用文本渲染），
  *       由 {@link BzmdrGlitchShader} 做 RGB 错位、水平切片抖动、扫描线与颗粒；</li>
- *       下方小字副标题仍为纯文本（{@link RenderedTextBlock}，读 {@code intro_subtitle}）；</li>
- *   <li>Bzmdr 现身并挥刀<b>斩开标题</b>：标题沿斜线被分成两半飞散/淡出，刀光划过；副标题同时淡出；</li>
- *   <li>Bzmdr 从文本处<b>落到指定坐标</b>（Boss 出生点 312）：下落、落地紫色光环 + 落地拔刀（2.0 秒）；</li>
- *   <li>落地时即显示 Boss 血条（{@link BZMDR#showHealthBarEarly()}），初始拔刀动画 2.0 秒完成，
- *       拔刀期间不做全屏闪屏（保证动画可见）；拔刀完成后（{@link #FLASH_AT}）才触发震屏/音效，
- *       再停留约 1s（期间玩家仍不可行动、镜头留在 Boss，底幕的死亡之环/魂柱/魂流持续显露“死亡的维系者”）；</li>
+ *       最下方小字副标题仍为纯文本（{@link RenderedTextBlock}，读 {@code intro_subtitle}）；</li>
+ *   <li>屏幕中间显示 <b>Boss 血条</b>：空条出现后由中心向左右两侧平滑填满，随后上移到
+ *       {@link com.shatteredpixel.shatteredpixeldungeon.ui.BossHealthBar} 的实际位置；</li>
+ *   <li>Bzmdr 现身，标题由故障效果沿斜线<b>裂开</b>并分成两半飞散/淡出（开头不再播放旋转斩击动画）；副标题同时淡出；</li>
+ *   <li>Bzmdr 从文本处<b>落到指定坐标</b>（Boss 出生点 312）：下落、落地紫色光环 + 落地拔刀（1.1 秒）；</li>
+ *   <li>落地时即显示 Boss 血条（{@link BZMDR#showHealthBarEarly()}）；先完成落地拔刀（1.1 秒），
+ *       随后接续空间斩（1.5 秒），两者错开不重叠；空间斩完成后（{@link #FLASH_AT}）触发震屏/音效，
+ *       短暂停驻（期间玩家仍不可行动、镜头留在 Boss，底幕的死亡之环/魂柱/魂流持续显露“死亡的维系者”）；</li>
  *   <li>演出结束后由关卡 {@code finishIntro()} 调 {@link BZMDR#endIntro()} + {@code notice()}
  *       触发 bossReady、恢复镜头跟随玩家并解锁——Boss 战正式开始。</li>
  * </ol>
  *
- * <p>Boss 实体由关卡在开场前生成（{@code beginIntro()} 待机）并设为隐藏；本演出在 CUT 时刻才显示它、
- * 播放斩击动画，并以上下落方式落到 {@code boss.pos}。演出期间每帧把镜头聚焦到 Boss 位置（312）。
+ * <p>Boss 实体由关卡在开场前生成（{@code beginIntro()} 待机）并设为隐藏；本演出在 CUT 时刻才显示它，
+ * 并以上下落方式落到 {@code boss.pos}。演出期间每帧把镜头聚焦到 Boss 位置（312）。
  * 生命周期保证：update 播完或 kill/destroy 时只调用一次 {@code onFinish}，并恢复 Boss 的 y 偏移/可见性。
  */
 public class BzmdrIntroFx extends Group {
 
 	/**
 	 * 总时长（秒）；与着色器时间线（uProgress）对应。
-	 * 时间线：标题/底幕 → 0.34 斩开 → 0.474 落地（血条显示+落地拔刀 2.0s）→ 4.70s 震屏/音效
-	 * → 再停约 1s → 5.7s 结束（恢复镜头/解锁，正式开战）。
+	 * 时间线：标题/底幕 → 0.34 标题裂开 → 0.474 落地（真实血条接替 + 拔刀 1.1s）→ 空间斩 1.5s
+	 * → 5.30s 震屏/音效 → 短暂停驻 → 5.7s 结束（恢复镜头/解锁，正式开战）。
+	 * 开场血条：0.04~0.20 渐显 → 0.08~0.34 由中心向两侧填满 → 0.36~0.47 上移到实际位置。
 	 */
 	public static final float DURATION = 5.7f;
 
-	/** 标题被斩开时刻（占总时长比例）：Bzmdr 现身、挥刀、标题开始裂开（1.94s）。 */
+	/** 标题开始裂开时刻（占总时长比例）：Bzmdr 现身，标题开始裂开（1.94s）。 */
 	private static final float CUT_AT = 0.34f;
 	/** 标题完全斩开/两半分离完成的时刻（2.62s）。 */
 	private static final float CUT_END = 0.46f;
-	/** Bzmdr 落到指定坐标（312）的时刻（2.70s）：显示 Boss 血条并开始落地拔刀（2.0s）。 */
+	/** Bzmdr 落到指定坐标（312）的时刻（2.70s）：显示 Boss 血条并开始落地拔刀（1.1s）。 */
 	private static final float LAND_AT = 0.474f;
-	/**
-	 * 落地拔刀完成时刻（2.70s + 2.0s 拔刀动画 = 4.70s）；
-	 * 强震屏/音效推迟到这里，避免遮住拔刀动画；此后还要再停约 1s 才恢复镜头/解锁。
-	 */
-	private static final float FLASH_AT = LAND_AT + 2.0f / DURATION;
+	/** 落地拔刀时长（4..14 帧 @10fps = 1.1s）。 */
+	private static final float DRAW_DURATION = 1.1f;
+	/** 拔刀结束后接续的空间斩时长。 */
+	private static final float SPACE_SLASH_DURATION = 1.5f;
+	/** 空间斩触发时刻：拔刀动画完全结束后。 */
+	private static final float SPACE_SLASH_AT = LAND_AT + DRAW_DURATION / DURATION;
+	/** 空间斩结束/震屏/音效时刻；之后短暂停驻再结束。 */
+	private static final float FLASH_AT = SPACE_SLASH_AT + SPACE_SLASH_DURATION / DURATION;
+
+	/** 开场血条：渐显出现 → 由中心向左右两侧平滑填满 → 向上移动到 BossHealthBar 实际位置。 */
+	private static final float BAR_FADE_START = 0.04f;
+	private static final float BAR_FADE_END = 0.20f;
+	private static final float BAR_FILL_START = 0.08f;
+	private static final float BAR_FILL_END = 0.34f;
+	private static final float BAR_MOVE_START = 0.36f;
+	private static final float BAR_MOVE_END = 0.47f;
+	/** BossHealthBar 在 GameScene 中的实际 y 坐标（GameScene: setPos(..., 28)）。 */
+	private static final float BAR_ACTUAL_Y = 28f;
 
 	/** Bzmdr 从标题处落到 312 的下落像素距离。 */
 	private static final float DROP_OFFSET = 84f;
@@ -71,16 +88,20 @@ public class BzmdrIntroFx extends Group {
 	private final Veil veil;
 	private final GlitchTitle title;
 	private final RenderedTextBlock subtitle;
+	private final BzmdrHealthBar introBar;
 	private final BZMDR boss;
 
 	private final PointF bossFocus;
 	private final float baseBossY;
+	private final float barX;
+	private final float barMidY;
 
 	private Runnable onFinish;
 	private float time;
 	private boolean finished;
 	private boolean revealed;
 	private boolean landed;
+	private boolean spaceSlashed;
 	private boolean flashed;
 
 	/**
@@ -129,17 +150,36 @@ public class BzmdrIntroFx extends Group {
 
 		// 副标题仍纯文本渲染
 		String subText = Messages.get( BZMDR.class, "intro_subtitle" );
-		subtitle = PixelScene.renderTextBlock( subText, 7 );
+		// 副描述字号：横竖屏统一放大一些，避免相对标题/血条显得过小
+		subtitle = PixelScene.renderTextBlock( subText, 12 );
 		subtitle.hardlight( 0xD8B4C8 );
 		subtitle.align( RenderedTextBlock.CENTER_ALIGN );
 		add( subtitle );
 
-		float titleY = Math.round( h * 0.26f );
+		// 开场构图：横屏保持标题靠上、血条居中、副描述紧随其下；
+		// 竖屏把标题尽量下移居中（标题中心约 46% 屏高），血条/副描述依次在其下，整体避开最下方 HUD/血条元素。
+		boolean portrait = w < h;
+		float titleY = Math.round( h * (portrait ? 0.42f : 0.16f) );
 		title.setPos( Math.round( (w - targetW) / 2f ), titleY );
-		subtitle.setPos( Math.round( (w - subtitle.width()) / 2f ),
-				Math.round( titleY + targetH + 12f ) );
+		// 血条位置：竖屏下移到约 62% 屏高；横屏保持约 40% 屏高；始终给标题留出约 9% 屏高间距
+		barMidY = Math.round( Math.max( h * (portrait ? 0.62f : 0.40f),
+				titleY + targetH + h * 0.09f ) );
+		// 副描述：紧跟在血条下方约 11% 屏高，作为三者中的最下方；竖屏限制在 86% 屏高以内，避免压住底部 HUD
+		float subtitleY = Math.round( Math.min( h * (portrait ? 0.86f : 0.90f),
+				barMidY + h * 0.11f ) );
+		subtitle.setPos( Math.round( (w - subtitle.width()) / 2f ), subtitleY );
 		subtitle.alpha( 0f );
 		title.setParams( 0f, 0f, 0f, 0f );
+
+		// 开场血条：先渐显空条，再从中向左右两侧填满，最后上移到实际血条位置
+		introBar = new BzmdrHealthBar();
+		introBar.setIntroFill( 0f );
+		introBar.setIntroAlpha( 0f );
+		add( introBar );
+		introBar.setBoss( boss );
+		barX = Math.round( 6f + (w - introBar.width()) / 2f );
+		introBar.setPos( barX, barMidY );
+		introBar.visible = false;
 
 		// Boss：开场时隐藏；记录其原始 y 与聚焦点（312），供 CUT 现身/下落/落地还原
 		if (boss != null && boss.sprite != null) {
@@ -184,12 +224,23 @@ public class BzmdrIntroFx extends Group {
 		// 小文本仍纯文本渲染；在 Boss 斩开标题时淡出
 		subtitle.alpha( smooth( 0.10f, 0.22f, t ) * (1f - smooth( 0.28f, 0.36f, t )) );
 
-		// ---------- Bzmdr 现身并斩开标题 ----------
+		// ---------- 开场血条：渐显 → 由中心向左右两侧平滑填满 → 向上移动到实际位置 ----------
+		float barAlpha = smooth( BAR_FADE_START, BAR_FADE_END, t );
+		introBar.setIntroAlpha( barAlpha );
+		float barFill = smooth( BAR_FILL_START, BAR_FILL_END, t );
+		introBar.setIntroFill( barFill );
+		float barMove = smooth( BAR_MOVE_START, BAR_MOVE_END, t );
+		introBar.setPos( barX, Math.round( barMidY + (BAR_ACTUAL_Y - barMidY) * barMove ) );
+		// 真实 BossHealthBar 在落地时出现于同一位置（位于暗幕之后）；开场条保持在最上层直到演出结束，
+		// 结束瞬间真实血条已完全显露，避免被暗幕压暗或交接闪烁。
+		introBar.visible = t >= BAR_FADE_START;
+
+		// ---------- Bzmdr 现身，标题开始裂开 ----------
 		if (!revealed && t >= CUT_AT) {
 			revealed = true;
 			if (boss != null && boss.sprite != null) {
 				boss.sprite.visible = true;
-				boss.playIntroSlash();
+				// 开头不再播放旋转斩击动画；标题由故障演出直接斩开
 				Camera.main.shake( 0.5f, 0.35f );
 			}
 		}
@@ -202,25 +253,32 @@ public class BzmdrIntroFx extends Group {
 			boss.sprite.y = baseBossY - DROP_OFFSET * (1f - dropT);
 		}
 
-		// ---------- 落地：显示 Boss 血条 + 落地拔刀（2.0s）+ 紫色死亡光环（无全屏闪屏） ----------
-		// 血条在落地时就显示；拔刀 2.0s（2.70s→4.70s）期间没有任何全屏闪屏；
-		// 拔刀完成后触发震屏/音效（见 FLASH_AT），之后再停约 1s（期间玩家不可行动、镜头留在 Boss），
-		// 到本演出结束（finishIntro）才把镜头还给玩家并正式开战。
+		// ---------- 落地：显示 Boss 血条 + 落地拔刀（1.1s）+ 紫色死亡光环（无全屏闪屏） ----------
+		// 先完成拔刀；拔刀结束后再播放空间斩，二者错开避免抢演出；
+		// 空间斩完成后触发震屏/音效（见 FLASH_AT），短暂停驻后由 finishIntro 正式开战。
 		if (!landed && t >= LAND_AT) {
 			landed = true;
 			if (boss != null && boss.sprite != null) {
 				boss.sprite.y = baseBossY;
+				// 落地先完成拔刀，拔刀结束后再触发空间斩，两者不再重叠
 				boss.playIntroUnsheathe();
 				// 先显示 Boss 血条/封门（不触发 bossReady/震屏；那些留到 finishIntro 正式开战）
 				boss.showHealthBarEarly();
-				// 围绕 Boss 的紫色死亡光环持续到停驻结束（约 2s）
-				BzmdrSkillFx.burstRing( boss.pos, 0f, 2.2f, 2.0f );
+				// 围绕 Boss 的紫色死亡光环持续到拔刀结束（约 1.1s）
+				BzmdrSkillFx.burstRing( boss.pos, 0f, 2.2f, DRAW_DURATION );
 			}
 			// 落地轻震（不遮动画）
 			Camera.main.shake( 0.5f, 0.4f );
 		}
 
-		// ---------- 拔刀完成：强震屏/音效/紫色光环（避开拔刀动画；不做全屏闪屏，避免伤眼） ----------
+		// ---------- 拔刀完成后的空间斩：与拔刀/落地光环错开，避免抢演出 ----------
+		if (!spaceSlashed && t >= SPACE_SLASH_AT) {
+			spaceSlashed = true;
+			BzmdrSpaceSlashFx.play( SPACE_SLASH_DURATION );
+			Camera.main.shake( 0.7f, 0.35f );
+		}
+
+		// ---------- 空间斩完成：强震屏/音效/紫色光环（不做全屏闪屏，避免伤眼） ----------
 		if (!flashed && t >= FLASH_AT) {
 			flashed = true;
 			Camera.main.shake( 1.2f, 0.8f );

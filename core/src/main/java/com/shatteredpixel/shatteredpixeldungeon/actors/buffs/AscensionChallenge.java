@@ -208,7 +208,10 @@ public class AscensionChallenge extends Buff {
 				break;
 			}
 		}
-		if (!found) return;
+		// 孤城挑战（CS）中，古墓、二区等大量怪物是本模组自定义 Mob，不在原版 modifiers 表里；
+		// 它们同样受孤城/返程难度影响，击杀应削减水晶之心诅咒。非孤城仍只统计被飞升强化的原版怪。
+		boolean aloneCity = Dungeon.isChallenged(Challenges.CS);
+		if (!found && !aloneCity) return;
 
 		float oldStacks = chal.stacks;
 		if (enemy instanceof Ghoul || enemy instanceof RipperDemon){

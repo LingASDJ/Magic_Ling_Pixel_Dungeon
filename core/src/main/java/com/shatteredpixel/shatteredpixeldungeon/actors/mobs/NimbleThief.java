@@ -15,6 +15,7 @@ import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
 import com.shatteredpixel.shatteredpixeldungeon.effects.particles.ElmoParticle;
 import com.shatteredpixel.shatteredpixeldungeon.effects.particles.SmokeParticle;
 import com.shatteredpixel.shatteredpixeldungeon.items.Honeypot;
+import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfTeleportation;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.KingBag;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
@@ -141,6 +142,16 @@ public class NimbleThief extends Mob {
             }
         }
         return best;
+    }
+
+    @Override
+    public boolean isImmune(Class effect) {
+        // 飞贼不能被转移诅咒/传送类效果移走：若最后一击先触发转移诅咒，
+        // 飞贼会被传送到远处的随机格再进入投降状态，玩家看不到/找不到她，表现为“失踪”。
+        if (effect == ScrollOfTeleportation.class) {
+            return true;
+        }
+        return super.isImmune(effect);
     }
 
     @Override

@@ -51,6 +51,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.Deat
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.warrior.Endure;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spellsoword.OverlimitForm;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.CrystalSpire;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.bosses.tumulus.BZMDR;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.DwarfKing;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Elemental;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollGeomancer;
@@ -1887,6 +1888,10 @@ public abstract class Char extends Actor {
 	}
 
 	public boolean isInvulnerable( Class effect ){
+		// BZMDR 穿无敌：其攻击/技能无视无敌、玫瑰结界等保护
+		if (effect == BZMDR.class) {
+			return false;
+		}
 		return buff(Challenge.SpectatorFreeze.class) != null || buff(Invulnerability.class) != null || buff(RoseShiled.class) != null || buff(TimeStasis.class) != null;
 	}
 

@@ -138,6 +138,17 @@ public class CellSelector extends ScrollArea {
 		//Resets char and item sprite positions with the new camera zoom
 		//This is important as sprites are centered on a 16x16 tile, but may have any sprite size
 		//This can lead to none-whole coordinate, which need to be aligned with the zoom
+		realignSprites();
+
+		return value;
+	}
+
+	/**
+	 * 把角色与地物精灵重新对齐到当前相机像素网格。
+	 * 缩放过程中（双指手势未松手时）也调用，避免精灵落在半像素位置导致放大后轻微抖动。
+	 */
+	private void realignSprites() {
+		if (Dungeon.level == null) return;
 		for (Char c : Actor.chars()){
 			if (c.sprite != null && !c.sprite.isMoving){
 				c.sprite.point(c.sprite.worldToCamera(c.pos));
@@ -148,8 +159,6 @@ public class CellSelector extends ScrollArea {
 				heap.sprite.point(heap.sprite.worldToCamera(heap.pos));
 			}
 		}
-
-		return value;
 	}
 	
 	public void select( int cell, int button ) {
@@ -235,6 +244,8 @@ public class CellSelector extends ScrollArea {
 				PixelScene.minZoom,
 					zoom - (zoom % 0.1f),
 				PixelScene.maxZoom ) );
+			// 缩放过程中也重新对齐精灵，避免放大后像素精灵停在半像素网格上
+			realignSprites();
 
 		} else {
 		

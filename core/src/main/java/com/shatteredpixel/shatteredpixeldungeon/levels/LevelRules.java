@@ -259,7 +259,7 @@ public class LevelRules {
                             return new CityLevel();
                         }
                     case 20:
-                        if(Statistics.Tomb_Reach && Statistics.amuletObtained || 1==1){
+                        if(Statistics.Tomb_Reach && Statistics.amuletObtained && !Statistics.bzmdrDefeated){
                             return new AbyssBzmdrBossLevel();
                         }else if(Statistics.Tomb_Reach) {
                             return new PalePalaceBossLevel();

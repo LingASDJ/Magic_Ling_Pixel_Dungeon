@@ -344,6 +344,7 @@ public class Assets {
 		public static final String BOSSHP   = "interfaces/boss_hp.png";
 		public static final String BOSSHPX   = "interfaces/dr_boss_hp.png";
 		public static final String BOSSHP_DARK   = "interfaces/boss_hp_normal.png";
+		public static final String BOSSHP_BZMDR   = "interfaces/boss_hp_bzmdr.png";
 
 		public static final String SURFACE  = "interfaces/surface.png";
 		public static final String SURFACE_DARK  = "interfaces/surface_normal.png";

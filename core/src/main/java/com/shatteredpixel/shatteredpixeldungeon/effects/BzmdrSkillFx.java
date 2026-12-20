@@ -63,7 +63,7 @@ public class BzmdrSkillFx extends Image {
 	public static final int MODE_DOOMSDAY_CHARGE = 20;
 	/** 3.0 临终礼物：全屏预警（BzmdrLastGiftFx 的屏幕空间着色器）。 */
 	public static final int MODE_LAST_GIFT_WARN = 21;
-	/** 3.0 临终礼物：9×9 死亡波 + 安全点屏障。 */
+	/** 3.0 临终礼物：局部 9×9 死亡波（不再绘制安全点绿色屏障）。 */
 	public static final int MODE_LAST_GIFT_BLAST = 22;
 	/** 3.0 临终礼物：屏幕空间全屏终结冲击。 */
 	public static final int MODE_LAST_GIFT_BLAST_SCREEN = 23;
@@ -251,18 +251,12 @@ public class BzmdrSkillFx extends Image {
 				1.7f, 0f, 0f, 0f, 0f, life );
 	}
 
-	/** 3.0 临终礼物结算：以 centerCell 为中心的 9×9 紫红死亡波，safeCell 处绘制绿色安全屏障。 */
-	public static void burstLastGiftBlast( int centerCell, int safeCell, float life ) {
+	/** 3.0 临终礼物结算：以 centerCell 为中心的 9×9 紫红死亡波；不再在安全点绘制绿色屏障。 */
+	public static void burstLastGiftBlast( int centerCell, float life ) {
 		if (centerCell < 0 || Dungeon.level == null) return;
-		int w = Dungeon.level.width();
-		int cx = centerCell % w, cy = centerCell / w;
-		float sx = 0f, sy = 0f;
-		if (safeCell >= 0) {
-			sx = (safeCell % w) - cx;
-			sy = (safeCell / w) - cy;
-		}
+		// 安全坐标放到波范围外：安全区保持留空，不绘制绿色/额外高亮
 		spawn( MODE_LAST_GIFT_BLAST, DungeonTilemap.tileCenterToWorld( centerCell ), 4.5f, 4.5f,
-				4.5f, sx, sy, 0f, 0f, life );
+				4.5f, 999f, 999f, 0f, 0f, life );
 	}
 
 	/** 1.4 剑气：像素对齐紫色水波状弧形剑气，沿预警格的实际角度/长度绘制（最多 3 道）。 */

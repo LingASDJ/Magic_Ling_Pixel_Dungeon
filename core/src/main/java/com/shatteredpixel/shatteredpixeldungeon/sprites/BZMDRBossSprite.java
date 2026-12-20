@@ -1,6 +1,8 @@
 package com.shatteredpixel.shatteredpixeldungeon.sprites;
 
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.bosses.tumulus.BZMDR;
 import com.watabou.noosa.TextureFilm;
 
 /**
@@ -245,6 +247,25 @@ public class BZMDRBossSprite extends MobSprite {
         if (anim != null && !anim.looped && anim != attack && anim != operate && curAnim == anim) {
             idle();
         }
+    }
+
+    /**
+     * 参考 DM720Sprite.link 的充能素材同步思路：
+     * 读档/退出重进/重新 link 精灵时，如果 Boss 已经是二阶段，立即把动画槽位和当前素材帧切到二阶段，
+     * 避免恢复成一阶段待机/行走/攻击素材。
+     */
+    @Override
+    public void link( Char ch ) {
+        super.link( ch );
+        if (ch instanceof BZMDR && ((BZMDR) ch).isPhaseTwo()) {
+            syncPhaseTwo( true );
+        }
+    }
+
+    /** 立即套用指定阶段的动画槽位并播放对应待机；供读档恢复与重新 link 时同步素材。 */
+    public void syncPhaseTwo( boolean phaseTwo ) {
+        setPhaseTwo( phaseTwo );
+        play( phaseTwo ? phaseTwoIdle : phaseOneIdle );
     }
 
     /**

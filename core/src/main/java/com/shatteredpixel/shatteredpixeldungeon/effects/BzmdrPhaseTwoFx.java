@@ -199,7 +199,8 @@ baseZoom = Camera.main.zoom;
 
 		// 标题下方滚动文本（WndDialog 风格逐字显示；文本走多语言资源，不硬编码）
 		fullText = Messages.get( BZMDR.class, "phase_two_intro" );
-		scrollText = PixelScene.renderTextBlock( fullText, 7 );
+		// 二阶段副描述同样放大字号，避免相比标题/血条过小
+		scrollText = PixelScene.renderTextBlock( fullText, 12 );
 		scrollText.hardlight( 0xE8D8FF );
 		float fullW = scrollText.width();
 		textLeftX = Math.round( (screenW - fullW) / 2f );
@@ -375,7 +376,8 @@ baseZoom = Camera.main.zoom;
 		if (!slashed && tm >= T_SLASH) {
 			slashed = true;
 			if (titleBoss != null) {
-				titleBoss.playTenSlash(); // 独立的巨大化 Bzmdr 将标题斩成碎片
+				// 二阶段标题斩断必须使用二阶段斩击动画（气爆斩 83..88），不能用一阶段的十方斩 35..41
+				titleBoss.playQiBurstSlash();
 			}
 		}
 		if (!broken && tm >= T_BREAK) {

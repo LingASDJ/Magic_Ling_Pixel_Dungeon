@@ -847,6 +847,9 @@ public class Badges {
 			case DUELIST:
 				badge = Badge.VICTORY_DUELIST;
 				break;
+			case SPELLSWORD:
+				badge = Badge.VICTORY_SPELLSWORD;
+				break;
 		}
 		local.add( badge );
 		if (!silentValidation && !PreviewMode.active() && !global.contains( badge )) {
@@ -858,7 +861,8 @@ public class Badges {
 				global.contains( Badge.VICTORY_MAGE ) &&
 				global.contains( Badge.VICTORY_ROGUE ) &&
 				global.contains( Badge.VICTORY_HUNTRESS )&&
-				global.contains( Badge.VICTORY_DUELIST )) {
+				global.contains( Badge.VICTORY_DUELIST ) &&
+				global.contains( Badge.VICTORY_SPELLSWORD )) {
 
 			badge = Badge.VICTORY_ALL_CLASSES;
 			displayBadge( badge );
@@ -1205,6 +1209,7 @@ public class Badges {
 		BOSS_SLAIN_1_HUNTRESS,
 
 		BOSS_SLAIN_1_DUELIST,
+		BOSS_SLAIN_1_SPELLSWORD,
 		BOSS_SLAIN_1_ALL_CLASSES    ( 53 ),
 		GAMES_PLAYED_1              ( 54 ),
 
@@ -1260,6 +1265,8 @@ public class Badges {
 		BOSS_SLAIN_3_CHAMPION,
 		BOSS_SLAIN_3_MONK,
 		BOSS_SLAIN_3_PHANTOM_HUNTER,
+		BOSS_SLAIN_3_ARCANE_SWORD_SAINT,
+		BOSS_SLAIN_3_OVERLIMIT_MAGIC_WARRIOR,
 		BOSS_SLAIN_3_ALL_SUBCLASSES ( 80 ),
 		GAMES_PLAYED_2              ( 81 ),
 
@@ -1275,6 +1282,7 @@ public class Badges {
 		VICTORY_ROGUE,
 		VICTORY_HUNTRESS,
 		VICTORY_DUELIST,
+		VICTORY_SPELLSWORD,
 		VICTORY_ALL_CLASSES         ( 98 ),
 		GAMES_PLAYED_3              ( 99 ),
 		CHAMPION_1X                  ( 100 ),
@@ -1561,6 +1569,7 @@ public class Badges {
 		firstBossClassBadges.put(HeroClass.ROGUE, Badge.BOSS_SLAIN_1_ROGUE);
 		firstBossClassBadges.put(HeroClass.HUNTRESS, Badge.BOSS_SLAIN_1_HUNTRESS);
 		firstBossClassBadges.put(HeroClass.DUELIST, Badge.BOSS_SLAIN_1_DUELIST);
+		firstBossClassBadges.put(HeroClass.SPELLSWORD, Badge.BOSS_SLAIN_1_SPELLSWORD);
 	}
 
 	private static final LinkedHashMap<HeroClass, Badge> victoryClassBadges = new LinkedHashMap<>();
@@ -1570,6 +1579,7 @@ public class Badges {
 		victoryClassBadges.put(HeroClass.ROGUE, Badge.VICTORY_ROGUE);
 		victoryClassBadges.put(HeroClass.HUNTRESS, Badge.VICTORY_HUNTRESS);
 		victoryClassBadges.put(HeroClass.DUELIST, Badge.VICTORY_DUELIST);
+		victoryClassBadges.put(HeroClass.SPELLSWORD, Badge.VICTORY_SPELLSWORD);
 	}
 
 	private static final LinkedHashMap<HeroSubClass, Badge> thirdBossSubclassBadges = new LinkedHashMap<>();
@@ -1588,6 +1598,9 @@ public class Badges {
 
 		thirdBossSubclassBadges.put(HeroSubClass.CHAMPION, Badge.BOSS_SLAIN_3_CHAMPION);
 		thirdBossSubclassBadges.put(HeroSubClass.MONK, Badge.BOSS_SLAIN_3_MONK);
+
+		thirdBossSubclassBadges.put(HeroSubClass.ARCANE_SWORD_SAINT, Badge.BOSS_SLAIN_3_ARCANE_SWORD_SAINT);
+		thirdBossSubclassBadges.put(HeroSubClass.OVERLIMIT_MAGIC_WARRIOR, Badge.BOSS_SLAIN_3_OVERLIMIT_MAGIC_WARRIOR);
 	}
 
 	//used for badges with completion progress that would otherwise be hard to track
