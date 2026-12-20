@@ -1525,6 +1525,10 @@ public class Hero extends Char {
 	}
 
 	public boolean canAttack(Char enemy){
+		return canAttack(enemy, false);
+	}
+
+	public boolean canAttack(Char enemy, boolean ignoreBlockers){
 		if (enemy == null || pos == enemy.pos || !Actor.chars().contains(enemy)) {
 			return false;
 		}
@@ -1543,7 +1547,7 @@ public class Hero extends Char {
 		KindOfWeapon wep = hero.belongings.attackingWeapon();
 
 		if (wep != null){
-			return wep.canReach(this, enemy.pos);
+			return wep.canReach(this, enemy.pos, ignoreBlockers);
 		} else {
 			return false;
 		}
