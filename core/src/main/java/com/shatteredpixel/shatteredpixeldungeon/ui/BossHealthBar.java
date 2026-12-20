@@ -29,6 +29,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
 import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.bosses.tumulus.BZMDR;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.bosses.tumulus.Egret;
 import com.shatteredpixel.shatteredpixeldungeon.effects.particles.BloodParticle;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
@@ -36,6 +37,7 @@ import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndInfoMob;
 import com.watabou.noosa.BitmapText;
 import com.watabou.noosa.Game;
+import com.watabou.noosa.Gizmo;
 import com.watabou.noosa.Image;
 import com.watabou.noosa.particles.Emitter;
 import com.watabou.noosa.ui.Component;
@@ -60,6 +62,9 @@ public class BossHealthBar extends Component {
 
 	private Image skull;
 	private Emitter blood;
+
+	// BZMDR 专属血条（覆盖基础血条样式，但沿用 BossHealthBar 的静态绑定/生命周期）
+	private BzmdrHealthBar bzmdrBar;
 
 	private static String asset = Assets.Interfaces.BOSSHP;
 
@@ -86,7 +91,7 @@ public class BossHealthBar extends Component {
 	public synchronized void destroy() {
 		super.destroy();
 		if (instance == this) instance = null;
-		if (buffs != null) BuffIndicator.setBossInstance(null);
+		BuffIndicator.setBossInstance(null);
 	}
 
 	@Override
@@ -173,9 +178,29 @@ public class BossHealthBar extends Component {
 
 		// 创建完统一置顶buff，保证buff在所有血条上方
 		forceBuffTopLayer();
+
+		// BZMDR 专属血条：先建好但默认隐藏，绑定到 BZMDR 时切换
+		bzmdrBar = new BzmdrHealthBar();
+		bzmdrBar.visible = bzmdrBar.active = false;
+		add( bzmdrBar );
+		if (boss instanceof BZMDR) {
+			showBzmdrMode( true );
+			bzmdrBar.setBoss( boss );
+		}
 	}
 
 	// 强制BuffIndicator渲染在最上层，解决遮挡
+	private void showBzmdrMode( boolean show ) {
+		if (bzmdrBar == null || members == null) return;
+		for (int i = 0; i < length; i++) {
+			Gizmo g = members.get( i );
+			if (g == null || g == bzmdrBar) continue;
+			g.visible = !show;
+			g.active = !show;
+		}
+		bzmdrBar.visible = bzmdrBar.active = show;
+	}
+
 	private void forceBuffTopLayer(){
 		if (buffs != null){
 			addToFront(buffs);
@@ -185,6 +210,15 @@ public class BossHealthBar extends Component {
 
 	@Override
 	protected void layout() {
+		if (boss instanceof BZMDR && bzmdrBar != null) {
+			width = bzmdrBar.width();
+			height = bzmdrBar.height();
+			if (PixelScene.uiCamera != null) {
+				x = 6 + (PixelScene.uiCamera.width - width) / 2f;
+			}
+			bzmdrBar.setPos( x, y );
+			return;
+		}
 		bar.x = x;
 		bar.y = y;
 
@@ -227,6 +261,24 @@ public class BossHealthBar extends Component {
 
 	@Override
 	public void update() {
+		if (boss instanceof BZMDR) {
+			if (bzmdrBar == null) return;
+			if (!bzmdrBar.visible) {
+				showBzmdrMode( true );
+			}
+			bzmdrBar.setBoss( boss );
+			super.update();
+			if (boss == null || !boss.isAlive()
+					|| Dungeon.level == null || !Dungeon.level.mobs.contains(boss)) {
+				boss = null;
+				visible = active = false;
+				bzmdrBar.visible = bzmdrBar.active = false;
+			}
+			return;
+		}
+		if (bzmdrBar != null && bzmdrBar.visible) {
+			showBzmdrMode( false );
+		}
 		super.update();
 		if (boss != null){
 			if (!boss.isAlive() || !Dungeon.level.mobs.contains(boss)){
@@ -347,26 +399,34 @@ public class BossHealthBar extends Component {
 					instance.shieldLost.scale.x = 1f;
 
 					if (boss != null){
-						if (instance.large){
-							if (instance.skull != null){
-								instance.remove(instance.skull);
-								instance.skull.destroy();
+						if (boss instanceof BZMDR) {
+							if (instance.bzmdrBar != null) {
+								instance.showBzmdrMode( true );
+								instance.bzmdrBar.setBoss( boss );
+								instance.layout();
 							}
-							instance.skull = boss.sprite();
-							instance.add(instance.skull);
+						} else {
+							instance.showBzmdrMode( false );
+							if (instance.large){
+								if (instance.skull != null){
+									instance.remove(instance.skull);
+									instance.skull.destroy();
+								}
+								instance.skull = boss.sprite();
+								instance.add(instance.skull);
+							}
+							// 重新创建 Buff 指示器
+							if (instance.buffs != null){
+								instance.remove(instance.buffs);
+								instance.buffs.destroy();
+							}
+							instance.buffs = new BuffIndicator(boss, instance.large);
+							BuffIndicator.setBossInstance(instance.buffs);
+							instance.add(instance.buffs);
+							// 重新布局并置顶 buff
+							instance.layout();
+							instance.forceBuffTopLayer();
 						}
-						// 重建Buff指示器
-						if (instance.buffs != null){
-							instance.remove(instance.buffs);
-							instance.buffs.destroy();
-						}
-						instance.buffs = new BuffIndicator(boss, instance.large);
-						BuffIndicator.setBossInstance(instance.buffs);
-						instance.add(instance.buffs);
-
-						// 重新布局并置顶buff
-						instance.layout();
-						instance.forceBuffTopLayer();
 					}
 				}
 			});

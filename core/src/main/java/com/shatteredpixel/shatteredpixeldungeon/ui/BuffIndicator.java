@@ -202,6 +202,8 @@ public class BuffIndicator extends Component {
 	public static final int MAGIC_POWER_ICE_MAGIC = 176;
 	public static final int DEMONIC_POSSESSION = 177;
 
+	public static final int BALACE = 178;
+
 	public static final int SIZE_SMALL = 7;
 	public static final int SIZE_LARGE = 16;
 	private static BuffIndicator bossInstance;
@@ -210,6 +212,8 @@ public class BuffIndicator extends Component {
 	private boolean needsRefresh;
 	private Char ch;
 	public int maxBuffs = 14;
+	/** 超过该数量后启用 ScrollPane 滚动；基础 BossHealthBar 保持默认 12，特殊血条可按可见容量配置。 */
+	public int scrollThreshold = SCROLL_THRESHOLD;
 	private boolean large;
 
 	private boolean noScroll = false;
@@ -430,7 +434,7 @@ public class BuffIndicator extends Component {
 			scrollPane.setRect(x, y, width, height+4);
 
 			// 滚动开关：超过阈值开启滚动
-			if (totalBuffCount > SCROLL_THRESHOLD) {
+			if (totalBuffCount > scrollThreshold) {
 				scrollPane.controller.active = true;
 			} else {
 				scrollPane.controller.active = false;

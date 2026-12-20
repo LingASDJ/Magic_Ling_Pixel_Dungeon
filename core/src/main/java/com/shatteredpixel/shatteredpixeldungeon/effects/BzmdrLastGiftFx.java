@@ -4,42 +4,40 @@ import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.effects.shader.BzmdrSkillShader;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
-import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
 import com.shatteredpixel.shatteredpixeldungeon.tiles.DungeonTilemap;
-import com.watabou.noosa.Camera;
 import com.watabou.noosa.Game;
 import com.watabou.noosa.Image;
 import com.watabou.noosa.NoosaScript;
-import com.watabou.utils.Point;
 import com.watabou.utils.PointF;
 
 /**
- * 3.0 临终礼物屏幕空间预警：全屏危险暗紫/紫红暗角 + 安全点绿色光印 + 底部 5 回合倒计时点。
- * 预警持续整个临终礼物阶段，由 BZMDR 设置/更新安全点并 stop()。
+ * 3.0 临终礼物：整场一个巨大的危险预警区域，自动排除安全点所在的那一格。
+ *
+ * <p>不再使用全屏着色器/9x9 小格/安全点高亮/文本提示框：
+ * 以世界空间地图大小的覆盖层给整张地图铺上紫红警告色，
+ * 仅安全点那一格保持透明（正常地面），因此场上只有安全点没有预警。</p>
  */
 public class BzmdrLastGiftFx extends Image {
 
 	private int safeCell = -1;
 	private float turns = 5f;
 	private float time;
-	private float safeX, safeY, safeR = 16f;
+	private float safeX, safeY;
+	private float safeHalf = DungeonTilemap.SIZE * 0.5f + 0.75f;
 
 	private BzmdrLastGiftFx() {
 		super( Assets.Interfaces.WHITE_RECT );
-		camera = PixelScene.uiCamera;
-		width = camera.width;
-		height = camera.height;
+		width = Dungeon.level.width() * DungeonTilemap.SIZE;
+		height = Dungeon.level.height() * DungeonTilemap.SIZE;
 		x = 0f;
 		y = 0f;
 		updateVertices();
 	}
 
 	public static BzmdrLastGiftFx play() {
-		if (GameScene.scene == null || PixelScene.uiCamera == null) return null;
+		if (GameScene.scene == null || Dungeon.level == null) return null;
 		BzmdrLastGiftFx fx = new BzmdrLastGiftFx();
-		GameScene scene = GameScene.scene;
-		scene.add( fx );
-		scene.bringToFront( fx );
+		GameScene.effectOnFloor( fx );
 		return fx;
 	}
 
@@ -57,16 +55,13 @@ public class BzmdrLastGiftFx extends Image {
 	}
 
 	private void updateSafe() {
-		if (safeCell < 0 || Dungeon.level == null || safeCell >= Dungeon.level.length()
-				|| Camera.main == null || PixelScene.uiCamera == null) {
+		if (safeCell < 0 || Dungeon.level == null || safeCell >= Dungeon.level.length()) {
 			return;
 		}
 		PointF c = DungeonTilemap.tileCenterToWorld( safeCell );
-		Point sp = Camera.main.cameraToScreen( c.x, c.y );
-		float uiZoom = Math.max( 0.1f, PixelScene.uiCamera.zoom );
-		safeX = (sp.x - PixelScene.uiCamera.x) / uiZoom + PixelScene.uiCamera.scroll.x;
-		safeY = (sp.y - PixelScene.uiCamera.y) / uiZoom + PixelScene.uiCamera.scroll.y;
-		safeR = DungeonTilemap.SIZE * (Camera.main.zoom / uiZoom) * 1.25f;
+		safeX = c.x;
+		safeY = c.y;
+		safeHalf = DungeonTilemap.SIZE * 0.5f + 0.75f;
 	}
 
 	@Override
@@ -86,7 +81,7 @@ public class BzmdrLastGiftFx extends Image {
 		shader.setProgress( 1f );
 		shader.setSize( width, height );
 		shader.setCell( 1f );
-		shader.setParams( safeX, safeY, safeR, turns );
+		shader.setParams( safeX, safeY, safeHalf, turns );
 		shader.setAim( 0f );
 		shader.setRays( 0f, 0f, 0f, 0f );
 		shader.setRayLens( 0f, 0f, 0f, 0f );
