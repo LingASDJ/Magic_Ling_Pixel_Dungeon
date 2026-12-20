@@ -502,6 +502,10 @@ public class ElementalStrike extends ArmorAbility {
 		//*** Displacing ***
 		} else if (ench instanceof Displacing){
 			for (Char ch : affected){
+				// 飞贼等免疫传送的目标不参与转移，避免其投降时被传走“失踪”
+				if (ch.isImmune(ScrollOfTeleportation.class)) {
+					continue;
+				}
 				if (Random.Float() < 0.5f*powerMulti){
 					int oldpos = ch.pos;
 					if (ScrollOfTeleportation.teleportChar(ch)){
