@@ -84,6 +84,11 @@ abstract public class Boss extends Mob {
             baseMaxDef = mad;
         }
 
+    /** 是否在死亡时生成 SmallLeafHardDungeon；BZMDR 等特殊 Boss 关闭。 */
+    protected boolean spawnsSmallLeafOnDeath() {
+        return true;
+    }
+
     public void die( Object cause ) {
         // 异界同战：共享 Boss 血量未归零前不允许本地提前死亡。
         if (com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp.get()
@@ -131,7 +136,7 @@ abstract public class Boss extends Mob {
                     GLog.i(Messages.get(hero, "you_now_have", p2.name()));
                 }
 
-                if(Dungeon.depth == 15 || Dungeon.depth == 20 && !(level instanceof ShopBossLevel) || Dungeon.depth == 25){
+                if(spawnsSmallLeafOnDeath() && (Dungeon.depth == 15 || Dungeon.depth == 20 && !(level instanceof ShopBossLevel) || Dungeon.depth == 25)){
                     SmallLeafHardDungeon smallLeafHardDungeon = new SmallLeafHardDungeon();
                     smallLeafHardDungeon.pos = pos;
                     Dungeon.level.mobs.add(smallLeafHardDungeon);

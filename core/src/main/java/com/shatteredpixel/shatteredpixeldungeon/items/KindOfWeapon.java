@@ -286,17 +286,27 @@ abstract public class KindOfWeapon extends EquipableItem {
 	}
 	
 	public boolean canReach( Char owner, int target){
+		return canReach(owner, target, false);
+	}
+
+	/**
+	 * @param ignoreChars true 时不把其他角色视为路径阻挡（用于连斩等已经开始的连续攻击判定，
+	 *                    避免新召唤物/怨灵卡住后续连击；墙体等地形仍然生效）。
+	 */
+	public boolean canReach( Char owner, int target, boolean ignoreChars){
 		int reach = reachFactor(owner);
 		if (Dungeon.level.distance( owner.pos, target ) > reach){
 			return false;
 		} else {
 			boolean[] passable = BArray.not(Dungeon.level.solid, null);
-			for (Char ch : Actor.chars()) {
-				if (ch != owner) passable[ch.pos] = false;
+			if (!ignoreChars) {
+				for (Char ch : Actor.chars()) {
+					if (ch != owner) passable[ch.pos] = false;
+				}
 			}
-			
+
 			PathFinder.buildDistanceMap(target, passable, reach);
-			
+
 			return PathFinder.distance[owner.pos] <= reach;
 		}
 	}

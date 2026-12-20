@@ -493,6 +493,20 @@ public class PalePalaceBossLevel extends Level {
         return findEgret() != null;
     }
 
+    /**
+     * 读档专用：Dungeon.loadLevel 在反序列化关卡时 Dungeon.level 仍为 null，
+     * 此时不能通过 findEgret()（它依赖 Dungeon.level）判断白鹭是否存在，
+     * 否则会误走保底逻辑并把已移动的白鹭传回王座。
+     */
+    private Egret findEgretLocal() {
+        for (Mob mob : mobs.toArray(new Mob[0])) {
+            if (mob instanceof Egret && mob.isAlive()) {
+                return (Egret) mob;
+            }
+        }
+        return null;
+    }
+
     public void onEgretDefeated() {
         bossDefeated = true;
     }
@@ -525,22 +539,33 @@ public class PalePalaceBossLevel extends Level {
                 && bundle.getBoolean(DIALOGUE_DONE_KEY);
         dialogueStarted = false;
 
+        // BZMDR 已被击败后再次进入20层：白鹭已战败，不再触发Boss战/保底生成
+        if (Statistics.bzmdrDefeated) {
+            bossDefeated = true;
+            awaitingDialogue = false;
+            dialogueDone = true;
+        }
+
         if (!DIALOGUE_ENABLED) {
             awaitingDialogue = false;
             dialogueDone = true;
         }
 
-        if (introStarted && !bossDefeated && !hasEgret()) {
+        Egret restoredEgret = findEgretLocal();
+        if (introStarted && !bossDefeated && restoredEgret == null) {
             Game.runOnRenderThread(this::spawnEgretFallback);
         } else if (introStarted && !bossDefeated && !DIALOGUE_ENABLED) {
-            Egret egret = findEgret();
-            if (egret != null) {
-                startBossImmediately(egret);
+            if (restoredEgret != null) {
+                final Egret egret = restoredEgret;
+                Game.runOnRenderThread(() -> {
+                    if (Dungeon.level == this && egret.isAlive()) {
+                        startBossImmediately(egret);
+                    }
+                });
             }
         } else if (introStarted && !bossDefeated && awaitingDialogue && !dialogueDone) {
-            Egret egret = findEgret();
-            if (egret != null) {
-                egret.setAwaitingDialogue(true);
+            if (restoredEgret != null) {
+                restoredEgret.setAwaitingDialogue(true);
             }
             Game.runOnRenderThread(this::tryStartDialogue);
         }
@@ -567,6 +592,13 @@ public class PalePalaceBossLevel extends Level {
         CustomTilemap via = new townAbove();
         via.pos(0, 0);
         customTiles.add(via);
+
+        // BZMDR 已被击败后再次进入20层：白鹭战后楼层，入口/出口直接开放，不触发白鹭Boss战
+        if (Statistics.bzmdrDefeated) {
+            bossDefeated = true;
+            Level.set(entrance(), ENTRANCE, this);
+            Level.set(exit(), EXIT, this);
+        }
 
         return true;
     }
@@ -654,6 +686,11 @@ public class PalePalaceBossLevel extends Level {
 
     @Override
     public boolean activateTransition(Hero hero, LevelTransition transition) {
+        // 结局2（等她醒来）后返程：清掉20层的已生成缓存，让20层按 amuletObtained 重新生成
+        // 为 AbyssBzmdrBossLevel，而不是继续读档回到已击败白鹭的 PalePalace。
+        if (Dungeon.depth == 20 && Statistics.Tomb_Reach && Statistics.amuletObtained) {
+            Dungeon.generatedLevels.remove(Integer.valueOf(Dungeon.depth + 1000 * Dungeon.branch));
+        }
         if(Dungeon.depth == 20 && Statistics.Tomb_Reach && transition.type == LevelTransition.Type.REGULAR_ENTRANCE){
             TimekeepersHourglass.timeFreeze timeFreeze = Dungeon.hero.buff(TimekeepersHourglass.timeFreeze.class);
             if (timeFreeze != null) timeFreeze.disarmPresses();

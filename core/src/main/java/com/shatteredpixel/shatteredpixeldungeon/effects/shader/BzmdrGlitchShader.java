@@ -53,82 +53,8 @@ public class BzmdrGlitchShader extends ShaderScript {
 
 	@Override
 	protected String effectSource() {
-		return EFFECT_SOURCE;
+		return loadEffect( SHADER_PATH );
 	}
 
-	private static final String EFFECT_SOURCE =
-			"uniform float uTime;\n" +
-			"uniform vec2 uSize;\n" +
-			"uniform float uGlitch;\n" +
-			"uniform float uCut;\n" +
-			"uniform float uFade;\n" +
-			"\n" +
-			"#if __VERSION__ >= 300\n" +
-			"#define BZ_SAMPLE texture\n" +
-			"#else\n" +
-			"#define BZ_SAMPLE texture2D\n" +
-			"#endif\n" +
-			"\n" +
-			"float glHash(vec2 p) {\n" +
-			"  return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);\n" +
-			"}\n" +
-			"\n" +
-			"vec4 glSample(vec2 uv) {\n" +
-			"  if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) return vec4(0.0);\n" +
-			"  return BZ_SAMPLE(uTex, uv);\n" +
-			"}\n" +
-			"\n" +
-			"vec4 textEffect(vec4 texel, vec2 uv, vec2 local) {\n" +
-			"  float tm = uTime;\n" +
-			"  float g = clamp(uGlitch, 0.0, 1.0);\n" +
-			"  float cut = clamp(uCut, 0.0, 1.0);\n" +
-			"\n" +
-			"  // ---------- 赛博故障：水平切片错位 ----------\n" +
-			"  float rows = max(4.0, uSize.y / 12.0);\n" +
-			"  float row = floor(uv.y * rows);\n" +
-			"  float frame = floor(tm * 16.0);\n" +
-			"  float rnd = glHash(vec2(row, frame));\n" +
-			"  float sliceOn = step(1.0 - 0.55 * g, rnd);\n" +
-			"  float sliceShift = (glHash(vec2(row + 17.0, frame)) - 0.5) * 0.10 * g * sliceOn;\n" +
-			"\n" +
-			"  // ---------- 被斩开：沿斜线分两半并分离 ----------\n" +
-			"  vec2 n = normalize(vec2(0.62, 0.78));\n" +
-			"  float cv = dot(uv - 0.5, n);\n" +
-			"  float side = (cv > 0.0) ? 1.0 : -1.0;\n" +
-			"  float sep = smoothstep(0.12, 0.70, cut) * 0.30;\n" +
-			"  vec2 baseUv = uv + vec2(sliceShift, 0.0) + n * side * sep;\n" +
-			"\n" +
-			"  // ---------- RGB 错位采样 ----------\n" +
-			"  float split = 0.003 + 0.014 * g + 0.010 * smoothstep(0.0, 0.3, cut);\n" +
-			"  vec4 c = glSample(baseUv);\n" +
-			"  float rr = glSample(baseUv + vec2(split, 0.0)).r;\n" +
-			"  float gg = c.g;\n" +
-			"  float bb = glSample(baseUv - vec2(split, 0.0)).b;\n" +
-			"  vec3 rgb = vec3(rr, gg, bb);\n" +
-			"\n" +
-			"  // ---------- 扫描线 / 颗粒 ----------\n" +
-			"  float scan = 0.82 + 0.18 * sin(local.y * 1.5 + tm * 38.0);\n" +
-			"  float grain = 0.88 + 0.12 * glHash(floor(local / 2.0) + floor(tm * 20.0));\n" +
-			"  rgb *= scan * grain;\n" +
-			"\n" +
-			"  // ---------- 斩击刀光 ----------\n" +
-			"  float lineW = 0.010 + 0.014 * (1.0 - smoothstep(0.0, 0.35, cut));\n" +
-			"  float slash = exp(-(cv * cv) / (lineW * lineW))\n" +
-			"              * smoothstep(0.0, 0.18, cut)\n" +
-			"              * (1.0 - smoothstep(0.70, 1.0, cut));\n" +
-			"  rgb += vec3(0.88, 0.74, 1.0) * slash * 1.6;\n" +
-			"\n" +
-			"  // 故障扫描亮带（偶发）\n" +
-			"  float bandPos = glHash(vec2(floor(tm * 12.0), 9.0));\n" +
-			"  float bandD = (uv.y - bandPos) / 0.06;\n" +
-			"  float band = step(0.92, glHash(vec2(floor(tm * 12.0), 3.0)))\n" +
-			"             * exp(-bandD * bandD) * 0.35 * g;\n" +
-			"  rgb += vec3(0.7, 0.55, 1.0) * band;\n" +
-			"\n" +
-			"  float alpha = c.a * scan;\n" +
-			"  alpha = max(alpha, slash);\n" +
-			"  alpha *= 1.0 - smoothstep(0.62, 1.0, cut);\n" +
-			"  alpha *= clamp(uFade, 0.0, 1.0);\n" +
-			"  return vec4(clamp(rgb, 0.0, 1.0), clamp(alpha, 0.0, 1.0));\n" +
-			"}\n";
+	private static final String SHADER_PATH = "shaders/bzmdr_glitch.glsl";
 }
