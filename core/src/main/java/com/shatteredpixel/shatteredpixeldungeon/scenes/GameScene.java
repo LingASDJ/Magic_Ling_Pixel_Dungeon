@@ -360,6 +360,9 @@ public class GameScene extends PixelScene {
 
 	public static GameScene scene;
 
+	/** GameOver 界面是否已经出现；Boss 等 Actor 在玩家死亡/GameOver 后必须停止全部攻击。 */
+	public static volatile boolean gameOverShown = false;
+
 	private SkinnedBlock water;
 	private DungeonTerrainTilemap tiles;
 	private GridTileMap visualGrid;
@@ -434,6 +437,10 @@ public class GameScene extends PixelScene {
 			TitleDemoScene.onDemoPlayerDeath();
 			return;
 		}
+
+		// 幂等：Hero.reallyDie 和 Boss 的失败兜底可能都会请求 GameOver，只显示一次
+		if (gameOverShown) return;
+		gameOverShown = true;
 
 		Banner gameOver = new Banner( BannerSprites.get( BannerSprites.Type.GAME_OVER ) );
 		gameOver.show( 0x000000, 2f );
@@ -714,7 +721,8 @@ public class GameScene extends PixelScene {
 
 		if (!Emitter.freezeEmitters) water.offset( 0, -5 * Game.elapsed );
 
-		if (!Actor.processing() && Dungeon.hero.isAlive()) {
+		// 玩家死亡或 GameOver 已出现：暂停回合推进（不再推进 Actor/技能/延迟效果）
+		if (!Actor.processing() && Dungeon.hero.isAlive() && !gameOverShown) {
 			if (actorThread == null || !actorThread.isAlive()) {
 				actorThread = new Thread() {
 					@Override
@@ -1446,6 +1454,8 @@ public class GameScene extends PixelScene {
 
 	@Override
 	public void create() {
+
+		gameOverShown = false;
 
 		if (Dungeon.hero == null || Dungeon.level == null){
 			ShatteredPixelDungeon.switchNoFade(TitleDemoScene.class);
