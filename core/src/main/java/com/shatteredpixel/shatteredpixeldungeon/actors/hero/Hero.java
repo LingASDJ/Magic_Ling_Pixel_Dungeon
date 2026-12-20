@@ -130,6 +130,9 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.PropBuff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Recharging;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Regeneration;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.RoseShiled;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AnkhGrace;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.bosses.tumulus.BZMDR;
+import com.shatteredpixel.shatteredpixeldungeon.effects.BzmdrRoseShatterFx;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Slow;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Smashed;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.SnipersMark;
@@ -3304,6 +3307,13 @@ public class Hero extends Char {
 			return;
 		}
 
+		// BZMDR：玫瑰卷轴的护盾会被直接斩碎（着色器）；随后伤害照常结算（BZMDR 穿透无敌）
+		if (src instanceof BZMDR && buff(RoseShiled.class) != null) {
+			Buff.detach(this, RoseShiled.class);
+			final int shatterCell = pos;
+			Game.runOnRenderThread(() -> BzmdrRoseShatterFx.play(shatterCell));
+		}
+
 		super.damage( dmg, src , type);
 		int postHP = HP + shielding();
 		if (src instanceof Hunger) postHP -= shielding();
@@ -4275,6 +4285,9 @@ public class Hero extends Char {
 
 		curAction = null;
 
+		// BZMDR：不朽花环借用外来者的力量在这里无效
+		BZMDR.nullifyHeroWreath(this);
+
 		Ankh ankh = null;
 
 		UnlessFlower unlessFlower = hero.belongings.getItem(UnlessFlower.class);
@@ -4291,6 +4304,12 @@ public class Hero extends Char {
 						ankh = i;
 					}
 				}
+		}
+
+		if (ankh != null && !ankh.isBlessed()
+				&& !(ankh instanceof UnlessFlower)
+				&& !(ankh instanceof MIME.GOLD_FIVE)) {
+			BZMDR.onHeroUnblessedAnkh(this);
 		}
 
 
@@ -4379,6 +4398,8 @@ public class Hero extends Char {
 				this.HP = HT / 4;
 				PotionOfHealing.cure(this);
 				Buff.prolong(this, Invulnerability.class, Invulnerability.DURATION);
+				// 祝福十字架的短暂保护：BZMDR 同一轮连斩/多段伤害不能立刻把刚复活的英雄再次击杀
+				Buff.prolong(this, AnkhGrace.class, 1f);
 				SpellSprite.show(this, SpellSprite.ANKH);
 				GameScene.flash(0x80FFFF40);
 				Sample.INSTANCE.play(Assets.Sounds.TELEPORT);
@@ -4734,6 +4755,11 @@ public class Hero extends Char {
 
 	@Override
 	public boolean isInvulnerable(Class effect) {
+		// BZMDR 穿无敌：其攻击/技能无视玩家的无敌与玫瑰结界（玫瑰结界在受伤时直接斩碎）；
+		// 唯一例外是祝福十字架复活后的短暂 AnkhGrace，避免刚复活就被同轮连斩再次击杀。
+		if (effect == BZMDR.class) {
+			return buff(AnkhGrace.class) != null;
+		}
 		return super.isInvulnerable(effect) || buff(Invulnerability.class) != null || buff(Invulnerability.GodDied.class) != null || buff(RoseShiled.class) != null || this.buff(RoseShiled.class) != null;
 	}
 
