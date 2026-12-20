@@ -10,6 +10,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Bones;
 import com.shatteredpixel.shatteredpixeldungeon.custom.utils.timing.VirtualActor;
 import com.shatteredpixel.shatteredpixeldungeon.effects.BzmdrIntroFx;
+import com.shatteredpixel.shatteredpixeldungeon.effects.BzmdrPortalFx;
 import com.shatteredpixel.shatteredpixeldungeon.effects.shader.BzmdrPalaceGlowShader;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
@@ -38,6 +39,7 @@ import com.watabou.noosa.audio.Music;
 import com.watabou.utils.Bundle;
 import com.watabou.utils.Random;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 
 public class AbyssBzmdrBossLevel extends Level {
@@ -106,6 +108,9 @@ public class AbyssBzmdrBossLevel extends Level {
      */
     private static final long SPAWN_RETRY_TIMEOUT = 15000L;
 
+    /** 传送门特效等待场景就绪的最长时间（毫秒）。 */
+    private static final long PORTAL_FX_RETRY_TIMEOUT = 15000L;
+
     /** 开场演出兜底超时（毫秒）：演出正常 4.2s；超过该值仍未回调（场景异常等）则强制收尾并生成 Boss。 */
     private static final long INTRO_TIMEOUT = 9000L;
 
@@ -126,6 +131,14 @@ public class AbyssBzmdrBossLevel extends Level {
 
     /** Boss 已被击败；由 BZMDR.die() 调用 onBzmdrDefeated() 置位，阻止保底再次生成。 */
     private boolean bossDefeated = false;
+
+    /** 战后紫色漩涡传送门：位于 BZMDR 倒下的格子；进入后回到上一层（WitchRoad）。 */
+    private int portalCell = -1;
+    private boolean portalActive = false;
+    private transient boolean portalTriggered = false;
+    private transient BzmdrPortalFx portalFx = null;
+    private transient boolean portalFxRequested = false;
+    private transient long portalFxRequestTime = 0L;
 
     /** 是否已向渲染线程投递生成请求，避免同一帧重复投递。 */
     private boolean spawnRequested = false;
@@ -151,6 +164,14 @@ public class AbyssBzmdrBossLevel extends Level {
 
         // 只在英雄移动时判定开战/保底；Boss 自身 occupyCell 时直接跳过
         if (Dungeon.hero == null || ch != Dungeon.hero) {
+            return;
+        }
+
+        // BZMDR 已击败：踏入紫色漩涡传送门 → 回到上一层（WitchRoad）。
+        if (bossDefeated && portalActive && !portalTriggered
+                && portalCell >= 0 && ch.pos == portalCell) {
+            portalTriggered = true;
+            returnToWitchRoad();
             return;
         }
 
@@ -525,7 +546,107 @@ public class AbyssBzmdrBossLevel extends Level {
      * 解除封锁（unseal）与 Boss 死亡演出（bossSlain）仍由 BZMDR.die() 负责，本关不重复处理。
      */
     public void onBzmdrDefeated() {
+        onBzmdrDefeated( BOSS_SPAWN );
+    }
+
+    /**
+     * BZMDR 被击败：记录传送门位置、标记全局“BZMDR 已击败”，并清掉 20 层缓存。
+     * 之后无论从传送门/入口回上一层再回来，20 层都会按 bzmdrDefeated 生成白鹭战后楼层。
+     */
+    public void onBzmdrDefeated( int portalCell ) {
         bossDefeated = true;
+        Statistics.bzmdrDefeated = true;
+
+        // 在 BZMDR 倒下位置附近找一格可站立、无掉落物/无怪物/非入口出口的格子；
+        // 避免传送门压在 Boss 掉落物上导致玩家踩门离开时漏拿战利品。
+        int cell = findPortalCell( portalCell );
+        if (cell < 0) {
+            cell = BOSS_SPAWN;
+        }
+        this.portalCell = cell;
+        this.portalActive = cell >= 0 && insideMap(cell);
+        this.portalTriggered = false;
+
+        // 不缓存白鹭/阿比斯20层：之后回来重新生成白鹭战后楼层
+        Dungeon.generatedLevels.remove(Integer.valueOf(20));
+
+        // 战后禁用自带楼层出入口：只能通过紫色漩涡传送门返回上一层
+        closeNativeTransitions(true);
+
+        if (portalActive) {
+            requestPortalFx();
+        }
+    }
+
+    /** 关闭本关自带入口/出口地形；战后仅保留紫色传送门作为离开方式。 */
+    private void closeNativeTransitions( boolean updateScene ) {
+        int e = entrance();
+        int x = exit();
+        if (e >= 0 && insideMap(e)) {
+            Level.set(e, EMPTY_SP, this);
+            if (updateScene) {
+                GameScene.updateMap(e);
+            }
+        }
+        if (x >= 0 && insideMap(x)) {
+            Level.set(x, EMPTY_SP, this);
+            if (updateScene) {
+                GameScene.updateMap(x);
+            }
+        }
+        if (updateScene) {
+            Dungeon.observe();
+        }
+    }
+
+    /** 在指定格附近（优先相邻）寻找适合放置传送门的格子；避开掉落物、怪物、英雄与入口/出口。 */
+    private int findPortalCell( int around ) {
+        if (!insideMap(around)) {
+            around = BOSS_SPAWN;
+        }
+        if (!insideMap(around)) {
+            return -1;
+        }
+        boolean[] seen = new boolean[length()];
+        ArrayDeque<Integer> queue = new ArrayDeque<>();
+        queue.add(around);
+        seen[around] = true;
+        int[] dx = {1, -1, 0, 0, 1, 1, -1, -1};
+        int[] dy = {0, 0, 1, -1, 1, -1, 1, -1};
+        while (!queue.isEmpty()) {
+            int cell = queue.poll();
+            if (isPortalCellUsable(cell)) {
+                return cell;
+            }
+            int cx = cell % width;
+            int cy = cell / width;
+            for (int i = 0; i < dx.length; i++) {
+                int nx = cx + dx[i];
+                int ny = cy + dy[i];
+                if (nx < 0 || ny < 0 || nx >= width || ny >= height) {
+                    continue;
+                }
+                int n = nx + ny * width;
+                if (!seen[n]) {
+                    seen[n] = true;
+                    queue.add(n);
+                }
+            }
+        }
+        return BOSS_SPAWN;
+    }
+
+    private boolean isPortalCellUsable( int cell ) {
+        if (!insideMap(cell) || !passable[cell] || solid[cell]) {
+            return false;
+        }
+        if (cell == entrance() || cell == exit()) {
+            return false;
+        }
+        if (heaps.get(cell) != null || findMob(cell) != null) {
+            return false;
+        }
+        return Dungeon.hero == null || Dungeon.hero.pos != cell;
     }
 
     // ==================== 存档 / 读档 ====================
@@ -533,6 +654,8 @@ public class AbyssBzmdrBossLevel extends Level {
     private static final String STATUS_KEY = "bzmdr_status";
     private static final String DEFEATED_KEY = "bzmdr_defeated";
     private static final String INTRO_KEY = "bzmdr_intro_played";
+    private static final String PORTAL_CELL_KEY = "bzmdr_portal_cell";
+    private static final String PORTAL_ACTIVE_KEY = "bzmdr_portal_active";
 
     @Override
     public void storeInBundle(Bundle bundle) {
@@ -540,6 +663,8 @@ public class AbyssBzmdrBossLevel extends Level {
         bundle.put(STATUS_KEY, status);
         bundle.put(DEFEATED_KEY, bossDefeated);
         bundle.put(INTRO_KEY, introPlayed);
+        bundle.put(PORTAL_CELL_KEY, portalCell);
+        bundle.put(PORTAL_ACTIVE_KEY, portalActive);
     }
 
     @Override
@@ -566,6 +691,28 @@ public class AbyssBzmdrBossLevel extends Level {
                 ? bundle.getBoolean(INTRO_KEY)
                 : (status == 1 && hasBzmdr());
         introPlayed = bossDefeated || savedIntro;
+
+        // 战后传送门与20层战后状态
+        portalCell = bundle.contains(PORTAL_CELL_KEY) ? bundle.getInt(PORTAL_CELL_KEY) : -1;
+        portalActive = bundle.contains(PORTAL_ACTIVE_KEY) && bundle.getBoolean(PORTAL_ACTIVE_KEY) && portalCell >= 0;
+        portalTriggered = false;
+        portalFx = null;
+        portalFxRequested = false;
+        if (!insideMap(portalCell)) {
+            portalCell = -1;
+            portalActive = false;
+        }
+        if (bossDefeated) {
+            Statistics.bzmdrDefeated = true;
+            Dungeon.generatedLevels.remove(Integer.valueOf(20));
+            // 兼容旧存档：已击败但没有记录传送门时，在 Boss 出生格补一个
+            if (!portalActive) {
+                portalCell = BOSS_SPAWN;
+                portalActive = true;
+            }
+            closeNativeTransitions(false);
+            requestPortalFx();
+        }
 
         // 开战中存档但 Boss 未随存档恢复（封门后/开场前），或 Boss 已恢复但开场尚未播完：
         // 读档后在渲染线程补生成 / 重播开场。Boss 已击败（bossDefeated 或已 unseal 解除 locked）不会补。
@@ -722,23 +869,87 @@ public class AbyssBzmdrBossLevel extends Level {
 
     @Override
     public boolean activateTransition(Hero hero, LevelTransition transition) {
+        // BZMDR 战后：禁用自带入口/出口，只能踏入紫色传送门返回上一层
+        if (bossDefeated) {
+            return false;
+        }
         if(Dungeon.depth == 20 && Statistics.Tomb_Reach && transition.type == LevelTransition.Type.REGULAR_ENTRANCE){
-            TimekeepersHourglass.timeFreeze timeFreeze = Dungeon.hero.buff(TimekeepersHourglass.timeFreeze.class);
-            if (timeFreeze != null) timeFreeze.disarmPresses();
-            Swiftthistle.TimeBubble timeBubble = Dungeon.hero.buff(Swiftthistle.TimeBubble.class);
-            if (timeBubble != null) timeBubble.disarmPresses();
-            InterlevelScene.mode = InterlevelScene.Mode.ASCEND;
-            InterlevelScene.curTransition = new LevelTransition();
-            InterlevelScene.curTransition.destDepth = 20;
-            InterlevelScene.curTransition.destType = LevelTransition.Type.REGULAR_EXIT;
-            InterlevelScene.curTransition.destBranch = 1;
-            InterlevelScene.curTransition.type = LevelTransition.Type.REGULAR_EXIT;
-            InterlevelScene.curTransition.centerCell = -1;
-            Game.switchScene(InterlevelScene.class);
+            returnToWitchRoad();
             return false;
         } else {
             return super.activateTransition(hero,transition);
         }
+    }
+
+    /** 回到上一层：WitchRoad（20层 branch 1），与阿比斯入口的返程路线一致。 */
+    private void returnToWitchRoad() {
+        TimekeepersHourglass.timeFreeze timeFreeze = Dungeon.hero.buff(TimekeepersHourglass.timeFreeze.class);
+        if (timeFreeze != null) timeFreeze.disarmPresses();
+        Swiftthistle.TimeBubble timeBubble = Dungeon.hero.buff(Swiftthistle.TimeBubble.class);
+        if (timeBubble != null) timeBubble.disarmPresses();
+
+        // 不缓存20层：之后从WitchRoad返回时重新生成白鹭战后楼层
+        Dungeon.generatedLevels.remove(Integer.valueOf(20));
+
+        InterlevelScene.mode = InterlevelScene.Mode.ASCEND;
+        InterlevelScene.curTransition = new LevelTransition();
+        InterlevelScene.curTransition.destDepth = 20;
+        InterlevelScene.curTransition.destType = LevelTransition.Type.REGULAR_EXIT;
+        InterlevelScene.curTransition.destBranch = 1;
+        InterlevelScene.curTransition.type = LevelTransition.Type.REGULAR_EXIT;
+        InterlevelScene.curTransition.centerCell = -1;
+        Game.switchScene(InterlevelScene.class);
+    }
+
+    /**
+     * 由 GameScene.create 在特效层就绪后调用：退出重进/读档重建场景时恢复战后传送门特效。
+     * 若旧特效已不在当前场景中则重新生成，避免只依赖读档时的一次性时间窗口。
+     */
+    public void ensurePortalFxForScene() {
+        if (GameScene.scene == null || Dungeon.level != this) {
+            return;
+        }
+        if (!portalActive) {
+            if (!bossDefeated) {
+                return;
+            }
+            // 兼容存档中已击败但传送门位置缺失的情况
+            portalCell = BOSS_SPAWN;
+            portalActive = true;
+        }
+        if (portalCell < 0 || !insideMap(portalCell)) {
+            portalCell = BOSS_SPAWN;
+        }
+        if (portalFx != null && GameScene.isEffectInCurrentScene(portalFx)) {
+            return;
+        }
+        portalFx = BzmdrPortalFx.spawn(portalCell);
+    }
+
+    /** 请求在渲染线程生成/恢复战后传送门特效（带超时重试，等待场景就绪）。 */
+    private void requestPortalFx() {
+        if (!portalActive || portalFx != null || portalFxRequested) {
+            return;
+        }
+        portalFxRequested = true;
+        portalFxRequestTime = Game.realTime;
+        Game.runOnRenderThread(this::trySpawnPortalFx);
+    }
+
+    private void trySpawnPortalFx() {
+        portalFxRequested = false;
+        if (!portalActive || portalCell < 0 || portalFx != null) {
+            return;
+        }
+        // 读档时 Dungeon.level 可能尚未指向本关、场景也尚未创建：在超时窗口内逐帧重试
+        if (Dungeon.level != this || GameScene.scene == null) {
+            if (Game.realTime - portalFxRequestTime < PORTAL_FX_RETRY_TIMEOUT) {
+                portalFxRequested = true;
+                Game.runOnRenderThread(this::trySpawnPortalFx);
+            }
+            return;
+        }
+        portalFx = BzmdrPortalFx.spawn(portalCell);
     }
 
 }
