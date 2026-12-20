@@ -21,6 +21,7 @@
 
 package com.watabou.noosa;
 
+import com.badlogic.gdx.Gdx;
 import com.watabou.glwrap.Uniform;
 import com.watabou.utils.DeviceCompat;
 
@@ -53,9 +54,23 @@ import java.util.HashMap;
 public abstract class ShaderScript extends NoosaScript {
 
 	private final HashMap<String, Uniform> customUniforms = new HashMap<>();
+	private static final HashMap<String, String> EFFECT_CACHE = new HashMap<>();
 
 	public ShaderScript() {
 		super();
+	}
+
+	/**
+	 * 从 assets/shaders 读取 GLSL 效果源文件。
+	 * 效果着色器不再以 Java 字符串硬编码在项目中；低层顶点/片元外壳仍由本类生成。
+	 */
+	protected String loadEffect( String path ) {
+		String source = EFFECT_CACHE.get( path );
+		if (source == null) {
+			source = Gdx.files.internal( path ).readString( "UTF-8" );
+			EFFECT_CACHE.put( path, source );
+		}
+		return source;
 	}
 
 	/**

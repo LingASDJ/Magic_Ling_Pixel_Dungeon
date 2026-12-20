@@ -34,7 +34,10 @@ public enum Music {
 
 	INSTANCE;
 
-	private com.badlogic.gdx.audio.Music player;
+	private volatile com.badlogic.gdx.audio.Music player;
+	// 后台加载音乐时，标记当前是否有加载任务，并用 token 丢弃过期的加载结果
+	private boolean loading = false;
+	private long loadToken = 0;
 
 	private String lastPlayed;
 	private boolean looping;
@@ -58,8 +61,8 @@ public enum Music {
 			assetName = assetName.replace(".ogg", ".mp3");
 		}
 
-		if (isPlaying() && lastPlayed != null && lastPlayed.equals( assetName )) {
-			player.setVolume(volumeWithFade());
+		if (lastPlayed != null && lastPlayed.equals( assetName ) && (isPlaying() || loading)) {
+			if (player != null) player.setVolume(volumeWithFade());
 			return;
 		}
 
@@ -102,7 +105,7 @@ public enum Music {
 			}
 		}
 
-		if (isPlaying() && this.trackList != null && tracks.length == trackList.length){
+		if ((isPlaying() || loading) && this.trackList != null && tracks.length == trackList.length){
 
 			//lists are considered the same if they are identical or merely shifted
 			// e.g. the regular title theme and the victory theme are considered equivalent
@@ -120,7 +123,7 @@ public enum Music {
 			}
 
 			if (sameList) {
-				player.setVolume(volumeWithFade());
+				if (player != null) player.setVolume(volumeWithFade());
 				return;
 			}
 		}
@@ -221,9 +224,53 @@ public enum Music {
 	};
 
 	private synchronized void play(String track, com.badlogic.gdx.audio.Music.OnCompletionListener listener){
-		try {
-			fadeTime = fadeTotal = -1;
+		fadeTime = fadeTotal = -1;
 
+		// 桌面端不能在非 GL 线程创建/播放音乐；移动端把准备过程放到后台，避免切歌时卡一帧
+		if (!DeviceCompat.isDesktop()) {
+			final long token = ++loadToken;
+			final boolean loop = looping;
+			final com.badlogic.gdx.audio.Music.OnCompletionListener l = listener;
+			loading = true;
+			Thread loader = new Thread() {
+				@Override
+				public void run() {
+					com.badlogic.gdx.audio.Music loaded = null;
+					try {
+						loaded = Gdx.audio.newMusic(Gdx.files.internal(track));
+						loaded.setLooping(loop);
+						if (l != null) {
+							loaded.setOnCompletionListener(l);
+						}
+						boolean stale;
+						synchronized (Music.this) {
+							stale = token != loadToken;
+							if (!stale) {
+								loading = false;
+								player = loaded;
+								player.setVolume(volumeWithFade());
+								if (!paused) player.play();
+							}
+						}
+						if (stale) disposeQuietly(loaded);
+					} catch (Exception e){
+						Game.reportException(e);
+						disposeQuietly(loaded);
+						synchronized (Music.this) {
+							if (token == loadToken) {
+								loading = false;
+								player = null;
+							}
+						}
+					}
+				}
+			};
+			loader.setPriority(Thread.NORM_PRIORITY - 1);
+			loader.start();
+			return;
+		}
+
+		try {
 			player = Gdx.audio.newMusic(Gdx.files.internal(track));
 			player.setLooping(looping);
 			player.setVolume(volumeWithFade());
@@ -234,6 +281,33 @@ public enum Music {
 		} catch (Exception e){
 			Game.reportException(e);
 			player = null;
+		}
+	}
+
+	private static void disposeQuietly(com.badlogic.gdx.audio.Music music) {
+		if (music == null) return;
+		try {
+			music.dispose();
+		} catch (Exception ignored) {
+		}
+	}
+
+	/** 停止旧音乐时把释放放到后台，避免 MediaPlayer.release 在主线程造成卡顿。 */
+	private static void disposeAsync(com.badlogic.gdx.audio.Music music) {
+		if (music == null) return;
+		try {
+			music.stop();
+		} catch (Exception ignored) {
+		}
+		if (!DeviceCompat.isDesktop()) {
+			new Thread() {
+				@Override
+				public void run() {
+					disposeQuietly(music);
+				}
+			}.start();
+		} else {
+			disposeQuietly(music);
 		}
 	}
 
@@ -265,8 +339,10 @@ public enum Music {
 	}
 
 	public synchronized void stop() {
+		loadToken++;
+		loading = false;
 		if (player != null) {
-			player.dispose();
+			disposeAsync(player);
 			player = null;
 		}
 	}
@@ -292,10 +368,11 @@ public enum Music {
 
 	public synchronized void enable( boolean value ) {
 		enabled = value;
-		if (isPlaying() && !value) {
-			stop();
-		} else
-		if (!isPlaying() && value) {
+		if (!value) {
+			if (player != null || loading) {
+				stop();
+			}
+		} else if (!isPlaying() && !loading) {
 			if (trackList != null){
 				playTracks(trackList, trackChances, shuffle);
 			} else if (lastPlayed != null) {
