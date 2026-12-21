@@ -94,8 +94,6 @@ import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.DriedRose;
 import com.shatteredpixel.shatteredpixeldungeon.items.journal.Guidebook;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion;
-import com.shatteredpixel.shatteredpixeldungeon.items.quest.MIME;
-import com.shatteredpixel.shatteredpixeldungeon.items.quest.UnlessFlower;
 import com.shatteredpixel.shatteredpixeldungeon.items.quest.hollow.PacManQuest;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfTeleportation;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.DimensionalSundial;
@@ -434,46 +432,7 @@ public class GameScene extends PixelScene {
 		inGameScene = true;
 	}
 
-	// 死亡界面（横幅 + 观战/菜单/死因按钮）的引用，供进入观战/复活时收起。
-	private static Banner gameOverBanner;
-	private static StyledButton gameOverPrimary;
-	private static StyledButton gameOverMenu;
-	private static StyledButton gameOverInfo;
-	private static boolean gameOverUiShown = false;
-
-	/** 收起死亡界面（进入观战、复活成功或重建场景时调用）。 */
-	public static void hideGameOverUi() {
-		gameOverUiShown = false;
-		if (gameOverBanner != null) {
-			gameOverBanner.killAndErase();
-			gameOverBanner = null;
-		}
-		if (gameOverPrimary != null) {
-			gameOverPrimary.killAndErase();
-			gameOverPrimary = null;
-		}
-		if (gameOverMenu != null) {
-			gameOverMenu.killAndErase();
-			gameOverMenu = null;
-		}
-		if (gameOverInfo != null) {
-			gameOverInfo.killAndErase();
-			gameOverInfo = null;
-		}
-	}
-
 	public static void gameOver() {
-		// 标题演示：不允许出现 Game Over 界面，改为重置到下一张演示地图
-		if (demoMode && scene instanceof TitleDemoScene) {
-			TitleDemoScene.onDemoPlayerDeath();
-			return;
-		}
-		// 防止 create()/死亡回调/退出观战重复叠加死亡界面。
-		if (gameOverUiShown) {
-			if (gameOverBanner != null && gameOverBanner.parent != null) return;
-			hideGameOverUi();
-		}
-		gameOverUiShown = true;
 		// 标题演示：不允许出现 Game Over 界面，改为重置到下一张演示地图
 		if (demoMode && scene instanceof TitleDemoScene) {
 			TitleDemoScene.onDemoPlayerDeath();
@@ -484,7 +443,7 @@ public class GameScene extends PixelScene {
 		if (gameOverShown) return;
 		gameOverShown = true;
 
-		Banner gameOver = gameOverBanner = new Banner( BannerSprites.get( BannerSprites.Type.GAME_OVER ) );
+		Banner gameOver = new Banner( BannerSprites.get( BannerSprites.Type.GAME_OVER ) );
 		gameOver.show( 0x000000, 2f );
 		scene.showBanner( gameOver );
 
@@ -493,7 +452,7 @@ public class GameScene extends PixelScene {
 		final boolean multiplayer = Mp.get().isInRoom();
 		StyledButton restart = null;
 		restart = new StyledButton(Chrome.Type.GREY_BUTTON_TR,
-				multiplayer ? Messages.get(Mp.class, "spectate")
+				multiplayer ? Messages.get(GameScene.class, "rebirth")
 						: Messages.get(StartScene.class, "new"), 9){
 			@Override
 			protected void onClick() {
@@ -512,13 +471,9 @@ public class GameScene extends PixelScene {
 					return;
 				}
 				if (multiplayer) {
-					// 联机死亡：不再“重生”（会崩溃），改为进入死亡观战；
-					// 观战里的“退出观战”会回到这个死亡界面。
-					GameScene.hideGameOverUi();
-					if (!Mp.get().spectateAfterDeath()) {
+					if (!Mp.get().rebirthInCurrentWorld()) {
 						GameScene.show(new WndMessage(
-								Messages.get(Mp.class, "spectate_no_target")));
-						GameScene.gameOver();
+								Messages.get(GameScene.class, "rebirth_failed")));
 					}
 					return;
 				}
@@ -545,7 +500,6 @@ public class GameScene extends PixelScene {
 			restart.alpha(0.8f);
 			restart.text(Messages.get(WndLeaderboard.class, "daily_end"));
 		}
-		gameOverPrimary = restart;
 		scene.add(restart);
 
 
@@ -571,25 +525,19 @@ public class GameScene extends PixelScene {
 						? restart.bottom() + 10
 						: align(uiCamera, (menu.camera.height - menu.height()) / 2 + menu.height()/2 + 16)
 		);
-		gameOverMenu = menu;
 		scene.add(menu);
 
-		// 祭坛死亡流程：死亡界面底部直接显示“队友还可以复活你”，
-		// 其他死亡仍显示随机死亡提示。
-		String infoText;
-		if (multiplayer && Mp.get().isAltarDeathFlowActive()) {
-			infoText = Messages.get(Mp.class, "altar_dont_give_up");
-		} else {
-			String[] diedHints = {
-					Messages.get(GameScene.class, "died_1"),
-					Messages.get(GameScene.class, "died_2"),
-					Messages.get(GameScene.class, "died_3"),
-					Messages.get(GameScene.class, "died_4"),
-					Messages.get(GameScene.class, "died_5"),
-			};
-			infoText = diedHints[Random.Int(diedHints.length)];
-		}
-		StyledButton info = new StyledButton(Chrome.Type.SCROLL, infoText, 5){
+		StyledButton info = new StyledButton(Chrome.Type.SCROLL, (new String[]{
+				Messages.get(GameScene.class,"died_1"),
+				Messages.get(GameScene.class,"died_2"),
+				Messages.get(GameScene.class,"died_3"),
+				Messages.get(GameScene.class,"died_4"),
+				Messages.get(GameScene.class,"died_5"),}[Random.Int(new String[]{
+				Messages.get(GameScene.class,"died_1"),
+				Messages.get(GameScene.class,"died_2"),
+				Messages.get(GameScene.class,"died_3"),
+				Messages.get(GameScene.class,"died_4"),
+				Messages.get(GameScene.class,"died_5"),}.length)]), 5){
 			@Override
 			protected void onClick() {
 				//GameScene.show(new WndGame());
@@ -608,7 +556,6 @@ public class GameScene extends PixelScene {
 				align(uiCamera, (info.camera.width - info.width()) / 2),
 				restart.bottom() - 120
 		);
-		gameOverInfo = info;
 		scene.add(info);
 	}
 
@@ -775,9 +722,8 @@ public class GameScene extends PixelScene {
 
 		if (!Emitter.freezeEmitters) water.offset( 0, -5 * Game.elapsed );
 
-		// 玩家死亡或 GameOver 已出现：暂停回合推进；联机房主死亡暗影复活流程期间仍继续驱动 Actor 线程。
-		if (!Actor.processing() && ((Dungeon.hero.isAlive() && !gameOverShown)
-				|| Mp.get().shouldKeepLocalWorldRunningWhileDead())) {
+		// 玩家死亡或 GameOver 已出现：暂停回合推进（不再推进 Actor/技能/延迟效果）
+		if (!Actor.processing() && Dungeon.hero.isAlive() && !gameOverShown) {
 			if (actorThread == null || !actorThread.isAlive()) {
 				actorThread = new Thread() {
 					@Override
@@ -1414,30 +1360,21 @@ public class GameScene extends PixelScene {
 	public static void updateFog(){
 		if (scene != null) {
 			if (scene.fog != null) scene.fog.updateFog();
-			// 观战快照/跨层切换的瞬间，Dungeon.level 可能已经更新而当前
-			// GameScene 的 WallBlockingTilemap 仍是旧尺寸：跳过这一帧，
-			// 新场景创建时会重建瓦片图，避免数组越界崩溃。
-			if (scene.wallBlocking != null && scene.wallBlocking.matchesLevel()) {
-				scene.wallBlocking.updateMap();
-			}
+			if (scene.wallBlocking != null) scene.wallBlocking.updateMap();
 		}
 	}
 
 	public static void updateFog(int x, int y, int w, int h){
 		if (scene != null) {
 			if (scene.fog != null) scene.fog.updateFogArea(x, y, w, h);
-			if (scene.wallBlocking != null && scene.wallBlocking.matchesLevel()) {
-				scene.wallBlocking.updateArea(x, y, w, h);
-			}
+			if (scene.wallBlocking != null) scene.wallBlocking.updateArea(x, y, w, h);
 		}
 	}
 
 	public static void updateFog( int cell, int radius ){
 		if (scene != null) {
 			if (scene.fog != null) scene.fog.updateFog( cell, radius );
-			if (scene.wallBlocking != null && scene.wallBlocking.matchesLevel()) {
-				scene.wallBlocking.updateArea( cell, radius );
-			}
+			if (scene.wallBlocking != null) scene.wallBlocking.updateArea( cell, radius );
 		}
 	}
 
@@ -1452,12 +1389,6 @@ public class GameScene extends PixelScene {
 					} else {
 						mob.sprite.visible = Dungeon.level.heroFOV[mob.pos];
 					}
-					// 暗影灵视：只强制显示暗影精灵，不写 heroFOV/visited，
-					// 因此不会污染共享回合的自然视野判定。
-					if (mob instanceof com.shatteredpixel.shatteredpixeldungeon.actors.mobs.PlayerShadow
-							&& Mp.get().isPlayerShadowRevealedToLocalHero()) {
-						mob.sprite.visible = true;
-					}
 				}
 				if (mob instanceof Ghoul){
 					for (Ghoul.GhoulLifeLink link : mob.buffs(Ghoul.GhoulLifeLink.class)){
@@ -1465,8 +1396,6 @@ public class GameScene extends PixelScene {
 					}
 				}
 			}
-			// 魂火灵视：只把魂火周围 3x3 标为已探索（迷雾变暗不遮挡），不写 heroFOV。
-			Mp.get().updateSoulEmberRevealVisibility();
 		}
 	}
 
@@ -1560,8 +1489,6 @@ if (!demoMode) Dungeon.level.playLevelMusic();
 		}
 
 		scene = this;
-		// 新场景：旧场景的死亡界面引用已失效，先清掉；下方会按当前死亡状态重新显示。
-		hideGameOverUi();
 
 		terrain = new Group();
 		add( terrain );
@@ -1998,11 +1925,6 @@ if (!demoMode) Dungeon.level.playLevelMusic();
 		if (dropped != null) {
 			for (Item item : dropped) {
 				int pos = Dungeon.level.randomRespawnCell( null );
-				// 满层/多人占位时 randomRespawnCell 可能返回 -1；直接 shatter(-1)
-				// 会在 Potion.splash 里访问 heroFOV[-1] 崩溃。退化到入口格，
-				// 仍无有效格则跳过这一件（物品保留在 droppedItems 外会丢弃，避免崩溃）。
-				if (pos < 0) pos = Dungeon.level.entrance();
-				if (pos < 0 || pos >= Dungeon.level.length()) continue;
 				if (item instanceof Potion) {
 					((Potion)item).shatter( pos );
 				} else if (item instanceof Plant.Seed && !Dungeon.isChallenged(Challenges.NO_HERBALISM)) {
@@ -2290,23 +2212,17 @@ if (!demoMode) Dungeon.level.playLevelMusic();
 		fadeIn();
 
 		//re-show WndResurrect if needed
-		// 观战中不要弹死亡界面（否则每次观战层重建都会盖住画面）。
-		if (!demoMode && !Dungeon.hero.isAlive() && !Mp.get().isSpectating()){
-			// 有未祝福十字架时按原版弹出“选择保留物品”复活窗（联机祭坛可用时也一样，
-			// 只有没有任何重生道具/十字架时才进入魂火祭坛死亡界面）。
+		if (!demoMode && !Dungeon.hero.isAlive()){
+			//check if hero has an unblessed ankh
 			Ankh ankh = null;
 			for (Ankh i : Dungeon.hero.belongings.getAllItems(Ankh.class)){
-				if (!i.isBlessed()
-						&& !(i instanceof UnlessFlower)
-						&& !(i instanceof MIME.GOLD_FIVE)){
+				if (!i.isBlessed()){
 					ankh = i;
 				}
 			}
 			if (ankh != null && GamesInProgress.gameExists(GamesInProgress.curSlot)) {
 				add(new WndResurrect(ankh));
 			} else {
-				// 魂火祭坛流程（含死亡后重进恢复的死档）或普通死亡：显示死亡界面
-				//（祭坛流程下“观战”按钮可进入观战，退出后回到这里）。
 				gameOver();
 			}
 		}

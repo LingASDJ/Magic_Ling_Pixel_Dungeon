@@ -259,7 +259,10 @@ public class LevelRules {
                             return new CityLevel();
                         }
                     case 20:
-                        if(Statistics.Tomb_Reach && Statistics.amuletObtained && !Statistics.bzmdrDefeated){
+                        if(Statistics.Tomb_Reach && Statistics.amuletObtained
+                                && !Statistics.bzmdrDefeated
+                                && Statistics.bzmdrReturnEncounter){
+                            Statistics.bzmdrReturnEncounter = false;
                             return new AbyssBzmdrBossLevel();
                         }else if(Statistics.Tomb_Reach) {
                             return new PalePalaceBossLevel();

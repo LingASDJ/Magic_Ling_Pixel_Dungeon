@@ -539,8 +539,8 @@ public class PalePalaceBossLevel extends Level {
                 && bundle.getBoolean(DIALOGUE_DONE_KEY);
         dialogueStarted = false;
 
-        // BZMDR 已被击败后再次进入20层：白鹭已战败，不再触发Boss战/保底生成
-        if (Statistics.bzmdrDefeated) {
+        // 白鹭结局已完成（或 BZMDR 已被击败）后再次进入20层：不再触发白鹭Boss战/保底生成
+        if (Statistics.bzmdrDefeated || Statistics.egretDefeated) {
             bossDefeated = true;
             awaitingDialogue = false;
             dialogueDone = true;
@@ -593,8 +593,8 @@ public class PalePalaceBossLevel extends Level {
         via.pos(0, 0);
         customTiles.add(via);
 
-        // BZMDR 已被击败后再次进入20层：白鹭战后楼层，入口/出口直接开放，不触发白鹭Boss战
-        if (Statistics.bzmdrDefeated) {
+        // 白鹭结局已完成（或 BZMDR 已被击败）后再次进入20层：白鹭战后楼层，入口/出口直接开放
+        if (Statistics.bzmdrDefeated || Statistics.egretDefeated) {
             bossDefeated = true;
             Level.set(entrance(), ENTRANCE, this);
             Level.set(exit(), EXIT, this);

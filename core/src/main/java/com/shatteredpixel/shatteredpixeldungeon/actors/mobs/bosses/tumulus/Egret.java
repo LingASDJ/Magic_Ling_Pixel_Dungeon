@@ -3,6 +3,7 @@ package com.shatteredpixel.shatteredpixeldungeon.actors.mobs.bosses.tumulus;
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Challenges;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Boss;
@@ -27,6 +28,8 @@ import com.shatteredpixel.shatteredpixeldungeon.effects.CellEmitter;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Splash;
 import com.shatteredpixel.shatteredpixeldungeon.items.KingsCrown;
+import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.SoulBanner;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfTeleportation;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfBlastWave;
 import com.shatteredpixel.shatteredpixeldungeon.levels.tomb.PalePalaceBossLevel;
@@ -55,6 +58,9 @@ public class Egret extends Boss implements DeathListener {
 
     /** 主动2「纯白擢升之赐」设计暂缓：方法保留，但不自动释放。 */
     private static final boolean ASCEND_ENABLED = false;
+
+    /** 白魔女绝命头目内容暂时关闭：保留逻辑，恢复时改回 true。 */
+    private static final boolean STRONGER_BOSSES_ENABLED = false;
 
     /** 技能动作锁：释放后短暂停手，避免移动动画立刻覆盖技能动画 */
     private int actionLock = 0;
@@ -435,6 +441,7 @@ public class Egret extends Boss implements DeathListener {
         endingReady = false;
         yell(Messages.get(this, "yell_death"));
         Statistics.egretDefeated = true;
+        unlockSoulBanner();
 
         resetCasting();
         clearHolyBalls();
@@ -457,6 +464,7 @@ public class Egret extends Boss implements DeathListener {
         endingResolved = true;
         endingReady = false;
         Statistics.egretDefeated = true;
+        unlockSoulBanner();
         Statistics.amuletObtained = true;
         Statistics.Tomb_Reach = true;
 
@@ -537,7 +545,8 @@ public class Egret extends Boss implements DeathListener {
         if (taken > 0 && Dungeon.hero != null) {
             LockedFloor lock = Dungeon.hero.buff(LockedFloor.class);
             if (lock != null) {
-                if (Dungeon.isChallenged(Challenges.STRONGER_BOSSES)) {
+                if (STRONGER_BOSSES_ENABLED
+                        && Dungeon.isChallenged(Challenges.STRONGER_BOSSES)) {
                     lock.addTime(taken);
                 } else {
                     lock.addTime(taken * 1.5f);
@@ -566,6 +575,14 @@ public class Egret extends Boss implements DeathListener {
         if (isAlive()) {
             BossHealthBar.bleed(HP * 2 <= HT);
         }
+    }
+
+    private static void unlockSoulBanner() {
+        String unlockKey = SoulBanner.class.getSimpleName();
+        if (!SPDSettings.isItemUnlock(unlockKey)) {
+            SPDSettings.unlockItem(unlockKey);
+        }
+        Generator.unlockArtifact(SoulBanner.class);
     }
 
     /* ===== 被动1 / 被动5 / 被动6：死亡监听 ===== */
@@ -1316,7 +1333,8 @@ public class Egret extends Boss implements DeathListener {
         int[] colors = {HolyBall.RED, HolyBall.BLUE, HolyBall.GREEN};
 
         // 绝命头目：坐标固定，颜色随机抽取
-        if (Dungeon.isChallenged(Challenges.STRONGER_BOSSES)) {
+        if (STRONGER_BOSSES_ENABLED
+                && Dungeon.isChallenged(Challenges.STRONGER_BOSSES)) {
             for (int i = colors.length - 1; i > 0; i--) {
                 int j = Random.Int(i + 1);
                 int tmp = colors[i];

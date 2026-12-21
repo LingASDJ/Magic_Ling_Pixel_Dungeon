@@ -149,12 +149,14 @@ public class WandOfBlastWave extends DamageWand {
 		}
 
 		if (Actor.findChar(trajectory.path.get(dist)) != null){
-			//被其他生物挡住时只缩短击退距离；只有真正撞到墙体/障碍地形才造成碰撞伤害与麻痹
-			dist--;
+			//被其他生物挡住时沿弹道缩短击退距离；只有真正撞到墙体/障碍地形才造成碰撞伤害与麻痹
 			collided = false;
+			while (dist > 0 && Actor.findChar(trajectory.path.get(dist)) != null){
+				dist--;
+			}
 		}
 
-		if (dist < 0) return;
+		if (dist <= 0) return;
 
 		final int newPos = trajectory.path.get(dist);
 
@@ -187,6 +189,10 @@ public class WandOfBlastWave extends DamageWand {
 				}
 				int oldPos = ch.pos;
 				ch.pos = actualPos;
+				if (ch.sprite != null){
+					//回调前动画会飞到原终点；若落点因占用而缩短，把贴图同步回实际落点。
+					ch.sprite.place(actualPos);
+				}
 				boolean actualCollided = finalCollided && actualDist == finalDist;
 				if (actualCollided && ch.isActive()) {
 					ch.damage(Random.NormalIntRange(actualDist, 2*actualDist), new Knockback());
