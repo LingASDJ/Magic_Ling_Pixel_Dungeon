@@ -740,9 +740,9 @@ public class BZMDR extends Boss {
 
     /** 玩家是否已死亡/已出现 GameOver（null、HP 归零或 GameOver 界面已显示）。 */
     private boolean heroDead() {
-        return GameScene.gameOverShown
-                || Dungeon.hero == null
-                || !Dungeon.hero.isAlive();
+        // 以英雄实际存活为准：联机死亡后可能通过魂火/观战复活，此时 gameOverShown 仍为 true，
+        // 不能因此把已复活的英雄当作死亡处理。
+        return Dungeon.hero == null || !Dungeon.hero.isAlive();
     }
 
     /**

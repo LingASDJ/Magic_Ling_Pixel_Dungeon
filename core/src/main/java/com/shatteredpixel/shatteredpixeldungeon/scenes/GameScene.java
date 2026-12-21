@@ -432,18 +432,56 @@ public class GameScene extends PixelScene {
 		inGameScene = true;
 	}
 
+	// 死亡界面（横幅 + 观战/菜单/死因按钮）的引用，供进入观战/复活时收起。
+	private static Banner gameOverBanner;
+	private static StyledButton gameOverPrimary;
+	private static StyledButton gameOverMenu;
+	private static StyledButton gameOverInfo;
+	private static boolean gameOverUiShown = false;
+
+	/** 收起死亡界面（进入观战、复活成功或重建场景时调用）。 */
+	public static void hideGameOverUi() {
+		gameOverUiShown = false;
+		if (gameOverBanner != null) {
+			gameOverBanner.killAndErase();
+			gameOverBanner = null;
+		}
+		if (gameOverPrimary != null) {
+			gameOverPrimary.killAndErase();
+			gameOverPrimary = null;
+		}
+		if (gameOverMenu != null) {
+			gameOverMenu.killAndErase();
+			gameOverMenu = null;
+		}
+		if (gameOverInfo != null) {
+			gameOverInfo.killAndErase();
+			gameOverInfo = null;
+		}
+	}
+
 	public static void gameOver() {
+		// 标记 GameOver 已出现（BZMDR 等失败兜底依赖）；是否重复显示由 gameOverUiShown 控制
+		gameOverShown = true;
 		// 标题演示：不允许出现 Game Over 界面，改为重置到下一张演示地图
 		if (demoMode && scene instanceof TitleDemoScene) {
 			TitleDemoScene.onDemoPlayerDeath();
 			return;
 		}
 
-		// 幂等：Hero.reallyDie 和 Boss 的失败兜底可能都会请求 GameOver，只显示一次
-		if (gameOverShown) return;
-		gameOverShown = true;
+		// 防止 create()/死亡回调/退出观战重复叠加死亡界面。
+		if (gameOverUiShown) {
+			if (gameOverBanner != null && gameOverBanner.parent != null) return;
+			hideGameOverUi();
+		}
+		gameOverUiShown = true;
+		// 标题演示：不允许出现 Game Over 界面，改为重置到下一张演示地图
+		if (demoMode && scene instanceof TitleDemoScene) {
+			TitleDemoScene.onDemoPlayerDeath();
+			return;
+		}
 
-		Banner gameOver = new Banner( BannerSprites.get( BannerSprites.Type.GAME_OVER ) );
+		Banner gameOver = gameOverBanner = new Banner( BannerSprites.get( BannerSprites.Type.GAME_OVER ) );
 		gameOver.show( 0x000000, 2f );
 		scene.showBanner( gameOver );
 
@@ -500,6 +538,7 @@ public class GameScene extends PixelScene {
 			restart.alpha(0.8f);
 			restart.text(Messages.get(WndLeaderboard.class, "daily_end"));
 		}
+		gameOverPrimary = restart;
 		scene.add(restart);
 
 
@@ -525,6 +564,7 @@ public class GameScene extends PixelScene {
 						? restart.bottom() + 10
 						: align(uiCamera, (menu.camera.height - menu.height()) / 2 + menu.height()/2 + 16)
 		);
+		gameOverMenu = menu;
 		scene.add(menu);
 
 		StyledButton info = new StyledButton(Chrome.Type.SCROLL, (new String[]{
@@ -556,6 +596,7 @@ public class GameScene extends PixelScene {
 				align(uiCamera, (info.camera.width - info.width()) / 2),
 				restart.bottom() - 120
 		);
+		gameOverInfo = info;
 		scene.add(info);
 	}
 
@@ -722,8 +763,7 @@ public class GameScene extends PixelScene {
 
 		if (!Emitter.freezeEmitters) water.offset( 0, -5 * Game.elapsed );
 
-		// 玩家死亡或 GameOver 已出现：暂停回合推进（不再推进 Actor/技能/延迟效果）
-		if (!Actor.processing() && Dungeon.hero.isAlive() && !gameOverShown) {
+		if (!Actor.processing() && Dungeon.hero.isAlive()) {
 			if (actorThread == null || !actorThread.isAlive()) {
 				actorThread = new Thread() {
 					@Override
@@ -1359,22 +1399,31 @@ public class GameScene extends PixelScene {
 
 	public static void updateFog(){
 		if (scene != null) {
-			if (scene.fog != null) scene.fog.updateFog();
-			if (scene.wallBlocking != null) scene.wallBlocking.updateMap();
+			scene.fog.updateFog();
+			// 观战快照/跨层切换的瞬间，Dungeon.level 可能已经更新而当前
+			// GameScene 的 WallBlockingTilemap 仍是旧尺寸：跳过这一帧，
+			// 新场景创建时会重建瓦片图，避免数组越界崩溃。
+			if (scene.wallBlocking != null && scene.wallBlocking.matchesLevel()) {
+				scene.wallBlocking.updateMap();
+			}
 		}
 	}
 
 	public static void updateFog(int x, int y, int w, int h){
 		if (scene != null) {
-			if (scene.fog != null) scene.fog.updateFogArea(x, y, w, h);
-			if (scene.wallBlocking != null) scene.wallBlocking.updateArea(x, y, w, h);
+			scene.fog.updateFogArea(x, y, w, h);
+			if (scene.wallBlocking != null && scene.wallBlocking.matchesLevel()) {
+				scene.wallBlocking.updateArea(x, y, w, h);
+			}
 		}
 	}
 
 	public static void updateFog( int cell, int radius ){
 		if (scene != null) {
-			if (scene.fog != null) scene.fog.updateFog( cell, radius );
-			if (scene.wallBlocking != null) scene.wallBlocking.updateArea( cell, radius );
+			scene.fog.updateFog( cell, radius );
+			if (scene.wallBlocking != null && scene.wallBlocking.matchesLevel()) {
+				scene.wallBlocking.updateArea( cell, radius );
+			}
 		}
 	}
 
@@ -1489,6 +1538,8 @@ if (!demoMode) Dungeon.level.playLevelMusic();
 		}
 
 		scene = this;
+		// 新场景：旧场景的死亡界面引用已失效，先清掉；下方会按当前死亡状态重新显示。
+		hideGameOverUi();
 
 		terrain = new Group();
 		add( terrain );

@@ -709,6 +709,118 @@ public class Hero extends Char {
 		}
 	}
 
+	/**
+	 * 联合对抗暗影复活失败：把死亡时保留在背包里的物品掉在死亡位置附近。
+	 * 掉落规则与原版联机死亡一致（只掉寻常物品）。
+	 *
+	 * @param dropPos 死亡位置（&lt;0 时退回英雄当前位置）
+	 */
+	/** 联机永久死亡时不掉落的物品：背包扩展/升级卷轴及变体/力量药水及变体/职业特殊物品/饰品。 */
+	private static boolean isKeptClassItem(Item it) {
+		if (it == null) return false;
+		return it instanceof com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag
+				|| it instanceof com.shatteredpixel.shatteredpixeldungeon.items.BrokenSeal
+				|| it instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.SpiritBow
+				|| it instanceof com.shatteredpixel.shatteredpixeldungeon.items.artifacts.CloakOfShadows
+				|| it instanceof com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor
+				|| it instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff
+				// 饰品（Trinket）与藏品（Prop，正/负面/混沌饰品）不掉落
+				|| it instanceof com.shatteredpixel.shatteredpixeldungeon.items.trinkets.Trinket
+				|| it instanceof com.shatteredpixel.shatteredpixeldungeon.items.props.Prop
+				// 升级卷轴及其变体（升级卷轴/注魔秘卷/强化符石/注魔菱晶）
+				|| it instanceof com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfUpgrade
+				|| it instanceof com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfEnchantment
+				|| it instanceof com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfAugmentation
+				|| it instanceof com.shatteredpixel.shatteredpixeldungeon.items.spells.MagicalInfusion
+				// 力量药水及其变体（力量药剂/肌肉记忆合剂/根骨秘药）
+				|| it instanceof com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfStrength
+				|| it instanceof com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfMastery
+				|| it instanceof com.shatteredpixel.shatteredpixeldungeon.items.potions.elixirs.ElixirOfMight;
+	}
+
+	/** 背包扩展本身不掉落，但里面的东西要逐件取出并掉落（嵌套背包递归）；直面挑战藏品包除外。 */
+	private static void collectDroppableFromBag(
+			com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag bag, ArrayList<Item> out) {
+		if (bag == null || bag.items == null) return;
+		// 直面挑战的藏品包（PropBag）：里面的正/负面/混沌饰品不掉落
+		if (bag instanceof com.shatteredpixel.shatteredpixeldungeon.items.bags.PropBag) return;
+		for (Item it : new ArrayList<>(bag.items)) {
+			if (it == null) continue;
+			if (it instanceof com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag) {
+				collectDroppableFromBag(
+						(com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag) it, out);
+			} else if (!isKeptClassItem(it)) {
+				if (it instanceof com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor) {
+					try {
+						((com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor) it).clearSeal();
+					} catch (Throwable ignored) {}
+				}
+				Item detached = it.detachAll(bag);
+				if (detached != null) out.add(detached);
+			}
+		}
+	}
+
+	public static void dropItemsOnFinalDeath( int dropPos ) {
+		if (hero == null || level == null || hero.belongings == null) return;
+		hero.belongings.identify();
+		int pos = dropPos >= 0 && dropPos < level.length() ? dropPos : hero.pos;
+		if (pos < 0 || pos >= level.length()) return;
+
+		// 联机永久死亡：掉落身上全部装备、背包扩展内的物品、金币与炼金能量。
+		// 不掉落：背包扩展本身（Bag）、职业特殊物品（盗贼斗篷/女猎弓/破碎徽章/
+		// 职业护甲/法师法杖）。护甲上附着的破碎徽章会先被清掉（保留升级/刻印），
+		// 护甲照常掉落。
+		com.shatteredpixel.shatteredpixeldungeon.actors.hero.Belongings b = hero.belongings;
+		ArrayList<Item> items = new ArrayList<>();
+		if (b.armor != null) {
+			try {
+				b.armor.clearSeal();
+			} catch (Throwable ignored) {}
+		}
+		com.shatteredpixel.shatteredpixeldungeon.items.KindOfWeapon primary = b.weapon;
+		com.shatteredpixel.shatteredpixeldungeon.items.KindOfWeapon offhand = b.secondWep;
+		if (primary != null && !isKeptClassItem(primary)) {
+			items.add(primary);
+			b.weapon = null;
+		}
+		if (offhand != null && offhand != primary && !isKeptClassItem(offhand)) {
+			items.add(offhand);
+			b.secondWep = null;
+		}
+		if (b.armor != null && !isKeptClassItem(b.armor)) {
+			items.add(b.armor);
+			b.armor = null;
+		}
+		if (b.artifact != null && !isKeptClassItem(b.artifact)) {
+			items.add(b.artifact);
+			b.artifact = null;
+		}
+		if (b.ring != null && !isKeptClassItem(b.ring)) {
+			items.add(b.ring);
+			b.ring = null;
+		}
+		if (b.misc != null && !isKeptClassItem(b.misc)) {
+			items.add(b.misc);
+			b.misc = null;
+		}
+		collectDroppableFromBag(b.backpack, items);
+		for (Item item : items) {
+			level.drop(item, pos).sprite.drop(pos);
+		}
+		// 金币与炼金能量也掉落在地上，供队友拾取。
+		if (Dungeon.gold > 0) {
+			int g = Dungeon.gold;
+			Dungeon.gold = 0;
+			level.drop(new com.shatteredpixel.shatteredpixeldungeon.items.Gold(g), pos);
+		}
+		if (Dungeon.energy > 0) {
+			int e = Dungeon.energy;
+			Dungeon.energy = 0;
+			level.drop(new com.shatteredpixel.shatteredpixeldungeon.items.EnergyCrystal(e), pos);
+		}
+	}
+
 	public static void preview( GamesInProgress.Info info, Bundle bundle ) {
 		info.level = bundle.getInt( LEVEL );
 		info.str = bundle.getInt( STRENGTH );
@@ -4285,10 +4397,10 @@ public class Hero extends Char {
 
 		curAction = null;
 
+		Ankh ankh = null;
+
 		// BZMDR：不朽花环借用外来者的力量在这里无效
 		BZMDR.nullifyHeroWreath(this);
-
-		Ankh ankh = null;
 
 		UnlessFlower unlessFlower = hero.belongings.getItem(UnlessFlower.class);
 
@@ -4305,13 +4417,6 @@ public class Hero extends Char {
 					}
 				}
 		}
-
-		if (ankh != null && !ankh.isBlessed()
-				&& !(ankh instanceof UnlessFlower)
-				&& !(ankh instanceof MIME.GOLD_FIVE)) {
-			BZMDR.onHeroUnblessedAnkh(this);
-		}
-
 
 
 		for (Mob mob : Dungeon.level.mobs.toArray(new Mob[0])) {
@@ -4371,6 +4476,9 @@ public class Hero extends Char {
 
 		// ============== 十字章复活逻辑（顺序不变：MIME → 祝福 → 普通） ==============
 		else if (ankh != null) {
+			if (!ankh.isBlessed() && !(ankh instanceof UnlessFlower) && !(ankh instanceof MIME.GOLD_FIVE)) {
+				BZMDR.onHeroUnblessedAnkh(this);
+			}
 			interrupt();
 			resting = false;
 
