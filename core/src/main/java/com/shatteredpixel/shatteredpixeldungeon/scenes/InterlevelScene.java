@@ -305,6 +305,8 @@ public class InterlevelScene extends PixelScene {
 				&& Dungeon.depth == 21 && Dungeon.branch == 0
 				&& targetDepth == 20 && targetBranch == 0
 				&& Statistics.Tomb_Reach && Statistics.amuletObtained
+				&& Dungeon.hero != null
+				&& Dungeon.hero.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AscensionChallenge.class) != null
 				&& !Statistics.bzmdrDefeated) {
 			RenderedTextBlock bzmdrTitle = PixelScene.renderTextBlock(
 					Messages.get(InterlevelScene.class, "bzmdr_return_title"), 11);
@@ -572,15 +574,29 @@ public class InterlevelScene extends PixelScene {
 		Mob.holdAllies( Dungeon.level );
 		Dungeon.saveAll();
 
+		boolean enteringBzmdr = Statistics.Tomb_Reach && Statistics.amuletObtained
+				&& !Statistics.bzmdrDefeated
+				&& Dungeon.hero != null
+				&& Dungeon.hero.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AscensionChallenge.class) != null
+				&& Dungeon.depth == 21 && Dungeon.branch == 0
+				&& curTransition.destDepth == 20 && curTransition.destBranch == 0;
+		Statistics.bzmdrReturnEncounter = enteringBzmdr;
+		if (enteringBzmdr) {
+			Dungeon.generatedLevels.remove(Integer.valueOf(20));
+		}
+
 		Level level;
 		Dungeon.depth = curTransition.destDepth;
 		Dungeon.branch = curTransition.destBranch;
 
-		if (Dungeon.levelHasBeenGenerated(Dungeon.depth, Dungeon.branch)) {
+		if (enteringBzmdr) {
+			level = Dungeon.newLevel();
+		} else if (Dungeon.levelHasBeenGenerated(Dungeon.depth, Dungeon.branch)) {
 			level = Dungeon.loadLevel( GamesInProgress.curSlot );
 		} else {
 			level = Dungeon.newLevel();
 		}
+		Statistics.bzmdrReturnEncounter = false;
 
 		LevelTransition destTransition = level.getTransition(curTransition.destType);
 		curTransition = null;

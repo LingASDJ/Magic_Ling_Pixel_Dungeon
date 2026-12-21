@@ -831,7 +831,8 @@ public class Generator {
 					0,  // 支援信号套组
 					1,  // 天界画笔
 					0, // 镀金铁锤
-					Statistics.egretDefeated ? 1 : 0 //万魂幡
+					(SPDSettings.isItemUnlock(SoulBanner.class.getSimpleName())
+							|| Statistics.egretDefeated) ? 1 : 0 //万魂幡
 			};
 			ARTIFACT.probs = ARTIFACT.defaultProbs.clone();
 
@@ -1209,6 +1210,8 @@ public class Generator {
 	//enforces uniqueness of artifacts throughout a run.
 	public static Artifact randomArtifact() {
 
+		refreshSoulBannerUnlock();
+
 		Category cat = Category.ARTIFACT;
 
 		if (cat.defaultProbs != null && cat.seed != null){
@@ -1231,6 +1234,34 @@ public class Generator {
 		cat.probs[i]--;
 		return (Artifact) Reflection.newInstance((Class<? extends Artifact>) cat.classes[i]).random();
 
+	}
+
+	private static void refreshSoulBannerUnlock() {
+		String unlockKey = SoulBanner.class.getSimpleName();
+
+		if (SPDSettings.isItemUnlock(unlockKey) || Statistics.egretDefeated) {
+			if (!SPDSettings.isItemUnlock(unlockKey)) {
+				SPDSettings.unlockItem(unlockKey);
+			}
+			unlockArtifact(SoulBanner.class);
+		}
+	}
+
+	public static void unlockArtifact(Class<? extends Artifact> artifactClass) {
+		Category cat = Category.ARTIFACT;
+		if (cat.classes == null || cat.defaultProbs == null || cat.probs == null) {
+			return;
+		}
+
+		for (int i = 0; i < cat.classes.length; i++) {
+			if (cat.classes[i] == artifactClass && cat.defaultProbs[i] <= 0f) {
+				cat.defaultProbs[i] = 1f;
+				if (cat.probs[i] <= 0f) {
+					cat.probs[i] = 1f;
+				}
+				return;
+			}
+		}
 	}
 
 	public static Prop randomProp() {
