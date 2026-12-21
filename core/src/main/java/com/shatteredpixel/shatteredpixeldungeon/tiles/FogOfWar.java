@@ -191,11 +191,16 @@ public class FogOfWar extends Image {
 		int cell;
 		
 		for (Rect update : updating) {
-			for (int i = update.top; i < update.bottom; i++) {
-				cell = mapWidth * i + update.left;
-				for (int j = update.left; j < update.right; j++) {
-					
-					if (cell >= Dungeon.level.length()) continue; //do nothing
+			// 观战切层/退场的瞬间，update 矩形可能来自尺寸不同的层：先夹到当前迷雾的尺寸内
+			int top = Math.max(0, update.top);
+			int left = Math.max(0, update.left);
+			int bottom = Math.min(mapHeight, update.bottom);
+			int right = Math.min(mapWidth, update.right);
+			for (int i = top; i < bottom; i++) {
+				cell = mapWidth * i + left;
+				for (int j = left; j < right; j++) {
+
+					if (cell >= mapLength || cell >= Dungeon.level.length()) continue; //do nothing
 					
 					if (!Dungeon.level.discoverable[cell]
 							|| (!visible[cell] && !visited[cell] && !mapped[cell])) {
@@ -282,16 +287,20 @@ public class FogOfWar extends Image {
 	}
 	
 	private boolean wall(int cell) {
+		// 观战切换/退出瞬间 Dungeon.level 可能已换成另一张（不同尺寸）的层，
+		// 而当前 GameScene 的 FogOfWar 还是按旧尺寸建的：越界时按非墙处理，避免崩溃。
+		if (Dungeon.level == null || Dungeon.level.map == null) return false;
+		if (cell < 0 || cell >= mapLength || cell >= Dungeon.level.map.length) return false;
 		return DungeonTileSheet.wallStitcheable(Dungeon.level.map[cell]);
 	}
 
 	private int getCellFog( int cell ){
 
-		if (visible[cell]) {
+		if (visible != null && cell < visible.length && visible[cell]) {
 			return VISIBLE;
-		} else if (visited[cell]) {
+		} else if (visited != null && cell < visited.length && visited[cell]) {
 			return VISITED;
-		} else if (mapped[cell] ) {
+		} else if (mapped != null && cell < mapped.length && mapped[cell] ) {
 			return MAPPED;
 		} else {
 			return INVISIBLE;
@@ -318,10 +327,30 @@ public class FogOfWar extends Image {
 		return NoosaScriptNoLighting.get();
 	}
 
+	/**
+	 * 当前 Dungeon.level 是否与本迷雾创建时的层尺寸一致。
+	 *
+	 * <p>联机观战跨层预览/退出观战会先切换 Dungeon.level，再请求重建 GameScene；
+	 * 在场景真正重建前的这一帧里，旧 GameScene 的 FogOfWar 仍按旧尺寸绘制。
+	 * 此时尺寸不一致就先跳过更新，等新场景重建新的 FogOfWar。</p>
+	 */
+	public boolean matchesLevel() {
+		return Dungeon.level != null
+				&& Dungeon.level.map != null
+				&& Dungeon.level.width() == mapWidth
+				&& Dungeon.level.height() == mapHeight
+				&& Dungeon.level.map.length == mapLength
+				&& Dungeon.level.discoverable != null
+				&& Dungeon.level.discoverable.length == mapLength
+				&& Dungeon.level.heroFOV != null && Dungeon.level.heroFOV.length == mapLength
+				&& Dungeon.level.visited != null && Dungeon.level.visited.length == mapLength
+				&& Dungeon.level.mapped != null && Dungeon.level.mapped.length == mapLength;
+	}
+
 	@Override
 	public void draw() {
 
-		if (!toUpdate.isEmpty()){
+		if (!toUpdate.isEmpty() && matchesLevel()){
 			updateTexture(Dungeon.level.heroFOV, Dungeon.level.visited, Dungeon.level.mapped);
 		}
 
