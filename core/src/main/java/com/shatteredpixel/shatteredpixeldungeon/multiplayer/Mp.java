@@ -9375,7 +9375,7 @@ public class Mp {
             GuestHeroProxy proxy = e.getValue();
             if (proxy != null) {
                 proxy.HP = 0;
-                Actor.remove(proxy);
+                detachGuestProxy(proxy);
                 if (proxy.sprite != null) proxy.sprite.killAndErase();
             }
             it.remove();
@@ -9387,7 +9387,7 @@ public class Mp {
         for (GuestHeroProxy proxy : localPvpProxies.values()) {
             if (proxy == null) continue;
             proxy.HP = 0;
-            try { Actor.remove(proxy); } catch (Throwable ignored) {}
+            try { detachGuestProxy(proxy); } catch (Throwable ignored) {}
             try { if (proxy.sprite != null) proxy.sprite.killAndErase(); } catch (Throwable ignored) {}
         }
         localPvpProxies.clear();
@@ -16016,7 +16016,7 @@ public class Mp {
         synchronized (guestProxies) {
             for (GuestHeroProxy proxy : guestProxies) {
                 proxy.HP = 0;
-                Actor.remove(proxy);
+                detachGuestProxy(proxy);
                 if (proxy.sprite != null) {
                     proxy.sprite.killAndErase();
                 }
@@ -18077,6 +18077,7 @@ public class Mp {
                 || (sharedTurnOwner > 0 && sharedTurnOwner != localId
                 && !bPlayers.contains(sharedTurnOwner));
         if (ownerGone) {
+            int oldOwner = sharedTurnOwner;
             int next = bPlayers.contains(localId) ? localId : -1;
             if (next < 0) {
                 for (Integer id : bPlayers) {
@@ -18085,6 +18086,12 @@ public class Mp {
             }
             if (next >= 0) setFloorTurnOwner(next);
             else setFloorTurnOwner(-1);
+            // 旧回合玩家的代理可能正作为 current 停在等待输入上；回合已交出，释放它
+            // （若其已不在战斗组，代理再次行动时会自行退出队列）。
+            if (oldOwner > 0 && oldOwner != localId) {
+                Peer oldPeer = findPeerById(oldOwner);
+                if (oldPeer != null && oldPeer.proxy != null) oldPeer.proxy.next();
+            }
         }
         if (changed || sharedTurnOwner == -2) {
             lastFloorSharedBroadcastAt = now;
@@ -18126,7 +18133,7 @@ public class Mp {
             for (GuestHeroProxy proxy : guestProxies) {
                 if (proxy == null) continue;
                 proxy.HP = 0;
-                Actor.remove(proxy);
+                detachGuestProxy(proxy);
                 if (proxy.sprite != null) {
                     proxy.sprite.killAndErase();
                 }
@@ -18186,7 +18193,7 @@ public class Mp {
                 if (!alive) {
                     if (p.proxy != null) {
                         p.proxy.HP = 0;
-                        Actor.remove(p.proxy);
+                        detachGuestProxy(p.proxy);
                         if (p.proxy.sprite != null) {
                             p.proxy.sprite.killAndErase();
                         }
@@ -18262,7 +18269,7 @@ public class Mp {
                     if (p.proxy == proxy) return false;
                 }
                 proxy.HP = 0;
-                Actor.remove(proxy);
+                detachGuestProxy(proxy);
                 if (proxy.sprite != null) {
                     proxy.sprite.killAndErase();
                 }
@@ -20508,6 +20515,25 @@ public class Mp {
         }
     }
 
+    /**
+     * 移除访客英雄代理，并释放可能被它占住的 {@code Actor.current}。
+     *
+     * <p>共享回合中轮到访客、尚未收到动作时，{@code GuestHeroProxy.act()} 会返回
+     * {@code false} 等待输入——此时代理本身就是 {@code Actor.current}，Actor 线程停在它
+     * 上面（此时 {@code Actor.idle()} 也为 true）。之后无论从哪条路径移除/放弃代理，
+     * 都必须像收到动作时一样调用 {@code proxy.next()} 释放它，否则
+     * {@code Actor.processing()} 永远为 true，GameScene 不再唤醒 Actor 线程，世界冻结。</p>
+     *
+     * <p>注意：不能依赖 {@code Actor.remove()} 清 current。模组的 VirtualActor 定时器、
+     * 角斗士连击、狂野魔法、神射手连射等都依赖“remove 之后 current 仍指向自身直到
+     * next()”来锁住 Actor 线程/动画时序（作者提交 3f9433983）。</p>
+     */
+    private static void detachGuestProxy(GuestHeroProxy proxy) {
+        if (proxy == null) return;
+        Actor.remove(proxy);
+        proxy.next();
+    }
+
     private void removeGuestProxy(Peer p) {
         if (p == null) return;
         synchronized (guestProxies) {
@@ -20516,7 +20542,7 @@ public class Mp {
                 // 先置死，避免宿主英雄/怪物仍持有旧目标时再和它交互/换位。
                 proxy.HP = 0;
                 guestProxies.remove(proxy);
-                Actor.remove(proxy);
+                detachGuestProxy(proxy);
                 if (proxy.sprite != null) {
                     proxy.sprite.killAndErase();
                     // 保留 sprite 引用：旧目标引用仍可能调用 moveSprite；
@@ -21305,6 +21331,9 @@ public class Mp {
             lostPeer.sharedActions.clear();
             lostPeer.sharedProxyActive = false;
             lostPeer.sharedZeroCostActions = 0;
+            // 该访客的代理可能正作为 current 停在等待输入上；回合已经交出去了，
+            // 必须释放它（不再参战后代理再次行动时会自行退出队列）。
+            if (lostPeer.proxy != null) lostPeer.proxy.next();
         }
         if (role == Role.HOST) {
             if (!isCombatShared() || sharedTurnOwner != id) return;
@@ -22904,6 +22933,7 @@ public class Mp {
             boolean ownerGone = (sharedTurnOwner == 0 && !bPlayers.contains(0))
                     || (sharedTurnOwner > 0 && !bPlayers.contains(sharedTurnOwner));
             if (ownerGone) {
+                int oldOwner = sharedTurnOwner;
                 int next = bPlayers.contains(0) ? 0 : -1;
                 if (next < 0) {
                     for (Integer id : bPlayers) {
@@ -22911,6 +22941,12 @@ public class Mp {
                     }
                 }
                 setSharedTurnOwner(next);
+                // 旧回合玩家的代理可能正作为 current 停在等待输入上；回合已交出，释放它
+                // （若其已不在战斗组，代理再次行动时会自行退出队列）。
+                if (oldOwner > 0) {
+                    Peer oldPeer = findPeerById(oldOwner);
+                    if (oldPeer != null && oldPeer.proxy != null) oldPeer.proxy.next();
+                }
             }
         }
 
