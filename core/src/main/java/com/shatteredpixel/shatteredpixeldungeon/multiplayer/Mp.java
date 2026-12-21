@@ -166,8 +166,11 @@ import com.shatteredpixel.shatteredpixeldungeon.windows.WndMessage;
 import com.watabou.noosa.ColorBlock;
 import com.watabou.noosa.Camera;
 import com.watabou.noosa.Gizmo;
+import com.watabou.noosa.Group;
 import com.watabou.noosa.Image;
 import com.watabou.noosa.NinePatch;
+import com.watabou.noosa.PointerArea;
+import com.watabou.input.PointerEvent;
 import com.watabou.noosa.Game;
 import com.watabou.utils.Bundlable;
 import com.watabou.utils.Bundle;
@@ -755,6 +758,7 @@ public class Mp {
         HeroSprite remoteSprite;
         RenderedTextBlock nameLabel;         // 幽灵正上方的名字
         int remotePos = -1;
+        volatile long remotePosAt = 0L;      // 最近一次收到该玩家 POS 的时间（观战目标兜底用）
         int remoteDepth = -1;
         int remoteBranch = -1;
         boolean remoteStale = false;
@@ -2107,11 +2111,17 @@ public class Mp {
     /** 观战上一个/下一个玩家（替代原来的放大/缩小按钮）。 */
     private StyledButton spectatePrevBtn;
     private StyledButton spectateNextBtn;
+    /** 退出观战按钮上方：可点击切换观战目标的队友头像栏。 */
+    private Group spectateAvatarRow;
+    private String spectateAvatarSig = "";
     private GameScene spectateUiScene;
     private boolean spectateUiApplied = false;
     private float spectateReturnZoom = -1f;
     private boolean spectateReturnHeroReady = true;
     private boolean spectateCameraSnapped = false;
+    /** 观战镜头：玩家手动拖动视角后暂停自动跟随，直到被观战者移动或切换目标。 */
+    private boolean spectateManualPan = false;
+    private int spectateManualPanPos = -1;
     /** 被观战者当前视野（只用于渲染，不写入 visited/mapped）。 */
     private boolean[] spectateFov;
     private int spectateFovDepth = Integer.MIN_VALUE;
@@ -5655,6 +5665,10 @@ public class Mp {
         hostWorldKey = null;
         localDeathAnnounced = false;
         resetShadowState();
+        // 断线时不能只清死亡/祭坛状态：观战状态（尤其跨层预览层）也必须一起清掉，
+        // 否则回到大厅/标题演示后 Mp.tick 仍会尝试“退出观战回原层”，
+        // 把上一局的层塞进标题演示世界导致渲染数组越界崩溃。
+        clearSpectateStateForTeardown();
         enteringNewWorld = false;
         synchronized (guestExplored) {
             guestExplored.clear();
@@ -6318,6 +6332,7 @@ public class Mp {
                         p.remoteBranch = pp.branch;
                         if (pp.pos > 0) {
                             p.remotePos = pp.pos;
+                            p.remotePosAt = System.currentTimeMillis();
                             crossDeadIds.remove(p.id);   // 复活/重新进入后可再次参与 Boss 等待
                             if (!p.floorOwnersSent) {
                                 p.floorOwnersSent = true;
@@ -6361,7 +6376,10 @@ public class Mp {
                         Peer pp2 = peerFor(pp.id);
                         pp2.remoteDepth = pp.depth;
                         pp2.remoteBranch = pp.branch;
-                        if (pp.pos > 0) pp2.remotePos = pp.pos;
+                        if (pp.pos > 0) {
+                            pp2.remotePos = pp.pos;
+                            pp2.remotePosAt = System.currentTimeMillis();
+                        }
                         // 其他访客的第一条位置包（房主转发的 POS）= 他进入了游戏
                         if (pp.pos > 0 && pp.id != HOST_ID && pp.id != myId && !pp2.joinedGame) {
                             pp2.joinedGame = true;
@@ -6762,7 +6780,8 @@ public class Mp {
                             if (sp.tier >= 0) p.remote.tierOverride = clampTier(sp.tier);
                         }
                         // 访客复活后重新允许创建英雄代理（延迟 3 秒，避免死亡瞬间的旧 STATS 立即复活）
-                        if (p.hp > 0 && p.proxyDead
+                        // 正在观战的访客（活着但不在参战）保持 proxyDead，不因 STATS 血量>0 被重新拉回战斗/楼层主控。
+                        if (p.hp > 0 && p.proxyDead && !spectatingPeers.contains(p.id)
                                 && System.currentTimeMillis() - p.proxyDeadAt > 3000L) {
                             p.proxyDead = false;
                             p.proxyDeadAt = 0L;
@@ -10111,6 +10130,11 @@ public class Mp {
                 && Dungeon.level == spectatePreviewLevel;
     }
 
+    /** 指定层是否为本机观战加载出来的临时预览层（不写盘、不参与权威模拟/上传）。 */
+    private boolean isSpectatePreviewLevel(Level level) {
+        return spectating && level != null && level == spectatePreviewLevel;
+    }
+
     /** 本机英雄是否仍可正常行动（观战时完全禁止）。 */
     public boolean isLocalInputSuppressed() {
         return spectating;
@@ -10191,6 +10215,15 @@ public class Mp {
         spectateReturnZoom = Camera.main != null ? Camera.main.zoom : -1f;
         spectateReturnHeroReady = Dungeon.hero.ready;
         spectateCameraSnapped = false;
+        // 切换目标/重新开始观战时，上一目标/上一层的视野位图必须作废，
+        // 否则同尺寸楼层可能短暂套用旧视野，怪物/队友精灵按旧视野被隐藏。
+        spectateFov = null;
+        spectateFovDepth = Integer.MIN_VALUE;
+        spectateFovBranch = -1;
+        spectateFovAt = 0L;
+        lastSpectateFovReqAt = 0L;
+        spectateManualPan = false;
+        spectateManualPanPos = -1;
         spectateStopRequested = false;
         spectateLocked = locked;
         deadSpectating = deadMode;
@@ -10286,7 +10319,9 @@ public class Mp {
         boolean onReturnFloor = Dungeon.level != null
                 && Dungeon.depth == spectateReturnDepth
                 && Dungeon.branch == spectateReturnBranch;
-        if (!onReturnFloor && spectateReturnLevel != null) {
+        // 只在对局场景里恢复原层：标题演示/大厅等场景不能塞入上一局的层对象。
+        boolean inGameScene = Game.scene() instanceof GameScene && !GameScene.demoMode;
+        if (!onReturnFloor && spectateReturnLevel != null && inGameScene) {
             // 恢复退出前保存的原层对象与位置（不经过读档，避免把观战层写进存档）。
             Dungeon.depth = spectateReturnDepth;
             Dungeon.branch = spectateReturnBranch;
@@ -10310,6 +10345,8 @@ public class Mp {
         spectateFovBranch = -1;
         spectateFovAt = 0L;
         lastSpectateFovReqAt = 0L;
+        spectateManualPan = false;
+        spectateManualPanPos = -1;
         if (Dungeon.hero != null) {
             Dungeon.hero.ready = spectateReturnHeroReady;
             if (Dungeon.hero.sprite != null) Dungeon.hero.sprite.visible = true;
@@ -10326,11 +10363,76 @@ public class Mp {
     }
 
     /**
+     * 断线/回大厅/离开对局时彻底清空观战状态。
+     *
+     * <p>与 {@link #stopSpectatingInternal()} 不同：这里<b>不</b>切回原层、不请求切场景，
+     * 也不会触碰 {@code Dungeon.level}。断线时当前场景可能已经是大厅或标题演示世界，
+     * 若还走“退出观战回原层”的逻辑会把上一局的层对象塞进当前世界，导致渲染数组越界崩溃。
+     * 观战 UI 元素如果还挂在旧场景上，会投递到渲染线程安全清理。</p>
+     */
+    private void clearSpectateStateForTeardown() {
+        boolean hadUi = spectateUiScene != null || spectateBarBg != null
+                || spectateBarText != null || spectateExitBtn != null
+                || spectatePrevBtn != null || spectateNextBtn != null
+                || spectateAvatarRow != null || !spectateHidden.isEmpty();
+        spectating = false;
+        spectateStopRequested = false;
+        spectateLocked = false;
+        deadSpectating = false;
+        spectateTargetId = -1;
+        spectateTargetName = "";
+        spectateTargetDepth = Integer.MIN_VALUE;
+        spectateTargetBranch = -1;
+        spectateTargetPos = -1;
+        spectateReturnDepth = Integer.MIN_VALUE;
+        spectateReturnBranch = 0;
+        spectateReturnPos = -1;
+        spectatePreviewLevel = null;
+        spectateReturnLevel = null;
+        spectatePreviewDepth = Integer.MIN_VALUE;
+        spectatePreviewBranch = -1;
+        spectateSnapshotPending = false;
+        spectateFov = null;
+        spectateFovDepth = Integer.MIN_VALUE;
+        spectateFovBranch = -1;
+        spectateFovAt = 0L;
+        lastSpectateFovReqAt = 0L;
+        spectateCameraSnapped = false;
+        spectateManualPan = false;
+        spectateManualPanPos = -1;
+        spectateReturnHeroReady = true;
+        spectateAvatarSig = "";
+        final float savedReturnZoom = spectateReturnZoom;
+        spectateReturnZoom = -1f;
+        if (hadUi) {
+            Game.runOnRenderThread(() -> cleanupSpectateUiOnRenderThread(savedReturnZoom));
+        }
+    }
+
+    /** 渲染线程：断线清理观战 UI（若旧对局场景仍在显示，则顺带恢复 HUD/缩放）。 */
+    private void cleanupSpectateUiOnRenderThread(float savedReturnZoom) {
+        try {
+            if (spectateUiScene != null && Game.scene() == spectateUiScene) {
+                spectateUiScene.setSpectatorHudVisible(true);
+                if (savedReturnZoom > 0f && Camera.main != null) {
+                    Camera.main.zoom(savedReturnZoom);
+                }
+                if (Dungeon.hero != null && Dungeon.hero.sprite != null) {
+                    Dungeon.hero.sprite.visible = true;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        killSpectateUiElements();
+    }
+
+    /**
      * 观战专用视角：用被观战者的 heroFOV 渲染，但**不写入 visited/mapped**，
      * 因此观战结束后不会解锁地图探索。
      */
     public boolean applySpectatorFov(Level level) {
         if (!spectating || level == null || Dungeon.hero == null) return false;
+        if (level.heroFOV == null || level.heroFOV.length != level.length()) return false;
         boolean changed;
         if (spectateFov != null && spectateFov.length == level.length()
                 && Dungeon.depth == spectateFovDepth
@@ -10343,8 +10445,11 @@ public class Mp {
         }
         if (changed) {
             GameScene.updateFog();
-            GameScene.afterObserve();
         }
+        // 与普通游戏 Dungeon.observe() 末尾一致：每次观察都刷新怪物/幽灵精灵可见性。
+        // 观战时镜像怪物/远端队友的显示只依赖 heroFOV，必须每次都按最新视野刷新，
+        // 否则会在视野已更新后仍保持隐藏（表现为观战时看不到怪物/队友突然消失）。
+        GameScene.afterObserve();
         return true;
     }
 
@@ -10431,14 +10536,18 @@ public class Mp {
     /** 观战端应用被观战者视野。 */
     private void applySpectateFov(SpectateFovPayload f) {
         if (!spectating || f == null || f.targetId != spectateTargetId) return;
-        if (f.depth != Dungeon.depth || f.branch != Dungeon.branch) return;
-        if (Dungeon.level == null || f.fov == null
-                || f.fov.length != Dungeon.level.length()) return;
+        if (f.fov == null) return;
+        // 先缓存最近一次收到的目标层视野：跨层预览快照还在加载时，
+        // 目标所在层与当前 Dungeon.depth 暂不一致，也不能丢掉这些视野包，
+        // 否则快照加载完成后要再等下一轮请求/回包，期间只能看到按旧位置算的临时视野。
         spectateFov = f.fov;
         spectateFovDepth = f.depth;
         spectateFovBranch = f.branch;
         spectateFovAt = System.currentTimeMillis();
-        Dungeon.observe();   // applySpectatorFov 会接管，不写 visited
+        if (Dungeon.level != null && Dungeon.depth == f.depth && Dungeon.branch == f.branch
+                && f.fov.length == Dungeon.level.length()) {
+            Dungeon.observe();   // applySpectatorFov 会接管，不写 visited
+        }
     }
 
     /** 每帧维护观战状态：房主下发目标位置，被观战者跨层时提供快照。 */
@@ -10785,6 +10894,8 @@ public class Mp {
             spectateExitBtn = null;
             spectatePrevBtn = null;
             spectateNextBtn = null;
+            spectateAvatarRow = null;
+            spectateAvatarSig = "";
             spectateUiScene = gs;
         }
         if (!spectateUiApplied) {
@@ -10837,7 +10948,16 @@ public class Mp {
             spectateNextBtn.camera = PixelScene.uiCamera;
             gs.addToFront(spectateNextBtn);
         }
+        rebuildSpectateAvatars(gs);
         layoutSpectateUi();
+    }
+
+    /** 点击观战头像：切换到对应队友（与 < / > 箭头共用同一玩家顺序）。 */
+    private void clickSpectateAvatar(int playerId) {
+        if (!spectating || playerId == spectateTargetId || playerId < 0) return;
+        boolean deadMode = deadSpectating || (Dungeon.hero != null && !Dungeon.hero.isAlive());
+        boolean locked = spectateLocked;
+        startSpectatingInternal(playerId, deadMode, locked);
     }
 
     /** 死亡观战/普通观战：切换到上一个/下一个存活玩家。 */
@@ -10875,13 +10995,13 @@ public class Mp {
     }
 
     /**
-     * 可被观战的玩家 id 列表。死亡玩家/权威端（房主或楼层主控）只选当前层，
-     * 避免切换层导致权威世界暂停。
+     * 可被观战的玩家列表（按玩家列表顺序）。头像栏与左右箭头都使用此顺序。
+     * 死亡玩家/权威端（房主或楼层主控）只选当前层，避免切换层导致权威世界暂停。
      */
-    private ArrayList<Integer> spectateCandidateIds(boolean deathMode) {
+    private ArrayList<PlayerInfo> spectateCandidateInfos(boolean deathMode) {
         int self = role == Role.HOST ? HOST_ID : myId;
         boolean sameFloorOnly = role == Role.HOST || isLocalFloorMaster();
-        ArrayList<Integer> ids = new ArrayList<>();
+        ArrayList<PlayerInfo> out = new ArrayList<>();
         for (PlayerInfo info : getPlayerList()) {
             if (info.id == self) continue;
             if (info.hp == 0) continue;
@@ -10894,9 +11014,185 @@ public class Mp {
                     && (info.depth != Dungeon.depth || info.branch != Dungeon.branch)) {
                 continue;
             }
-            ids.add(info.id);
+            out.add(info);
         }
+        return out;
+    }
+
+    /**
+     * 可被观战的玩家 id 列表。死亡玩家/权威端（房主或楼层主控）只选当前层，
+     * 避免切换层导致权威世界暂停。
+     */
+    private ArrayList<Integer> spectateCandidateIds(boolean deathMode) {
+        ArrayList<Integer> ids = new ArrayList<>();
+        for (PlayerInfo info : spectateCandidateInfos(deathMode)) ids.add(info.id);
         return ids;
+    }
+
+    /** 单行玩家名截断：超过 maxWidth 时截断并追加省略号。 */
+    private static String ellipsizeName(String name, int font, float maxWidth) {
+        if (name == null) return "";
+        RenderedTextBlock probe = PixelScene.renderTextBlock(font);
+        probe.text(name);
+        if (probe.width() <= maxWidth) return name;
+        final String ell = "…";
+        int lo = 0, hi = name.length();
+        while (lo < hi) {
+            int mid = (lo + hi + 1) / 2;
+            probe.text(name.substring(0, mid) + ell);
+            if (probe.width() <= maxWidth) {
+                lo = mid;
+            } else {
+                hi = mid - 1;
+            }
+        }
+        // 不把 emoji 等代理对切成半个字符
+        if (lo > 0 && lo < name.length() && Character.isHighSurrogate(name.charAt(lo - 1))) {
+            lo--;
+        }
+        return lo <= 0 ? ell : name.substring(0, lo) + ell;
+    }
+
+    /** 头像栏签名：屏幕尺寸/目标/候选玩家（id、职业、皮肤、护甲、名字）变化时重建。 */
+    private String spectateAvatarSignature(ArrayList<PlayerInfo> list) {
+        StringBuilder sig = new StringBuilder();
+        sig.append((int) MpUi.screenWidth()).append('x')
+                .append((int) MpUi.screenHeight()).append('|')
+                .append(spectateTargetId);
+        for (PlayerInfo info : list) {
+            sig.append('|').append(info.id).append(':')
+                    .append(info.heroClass == null ? "" : info.heroClass.name()).append(':')
+                    .append(info.skin).append(':').append(info.tier).append(':')
+                    .append(info.name == null ? "" : info.name);
+        }
+        return sig.toString();
+    }
+
+    /** 每帧检查头像栏是否需要重建（候选玩家/目标/屏幕变化时才重建）。 */
+    private void refreshSpectateAvatars(GameScene gs) {
+        if (gs == null) return;
+        ArrayList<PlayerInfo> list = spectateCandidateInfos(Dungeon.hero == null || !Dungeon.hero.isAlive());
+        String sig = spectateAvatarSignature(list);
+        boolean rowOk = spectateAvatarRow == null || spectateAvatarRow.parent != null;
+        if (rowOk && sig.equals(spectateAvatarSig)) {
+            return;
+        }
+        rebuildSpectateAvatars(gs);
+    }
+
+    /**
+     * 重建“退出观战”上方居中排列的队友头像栏：
+     * 头像使用该玩家所选英雄 + 边框，下方显示名字（过长自动省略号），点击头像即观战该队友。
+     */
+    private void rebuildSpectateAvatars(GameScene gs) {
+        if (gs == null) return;
+        if (spectateAvatarRow != null) {
+            try {
+                spectateAvatarRow.killAndErase();
+                // destroy 会注销头像点击区（PointerArea）的全局指针监听，避免重建后残留监听器
+                spectateAvatarRow.destroy();
+            } catch (Throwable ignored) {}
+            spectateAvatarRow = null;
+        }
+        ArrayList<PlayerInfo> list = spectateCandidateInfos(Dungeon.hero == null || !Dungeon.hero.isAlive());
+        spectateAvatarSig = spectateAvatarSignature(list);
+        if (list.isEmpty()) return;
+
+        float screenW = MpUi.screenWidth();
+        float screenH = MpUi.screenHeight();
+        float frame = MpUi.px(26f);
+        float border = Math.max(1f, MpUi.px(2f));
+        float gap = MpUi.px(6f);
+        int nameFont = MpUi.font(6);
+        float availW = Math.max(frame, screenW - MpUi.px(8f));
+        int n = list.size();
+        float maxCellW = MpUi.px(56f);
+        float cellW = Math.min(maxCellW, (availW - gap * (n - 1)) / n);
+        float minCellW = frame + MpUi.px(2f);
+        if (cellW < minCellW) cellW = minCellW;
+        // 玩家过多（团建线）时只显示以当前目标为中心的一段，避免整行超出屏幕
+        int maxFit = Math.max(1, (int) ((availW + gap) / (cellW + gap)));
+        int start = 0;
+        if (n > maxFit) {
+            int cur = -1;
+            for (int i = 0; i < n; i++) {
+                if (list.get(i).id == spectateTargetId) { cur = i; break; }
+            }
+            start = cur < 0 ? 0 : Math.max(0, Math.min(n - maxFit, cur - maxFit / 2));
+        }
+        int count = Math.min(n, maxFit);
+        float totalW = count * cellW + (count - 1) * gap;
+        float rowX = (screenW - totalW) / 2f;
+        float btnH = MpUi.px(20f);
+        float exitY = screenH - btnH - MpUi.px(8f);
+        // 粗算一行名字高度用于把整行放在退出观战按钮上方
+        RenderedTextBlock probe = PixelScene.renderTextBlock(nameFont);
+        probe.text("A");
+        float nameH = probe.height();
+        float rowH = frame + MpUi.px(2f) + nameH;
+        float rowTop = Math.max(MpUi.px(2f), exitY - MpUi.px(6f) - rowH);
+
+        Group row = new Group();
+        row.camera = PixelScene.uiCamera;
+        gs.addToFront(row);
+        spectateAvatarRow = row;
+
+        for (int i = 0; i < count; i++) {
+            final PlayerInfo info = list.get(start + i);
+            boolean selected = info.id == spectateTargetId;
+            float cellX = rowX + i * (cellW + gap);
+            float frameX = cellX + (cellW - frame) / 2f;
+
+            ColorBlock borderBg = new ColorBlock(frame, frame,
+                    selected ? 0xFFFFD54F : 0xFF7E7E7E);
+            borderBg.camera = PixelScene.uiCamera;
+            borderBg.x = frameX;
+            borderBg.y = rowTop;
+            row.add(borderBg);
+
+            float inner = frame - border * 2f;
+            ColorBlock bg = new ColorBlock(inner, inner, selected ? 0xCC3A3018 : 0xCC1B1B1B);
+            bg.camera = PixelScene.uiCamera;
+            bg.x = frameX + border;
+            bg.y = rowTop + border;
+            row.add(bg);
+
+            if (info.heroClass != null) {
+                Image icon = HeroSkins.listAvatar(info.heroClass, info.skin, info.tier);
+                if (icon == null) {
+                    icon = new Image(info.heroClass.spritesheet(), 0, 0, 12, 15);
+                }
+                float baseW = icon.width() / Math.max(0.0001f, icon.scale.x);
+                float baseH = icon.height() / Math.max(0.0001f, icon.scale.y);
+                float pad = Math.max(1f, border * 0.5f);
+                float fit = Math.min((inner - pad * 2f) / Math.max(1f, baseW),
+                        (inner - pad * 2f) / Math.max(1f, baseH));
+                icon.scale.set(fit);
+                icon.camera = PixelScene.uiCamera;
+                icon.x = frameX + (frame - icon.width()) / 2f;
+                icon.y = rowTop + (frame - icon.height()) / 2f;
+                row.add(icon);
+            }
+
+            String displayName = displayName(info.name);
+            RenderedTextBlock label = PixelScene.renderTextBlock(
+                    ellipsizeName(displayName, nameFont, cellW), nameFont);
+            label.camera = PixelScene.uiCamera;
+            label.hardlight(selected ? 0xFFFFE082 : 0xFFFFFFFF);
+            label.setPos(cellX + (cellW - label.width()) / 2f,
+                    rowTop + frame + MpUi.px(2f));
+            row.add(label);
+
+            final int pid = info.id;
+            PointerArea area = new PointerArea(cellX, rowTop, cellW, rowH) {
+                @Override
+                protected void onClick(PointerEvent event) {
+                    clickSpectateAvatar(pid);
+                }
+            };
+            area.camera = PixelScene.uiCamera;
+            row.add(area);
+        }
     }
 
     /** 每一帧确保观战 UI 仍在当前场景上（换层会重建 GameScene）。 */
@@ -10934,6 +11230,7 @@ public class Mp {
             mpMenuButton.visible = false;
             mpMenuButton.active = false;
         }
+        refreshSpectateAvatars(gs);
         layoutSpectateUi();
     }
 
@@ -10964,6 +11261,13 @@ public class Mp {
                 exitY, navW, navH);
     }
 
+    /** 观战镜头：被观战者移动时跟随；玩家手动拖动视角后暂停自动跟随（队友原地不动时也能自由查看）。 */
+    public void onSpectateCameraDrag() {
+        if (!spectating) return;
+        spectateManualPan = true;
+        spectateManualPanPos = spectateTargetPos;
+    }
+
     /** 观战镜头：跟随被观战者；同层时直接取目标精灵/格中心。 */
     private void updateSpectateCamera(GameScene gs) {
         if (!spectating || gs == null || Dungeon.level == null) return;
@@ -10977,6 +11281,11 @@ public class Mp {
             if (p != null) pos = p.remotePos;
         }
         if (pos < 0 || pos >= Dungeon.level.length()) return;
+        // 被观战者移动了：结束手动视角，恢复自动跟随。
+        if (spectateManualPan && pos != spectateManualPanPos) {
+            spectateManualPan = false;
+        }
+        if (spectateManualPan) return;   // 玩家正在自由拖动/查看，不抢镜头
         // 优先跟随远端幽灵精灵的中心（POS 驱动，走路动画平滑），否则跟格中心。
         PointF center = null;
         Peer targetPeer = findPeerById(spectateTargetId);
@@ -11008,14 +11317,7 @@ public class Mp {
         if (spectateUiScene != null && Game.scene() == spectateUiScene) {
             spectateUiScene.setSpectatorHudVisible(true);
         }
-        spectateHidden.clear();
-        spectateUiApplied = false;
-        if (spectateBarText != null) { spectateBarText.killAndErase(); spectateBarText = null; }
-        if (spectateBarBg != null) { spectateBarBg.killAndErase(); spectateBarBg = null; }
-        if (spectateExitBtn != null) { spectateExitBtn.killAndErase(); spectateExitBtn = null; }
-        if (spectatePrevBtn != null) { spectatePrevBtn.killAndErase(); spectatePrevBtn = null; }
-        if (spectateNextBtn != null) { spectateNextBtn.killAndErase(); spectateNextBtn = null; }
-        spectateUiScene = null;
+        killSpectateUiElements();
         if (spectateReturnZoom > 0f && Camera.main != null) {
             Camera.main.zoom(spectateReturnZoom);
         }
@@ -11026,6 +11328,26 @@ public class Mp {
             mpMenuButton.visible = true;
             mpMenuButton.active = true;
         }
+    }
+
+    /** 销毁观战 UI 元素（退出观战/断线清理共用）。 */
+    private void killSpectateUiElements() {
+        spectateHidden.clear();
+        spectateUiApplied = false;
+        if (spectateBarText != null) { spectateBarText.killAndErase(); spectateBarText = null; }
+        if (spectateBarBg != null) { spectateBarBg.killAndErase(); spectateBarBg = null; }
+        if (spectateExitBtn != null) { spectateExitBtn.killAndErase(); spectateExitBtn = null; }
+        if (spectatePrevBtn != null) { spectatePrevBtn.killAndErase(); spectatePrevBtn = null; }
+        if (spectateNextBtn != null) { spectateNextBtn.killAndErase(); spectateNextBtn = null; }
+        if (spectateAvatarRow != null) {
+            try {
+                spectateAvatarRow.killAndErase();
+                spectateAvatarRow.destroy();
+            } catch (Throwable ignored) {}
+            spectateAvatarRow = null;
+        }
+        spectateAvatarSig = "";
+        spectateUiScene = null;
     }
 
     // ---------------------------------------------------------------- 暗影复活（实验性，协议 155）
@@ -14085,10 +14407,12 @@ public class Mp {
             // 等房主的 MOB_STATE 重建只读镜像；Sheep/NPC 保留各自本地逻辑。
             // Boss 层现在同样启用镜像同步，共享回合才能继续生效。
             if (role == Role.CLIENT && connected && Dungeon.level == level) {
+                // 观战预览层是临时副本：既不上传层档，也绝不能被当成楼层主控去模拟/同步怪物。
+                boolean spectatePreview = isSpectatePreviewLevel(level);
                 // 允许分头行动：把访客本地生成/加载的当前层上传给房主。
                 // 必须在清理本地怪物之前抓取，否则上传的层档会丢失怪物；
                 // 房主已有该层文件时会忽略，不会覆盖房主的权威层。
-                uploadGuestLevel(level);
+                if (!spectatePreview) uploadGuestLevel(level);
                 Peer hostPeer = peerFor(HOST_ID);
                 boolean hostHere = hostPeer != null
                         && hostPeer.remoteDepth == Dungeon.depth
@@ -14103,6 +14427,8 @@ public class Mp {
                         : !hostHere;
                 // 第 0 层隔离：营地永远不由访客主控（不模拟、不上传）。
                 if (isIsolatedDepth(Dungeon.depth, Dungeon.branch)) master = false;
+                // 观战预览层只做观看：不是主控，怪物统一等房主/楼层主控的 MOB_STATE 重建镜像。
+                if (spectatePreview) master = false;
                 localFloorMaster = master;
                 localFloorMasterCode = master ? floorCode : 0;
                 try {
@@ -15896,6 +16222,7 @@ public class Mp {
                 if (!p.versionOk || !p.gotState || !p.joinedGame || p.id <= 0) continue;
                 // 死亡/观战中的玩家不能担任楼层主控（否则该层世界会随着死者停下）。
                 if (p.proxyDead || p.hp == 0) continue;
+                if (spectatingPeers.contains(p.id)) continue;
                 if (p.remoteDepth < 0) continue;
                 if (isIsolatedDepth(p.remoteDepth, Math.max(0, p.remoteBranch))) continue;
                 int code = p.remoteDepth + 1000 * Math.max(0, p.remoteBranch);
@@ -16309,7 +16636,8 @@ public class Mp {
         if (Dungeon.level == null || Dungeon.depth != depth || Dungeon.branch != branch) {
             return;
         }
-        boolean mine = owner == myId;
+        // 观战预览层只是临时副本：即使房主把本机 id 指成“主控”，也不接管模拟。
+        boolean mine = owner == myId && !isSpectatePreviewLevel(Dungeon.level);
         boolean wasMaster = localFloorMaster;
         localFloorMaster = mine;
         localFloorMasterCode = mine ? code : 0;
@@ -16478,6 +16806,8 @@ public class Mp {
     private void uploadGuestLevel(Level level) {
         if (!isCoopMode() || role != Role.CLIENT || !connected || level == null) return;
         if (Dungeon.level != level) return;
+        // 观战预览层是目标层快照的临时副本，不能当作本机层档上传给房主。
+        if (isSpectatePreviewLevel(level)) return;
         // 第 0 层隔离：访客的营地 NPC/奖励状态绝不上传房主。
         if (isIsolatedDepth(Dungeon.depth, Dungeon.branch)) return;
         // 房主已经发过快照的层，房主已有权威层档，无需上传。
@@ -23737,6 +24067,9 @@ public class Mp {
     /** 记录当前楼层的探图到缓存（每层一份；跨楼层/重连保留访客自己的视野）。 */
     private void snapshotExplored() {
         if (role != Role.CLIENT || Dungeon.level == null) return;
+        // 观战时 Dungeon.level 可能是预览层副本（带着被观战者/快照的探图），
+        // 不能写进观战者自己的探图缓存，否则会把别人的探索记录并进自己的地图。
+        if (spectating) return;
         boolean[] v = Dungeon.level.visited;
         boolean[] m = Dungeon.level.mapped;
         if (v == null || m == null) return;
@@ -27292,6 +27625,9 @@ public class Mp {
     }
 
     private void tickInternal(GameScene gs) { // skipcq: JAVA-R1000 联机每帧主循环，复杂度高但已实测稳定
+        // 标题演示世界（TitleDemoScene 继承 GameScene）完全不属于联机对局：
+        // 不与任何远端状态交互，避免断线残留状态改坏演示世界/触发渲染越界。
+        if (GameScene.demoMode) return;
         uiHeartbeat();   // 看门狗：渲染线程每帧喂一次
         // 行动线程的世界时间在推进说明怪物/环境阶段没有卡死（共享回合停滞检测用）。
         float actorNow = Actor.now();
@@ -27337,7 +27673,9 @@ public class Mp {
         if (!connected) {
             // 连接断开时强制解除死亡观战锁定，避免房主/访客卡在观战界面。
             boolean wasDeadPending = localShadowDeathPending;
-            if (spectating) stopSpectatingInternal();
+            // 断线后只清空观战状态，不做“退出观战回原层”的切层/切场景：
+            // 此时很可能已经离开对局场景（大厅/标题演示），切层会破坏当前场景。
+            if (spectating) clearSpectateStateForTeardown();
             if (wasDeadPending) {
                 resetShadowState();
                 if (role == Role.HOST && Dungeon.hero != null && !Dungeon.hero.isAlive()) {
@@ -27598,7 +27936,8 @@ public class Mp {
         }
 
         // 大同步线：每 10 秒交换一次当前层静态世界哈希（阶段 1 分叉检测）
-        if (isCoopMode() && Dungeon.level != null && Dungeon.hero != null) {
+        // 观战时 Dungeon.level 可能是预览层副本，不能拿来和房主对账（会误报分叉触发全量重同步）。
+        if (isCoopMode() && Dungeon.level != null && Dungeon.hero != null && !spectating) {
             long syncNow = System.currentTimeMillis();
             if (syncNow - lastHashSendAt > 10_000L) {
                 lastHashSendAt = syncNow;
@@ -28270,11 +28609,29 @@ public class Mp {
             resetPeerSprite(p);
         }
 
+        // 被观战队友的幽灵：观战目标以房主每 200ms 下发的观战状态（深度/分支/位置）为准。
+        // - 跨层预览加载后，观战端缓存的 peer.remoteDepth 可能还是旧层（POS 只在同层转发，
+        //   静止目标 2 秒才发一次心跳），会导致队友幽灵整段时间不显示；
+        // - 切场景时 remotePos 会被清空（-1），也要靠观战位置兜底，避免“队友突然消失”。
+        boolean isSpectateTarget = spectating && p.id == spectateTargetId;
+        int tgtDepth = isSpectateTarget && spectateTargetDepth != Integer.MIN_VALUE
+                ? spectateTargetDepth : p.remoteDepth;
+        int tgtBranch = isSpectateTarget && spectateTargetDepth != Integer.MIN_VALUE
+                ? Math.max(0, spectateTargetBranch) : p.remoteBranch;
+        if (isSpectateTarget && Dungeon.level != null
+                && tgtDepth == Dungeon.depth && tgtBranch == Dungeon.branch) {
+            long posAge = System.currentTimeMillis() - p.remotePosAt;
+            if (spectateTargetPos > 0 && (p.remotePos <= 0 || posAge > 800L)) {
+                if (p.remotePos <= 0) p.remoteStale = true;
+                p.remotePos = spectateTargetPos;
+            }
+        }
+
         if (p.remotePos <= 0) return;
 
         // 远端坐标若属于另一层/支线，套到本层会穿墙乱跳：不创建也不移动
         boolean sameFloor = Dungeon.level != null
-                && p.remoteDepth == Dungeon.depth && p.remoteBranch == Dungeon.branch;
+                && tgtDepth == Dungeon.depth && tgtBranch == Dungeon.branch;
         // 异界同战：各人世界不同，只在布局相同的 Boss 层显示彼此幽灵。
         if (isCrossMode()) {
             sameFloor = sameFloor && isBossFloorDepth(Dungeon.depth);
@@ -28334,11 +28691,14 @@ public class Mp {
 
         // 视野遮挡：远端玩家不在本地英雄视野内时不渲染（heroFOV 随英雄移动逐帧更新）
         // 已死亡的远端玩家在其他人眼里隐藏精灵/名字/血条，复活（HP>0 或 ALTAR_REVIVED）后再显示。
+        // 观战目标例外：观战视野包有 250ms 延迟，被观战者拐弯/刚换层时可能短暂不在
+        // 旧视野位图里；观战镜头始终跟着目标，强制显示，避免“队友突然消失”。
         boolean remoteAlive = !p.remoteDead && p.hp != 0;
         boolean inFov = sameFloor && Dungeon.hero != null
                 && p.remotePos < Dungeon.level.heroFOV.length
                 && Dungeon.level.heroFOV[p.remotePos];
-        boolean visibleNow = inFov && remoteAlive;
+        boolean spectateVisible = isSpectateTarget && sameFloor;
+        boolean visibleNow = remoteAlive && (inFov || spectateVisible);
         p.remoteSprite.visible = visibleNow;
 
         // 名字在上、血量条在下，都悬在幽灵正上方（不显示自己的名字）

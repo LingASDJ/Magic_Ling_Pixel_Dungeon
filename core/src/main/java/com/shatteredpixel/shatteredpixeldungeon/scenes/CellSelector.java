@@ -132,7 +132,10 @@ public class CellSelector extends ScrollArea {
 	private float zoom( float value ) {
 
 		value = GameMath.gate( PixelScene.minZoom, value, PixelScene.maxZoom );
-		SPDSettings.zoom((int) (value - PixelScene.defaultZoom));
+		// 观战只是临时镜头，不把观战时的缩放写进玩家全局设置（退出观战时恢复原缩放）
+		if (!com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp.get().isSpectating()) {
+			SPDSettings.zoom((int) (value - PixelScene.defaultZoom));
+		}
 		camera.zoom( value );
 
 		//Resets char and item sprite positions with the new camera zoom
@@ -246,6 +249,8 @@ public class CellSelector extends ScrollArea {
 			} else if (dragging) {
 				camera.shift( PointF.diff( lastPos, event.current ).invScale( camera.zoom ) );
 				lastPos.set( event.current );
+				// 观战：玩家手动拖动视角时暂停自动跟随，直到被观战者移动或切换目标
+				com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp.get().onSpectateCameraDrag();
 			}
 		}
 		
