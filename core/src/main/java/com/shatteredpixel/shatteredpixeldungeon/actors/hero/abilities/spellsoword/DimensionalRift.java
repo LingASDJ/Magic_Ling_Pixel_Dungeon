@@ -12,7 +12,6 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.NPC;
 import com.shatteredpixel.shatteredpixeldungeon.effects.DimensionalRiftFx;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Splash;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor;
-import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfBlastWave;
 import com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.plants.Swiftthistle;
@@ -115,7 +114,11 @@ public class DimensionalRift extends ArmorAbility {
     }
 
     private static boolean canRiftKnockBack(Char ch) {
-        if (!WandOfBlastWave.canKnockBack(ch)) {
+        // 与冲击波法杖的击退资格一致（不可击退：定身/不可移动/不可击退），且 NPC 不可被推开
+        if (ch == null
+                || ch.rooted
+                || ch.properties().contains(Char.Property.IMMOVABLE)
+                || ch.properties().contains(Char.Property.NOKOCK)) {
             return false;
         }
 
