@@ -120,6 +120,7 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.nosync.SkyGooBossLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.SpecialRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.spical.GalaxyKeyBossLevel;
+import com.shatteredpixel.shatteredpixeldungeon.levels.tomb.AbyssBzmdrBossLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.tomb.PalePalaceBossLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.CursingTrap;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap;
@@ -431,18 +432,56 @@ public class GameScene extends PixelScene {
 		inGameScene = true;
 	}
 
+	// 死亡界面（横幅 + 观战/菜单/死因按钮）的引用，供进入观战/复活时收起。
+	private static Banner gameOverBanner;
+	private static StyledButton gameOverPrimary;
+	private static StyledButton gameOverMenu;
+	private static StyledButton gameOverInfo;
+	private static boolean gameOverUiShown = false;
+
+	/** 收起死亡界面（进入观战、复活成功或重建场景时调用）。 */
+	public static void hideGameOverUi() {
+		gameOverUiShown = false;
+		if (gameOverBanner != null) {
+			gameOverBanner.killAndErase();
+			gameOverBanner = null;
+		}
+		if (gameOverPrimary != null) {
+			gameOverPrimary.killAndErase();
+			gameOverPrimary = null;
+		}
+		if (gameOverMenu != null) {
+			gameOverMenu.killAndErase();
+			gameOverMenu = null;
+		}
+		if (gameOverInfo != null) {
+			gameOverInfo.killAndErase();
+			gameOverInfo = null;
+		}
+	}
+
 	public static void gameOver() {
+		// 标记 GameOver 已出现（BZMDR 等失败兜底依赖）；是否重复显示由 gameOverUiShown 控制
+		gameOverShown = true;
 		// 标题演示：不允许出现 Game Over 界面，改为重置到下一张演示地图
 		if (demoMode && scene instanceof TitleDemoScene) {
 			TitleDemoScene.onDemoPlayerDeath();
 			return;
 		}
 
-		// 幂等：Hero.reallyDie 和 Boss 的失败兜底可能都会请求 GameOver，只显示一次
-		if (gameOverShown) return;
-		gameOverShown = true;
+		// 防止 create()/死亡回调/退出观战重复叠加死亡界面。
+		if (gameOverUiShown) {
+			if (gameOverBanner != null && gameOverBanner.parent != null) return;
+			hideGameOverUi();
+		}
+		gameOverUiShown = true;
+		// 标题演示：不允许出现 Game Over 界面，改为重置到下一张演示地图
+		if (demoMode && scene instanceof TitleDemoScene) {
+			TitleDemoScene.onDemoPlayerDeath();
+			return;
+		}
 
-		Banner gameOver = new Banner( BannerSprites.get( BannerSprites.Type.GAME_OVER ) );
+		Banner gameOver = gameOverBanner = new Banner( BannerSprites.get( BannerSprites.Type.GAME_OVER ) );
 		gameOver.show( 0x000000, 2f );
 		scene.showBanner( gameOver );
 
@@ -499,6 +538,7 @@ public class GameScene extends PixelScene {
 			restart.alpha(0.8f);
 			restart.text(Messages.get(WndLeaderboard.class, "daily_end"));
 		}
+		gameOverPrimary = restart;
 		scene.add(restart);
 
 
@@ -524,6 +564,7 @@ public class GameScene extends PixelScene {
 						? restart.bottom() + 10
 						: align(uiCamera, (menu.camera.height - menu.height()) / 2 + menu.height()/2 + 16)
 		);
+		gameOverMenu = menu;
 		scene.add(menu);
 
 		StyledButton info = new StyledButton(Chrome.Type.SCROLL, (new String[]{
@@ -555,6 +596,7 @@ public class GameScene extends PixelScene {
 				align(uiCamera, (info.camera.width - info.width()) / 2),
 				restart.bottom() - 120
 		);
+		gameOverInfo = info;
 		scene.add(info);
 	}
 
@@ -721,8 +763,7 @@ public class GameScene extends PixelScene {
 
 		if (!Emitter.freezeEmitters) water.offset( 0, -5 * Game.elapsed );
 
-		// 玩家死亡或 GameOver 已出现：暂停回合推进（不再推进 Actor/技能/延迟效果）
-		if (!Actor.processing() && Dungeon.hero.isAlive() && !gameOverShown) {
+		if (!Actor.processing() && Dungeon.hero.isAlive()) {
 			if (actorThread == null || !actorThread.isAlive()) {
 				actorThread = new Thread() {
 					@Override
@@ -1083,6 +1124,11 @@ public class GameScene extends PixelScene {
 		if (scene != null) scene.effects.add( effect );
 	}
 
+	/** 判断特效是否仍属于当前 GameScene 的特效层（用于退出重进/场景重建后恢复常驻特效）。 */
+	public static boolean isEffectInCurrentScene( Visual effect ) {
+		return scene != null && effect != null && effect.parent == scene.effects;
+	}
+
 	/** 把自定义的 Group（例如持续粒子发射器）挂到特效层，随场景一起销毁 */
 	public static void effectGroup( Group effect ) {
 		if (scene != null) scene.effects.add( effect );
@@ -1191,11 +1237,11 @@ public class GameScene extends PixelScene {
 	public static void updateMap() {
 		// 切屏/生成新关卡期间 Dungeon.level 可能已被清空，此时更新地图会空指针
 		if (scene != null && Dungeon.level != null) {
-			scene.tiles.updateMap();
-			scene.visualGrid.updateMap();
-			scene.terrainFeatures.updateMap();
-			scene.raisedTerrain.updateMap();
-			scene.walls.updateMap();
+			if (scene.tiles != null) scene.tiles.updateMap();
+			if (scene.visualGrid != null) scene.visualGrid.updateMap();
+			if (scene.terrainFeatures != null) scene.terrainFeatures.updateMap();
+			if (scene.raisedTerrain != null) scene.raisedTerrain.updateMap();
+			if (scene.walls != null) scene.walls.updateMap();
 			updateFog();
 		}
 	}
@@ -1203,11 +1249,11 @@ public class GameScene extends PixelScene {
 	public static void updateMap( int cell ) {
 		// 切屏/生成新关卡期间 Dungeon.level 可能已被清空，此时更新地图会空指针
 		if (scene != null && Dungeon.level != null) {
-			scene.tiles.updateMapCell( cell );
-			scene.visualGrid.updateMapCell( cell );
-			scene.terrainFeatures.updateMapCell( cell );
-			scene.raisedTerrain.updateMapCell( cell );
-			scene.walls.updateMapCell( cell );
+			if (scene.tiles != null) scene.tiles.updateMapCell( cell );
+			if (scene.visualGrid != null) scene.visualGrid.updateMapCell( cell );
+			if (scene.terrainFeatures != null) scene.terrainFeatures.updateMapCell( cell );
+			if (scene.raisedTerrain != null) scene.raisedTerrain.updateMapCell( cell );
+			if (scene.walls != null) scene.walls.updateMapCell( cell );
 			//update adjacent cells too
 			updateFog( cell, 1 );
 		}
@@ -1354,21 +1400,30 @@ public class GameScene extends PixelScene {
 	public static void updateFog(){
 		if (scene != null) {
 			scene.fog.updateFog();
-			scene.wallBlocking.updateMap();
+			// 观战快照/跨层切换的瞬间，Dungeon.level 可能已经更新而当前
+			// GameScene 的 WallBlockingTilemap 仍是旧尺寸：跳过这一帧，
+			// 新场景创建时会重建瓦片图，避免数组越界崩溃。
+			if (scene.wallBlocking != null && scene.wallBlocking.matchesLevel()) {
+				scene.wallBlocking.updateMap();
+			}
 		}
 	}
 
 	public static void updateFog(int x, int y, int w, int h){
 		if (scene != null) {
 			scene.fog.updateFogArea(x, y, w, h);
-			scene.wallBlocking.updateArea(x, y, w, h);
+			if (scene.wallBlocking != null && scene.wallBlocking.matchesLevel()) {
+				scene.wallBlocking.updateArea(x, y, w, h);
+			}
 		}
 	}
 
 	public static void updateFog( int cell, int radius ){
 		if (scene != null) {
 			scene.fog.updateFog( cell, radius );
-			scene.wallBlocking.updateArea( cell, radius );
+			if (scene.wallBlocking != null && scene.wallBlocking.matchesLevel()) {
+				scene.wallBlocking.updateArea( cell, radius );
+			}
 		}
 	}
 
@@ -1483,6 +1538,8 @@ if (!demoMode) Dungeon.level.playLevelMusic();
 		}
 
 		scene = this;
+		// 新场景：旧场景的死亡界面引用已失效，先清掉；下方会按当前死亡状态重新显示。
+		hideGameOverUi();
 
 		terrain = new Group();
 		add( terrain );
@@ -1619,9 +1676,6 @@ if (!demoMode) Dungeon.level.playLevelMusic();
 
 		for (Mob mob : Dungeon.level.mobs) {
 			addMobSprite( mob );
-			if (Statistics.amuletObtained) {
-				mob.beckon( Dungeon.hero.pos );
-			}
 		}
 
 		raisedTerrain = new RaisedTerrainTilemap();
@@ -1642,6 +1696,11 @@ if (!demoMode) Dungeon.level.playLevelMusic();
 
 		add( emitters );
 		add( effects );
+
+		// 退出重进/读档重建场景时，恢复BZMDR战后紫色传送门特效
+		if (Dungeon.level instanceof AbyssBzmdrBossLevel) {
+			((AbyssBzmdrBossLevel) Dungeon.level).ensurePortalFxForScene();
+		}
 
 		gases = new Group();
 		add( gases );
@@ -1764,6 +1823,17 @@ if (!demoMode) Dungeon.level.playLevelMusic();
 		}
 
 		layoutTags();
+
+		// 获得护身符后怪物会主动追击。必须等地形/墙体/光雾与 UI 全部创建完成后再 beckon，
+		// 否则 Boss 的 notice()->seal()->GameScene.updateMap() 会在 raisedTerrain 等尚未初始化时
+		// 触发空指针（返程进入 BZMDR 层、或读档回到已激活 Boss 的楼层时尤其容易遇到）。
+		if (Statistics.amuletObtained) {
+			for (Mob mob : Dungeon.level.mobs) {
+				if (mob != null && mob.isAlive()) {
+					mob.beckon( Dungeon.hero.pos );
+				}
+			}
+		}
 
 		switch (InterlevelScene.mode) {
 			case RESURRECT:
@@ -2318,7 +2388,17 @@ if (!demoMode) level.playLevelMusic();
 
 
 	public static void bossSlain() {
+		bossSlain(true);
+	}
+
+	/** 不显示 BossSlain 结束标题/音效，只做必要战后清理（BZMDR 使用）。 */
+	public static void bossSlainQuiet() {
+		bossSlain(false);
+	}
+
+	private static void bossSlain(boolean showTitle) {
 		if (Dungeon.hero.isAlive()) {
+			if (showTitle) {
 			Banner bossSlain = new Banner( BannerSprites.get( BannerSprites.Type.BOSS_SLAIN ) );
 			bossSlain.show( 0xFFFFFF, 0.3f, 5f );
 			scene.showBanner( bossSlain );
@@ -2448,6 +2528,8 @@ if (!demoMode) level.playLevelMusic();
 			}
 			//Boss死亡后的处理Logo,不在Switch中就是默认的Logo。
 
+			}
+			if (!showTitle) Statistics.GetFoodLing = 0;
 			if(lanterfireactive && Dungeon.branch == 0 && Dungeon.bossLevel() || Dungeon.branch == 6 || Statistics.bossRushMode && Dungeon.sbbossLevel()){
 				cure( Dungeon.hero );
 			}
@@ -2467,7 +2549,7 @@ if (!demoMode) level.playLevelMusic();
 
 			Statistics.soulsSpawn = false;
 
-			Sample.INSTANCE.play( Assets.Sounds.BOSS );
+			if (showTitle) Sample.INSTANCE.play( Assets.Sounds.BOSS );
 
 			//金蝶重置
 			if(Statistics.RandMode){

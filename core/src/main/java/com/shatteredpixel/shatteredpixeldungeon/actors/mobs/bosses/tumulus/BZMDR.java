@@ -47,16 +47,19 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Vertigo;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Vulnerable;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Weakness;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.custom.buffs.AbsoluteBlindness;
 import com.shatteredpixel.shatteredpixeldungeon.custom.utils.timing.VirtualActor;
-import com.shatteredpixel.shatteredpixeldungeon.effects.BzmdrLastGiftBlastFx;
+import com.shatteredpixel.shatteredpixeldungeon.effects.BzmdrHuangquanFx;
 import com.shatteredpixel.shatteredpixeldungeon.effects.BzmdrLastGiftClockFx;
-import com.shatteredpixel.shatteredpixeldungeon.effects.BzmdrLastGiftFx;
 import com.shatteredpixel.shatteredpixeldungeon.effects.BzmdrPhaseTwoFx;
 import com.shatteredpixel.shatteredpixeldungeon.effects.BzmdrSkillFx;
 import com.shatteredpixel.shatteredpixeldungeon.effects.ColorTargetedCell;
 import com.shatteredpixel.shatteredpixeldungeon.effects.particles.PurpleParticle;
+import com.shatteredpixel.shatteredpixeldungeon.items.Ankh;
 import com.shatteredpixel.shatteredpixeldungeon.items.KindOfWeapon;
+import com.shatteredpixel.shatteredpixeldungeon.items.quest.MIME;
+import com.shatteredpixel.shatteredpixeldungeon.items.quest.UnlessFlower;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.Potion;
 import com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfLiquidFlameX;
@@ -67,6 +70,8 @@ import com.shatteredpixel.shatteredpixeldungeon.items.potions.brews.ShockingBrew
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfTeleportation;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfBlastWave;
 import com.shatteredpixel.shatteredpixeldungeon.levels.tomb.AbyssBzmdrBossLevel;
+import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
+import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica;
 import com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
@@ -75,6 +80,7 @@ import com.shatteredpixel.shatteredpixeldungeon.sprites.CharSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.MissileSprite;
 import com.shatteredpixel.shatteredpixeldungeon.ui.BossHealthBar;
 import com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator;
+import com.shatteredpixel.shatteredpixeldungeon.ui.Window;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndResurrect;
 import com.watabou.noosa.Camera;
 import com.watabou.noosa.Game;
@@ -90,6 +96,7 @@ import java.util.Arrays;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.Locale;
 import java.util.Map;
 
 /**
@@ -122,6 +129,8 @@ public class BZMDR extends Boss {
     private static final float MOVE_SPEED = 2f;        // 移动速度（行动速度倍率，1 为标准速度）
 
     // ====================== 阶段阈值 ======================
+    // 限伤：单次受到的任何伤害最高 325，超过部分不计入
+    private static final int MAX_DAMAGE_PER_HIT = 325;
     private static final int PHASE_TWO_HP = 498000;    // 进入二阶段
     private static final int PHASE_TWO_CELL = 212;     // 旧二阶段闪现格；现在优先地图正中心，仅在极端不可用时兜底
     private static final int HUANGQUAN_HP = 496000;    // 碧落黄泉触发（二阶段且低于该值）
@@ -187,6 +196,8 @@ public class BZMDR extends Boss {
     private static final int LAST_GIFT_ROUNDS = 5;
     private static final int LAST_GIFT_WARN = 5;
     private static final float LAST_GIFT_DAMAGE_RATIO = 0.75f;
+    private static final float NORMAL_COLOR_TARGET_FADE = 2f; // 普通 ColorTargetCell 的淡出时长
+    private static final float LAST_GIFT_TUTORIAL_FADE = 2.5f; // 第 1 轮教学预警淡出：比普通 ColorTarget 长 0.5s
     private static final int SAFE_RADIUS = 4;          // 9x9 区域
     private static final int SAFE_MOVE_TURNS = 5;      // 安全点须在 5 回合预警内可达（按英雄 8 方向步数）
     // 灵视
@@ -200,7 +211,7 @@ public class BZMDR extends Boss {
     private static final int COLOR_WARN = 0xFFAA00;
     private static final int COLOR_QI_BURST = 0x9400D3; // 2.2 气爆斩预警色：深紫 #9400D3
     private static final int COLOR_METEOR = 0x5CFFD0; // 2.3 流星预警色：参考青绿色 #5CFFD0
-    private static final int COLOR_SAFE = 0x00FF66;
+    private static final int COLOR_LAST_GIFT = Window.TITLE_COLOR; // 3.0 临终礼物预警：冷青蓝色，替代红色
     /** 技能/阶段演出的紫色全屏闪（ARGB 半透明淡紫，与开场紫黑→紫色调一致）。 */
     private static final int COLOR_FLASH_PURPLE = 0x669B6BFF;
 
@@ -233,11 +244,13 @@ public class BZMDR extends Boss {
 
     private boolean phaseTwo = false;
     private boolean introDone = false;      // 2.0 劲爆开头杀是否结束
+    // 首次攻击前血条只显示 500000/500000 吓玩家（不锁血，实际伤害仍正常结算）；首次攻击结算后显示真实血量
+    private boolean firstAttackDone = false;
     private boolean huangquanUsed = false;  // 2.5 全局仅一次
     private boolean huangquanActive = false;
     private boolean lastGiftStarted = false; // 3.0 临终礼物
-    private BzmdrLastGiftFx lastGiftFx = null; // 3.0 全屏预警着色器
-    private BzmdrLastGiftClockFx lastGiftClockFx = null; // 3.0 与地图融合的全地图时钟
+    private BzmdrLastGiftClockFx lastGiftClockFx = null; // 3.0 全地图倒计时时钟
+    private BzmdrHuangquanFx huangquanFx = null; // 2.5 碧落黄泉双层警告环
     private boolean backlash = false;       // 2.5 外圈：死气反噬（每次攻击后 -250 生命）
     private boolean untargetable = false;   // 2.8 不可选中
 
@@ -292,6 +305,7 @@ public class BZMDR extends Boss {
     private int giftRound = 0;
     private int giftTurns = 0;
     private int safeCell = -1;
+    private final ArrayList<ColorTargetedCell> lastGiftWarningCells = new ArrayList<>(); // 3.0 临终礼物预警格（第1轮教学常亮；第2轮起普通ColorTarget自动淡出）
     private int patrolQuadrant = -1;
 
     // 最终审判锁定
@@ -504,6 +518,7 @@ public class BZMDR extends Boss {
     public boolean attack(Char enemy, float dmgMulti, float dmgBonus, float accMulti, DamageType type) {
         // 玩家已死亡/GameOver：不再对尸体进行任何普攻/连斩结算
         if (heroDead()) return false;
+        markFirstAttack();
         // 二阶段：所有伤害有 50% 概率变为真实伤害
         if (phaseTwo && Random.Float() < 0.5f) {
             type = DamageType.REAL;
@@ -610,6 +625,7 @@ public class BZMDR extends Boss {
     /** 技能命中：法术伤害；二阶段 50% 概率转为真实伤害；必中（走位/预警规避）。 */
     private void dealSkillDamage(Char target, int dmg) {
         if (target == null || !target.isAlive() || target == this) return;
+        markFirstAttack();
         if (target.isInvulnerable(getClass())) return;
         DamageType type = phaseTwo && Random.Float() < 0.5f ? DamageType.REAL : DamageType.MAGIC;
         target.damage(dmg, this, type);
@@ -619,6 +635,7 @@ public class BZMDR extends Boss {
     /** 可闪避的真实伤害（2.9 末日）：先命中判定，命中后再造成真实伤害。 */
     private void dealEvadableTrueDamage(Char target, int dmg) {
         if (target == null || !target.isAlive() || target == this) return;
+        markFirstAttack();
         if (target.isInvulnerable(getClass())) return;
         if (!Char.hit(this, target, 1f, false, DamageType.REAL)) {
             if (target.sprite != null && target.sprite.visible) {
@@ -639,6 +656,15 @@ public class BZMDR extends Boss {
         Hero hero = Dungeon.hero;
         if (hero == null || hero.isAlive() || deathReported) return;
         deathReported = true;
+        // 未祝福十字架：BZMDR 只留一句“……”；不判负、不删档，
+        // 由普通复活窗口确认后，在 InterlevelScene.resurrect() 中重置回正常的白鹭20层。
+        if (Dungeon.level instanceof AbyssBzmdrBossLevel
+                && Dungeon.level.locked
+                && (WndResurrect.instance != null || heroHasPendingUnblessedAnkh())) {
+            // “……” 已在 Hero.die 选中未祝福十字架时由 onHeroUnblessedAnkh 喊出；
+            // 这里只负责避免把正常复活误判为失败/删档。
+            return;
+        }
         Dungeon.fail(this);
         if (WndResurrect.instance != null) return;
         // 正常怪物击杀会走 Hero.reallyDie（掉落/GameOver/删档）；Boss 技能是直接 damage 击杀，
@@ -651,11 +677,72 @@ public class BZMDR extends Boss {
         }
     }
 
+    /** 英雄是否持有尚未消耗的未祝福十字架（不含祝福十字架/不朽花环/金五）。 */
+    private boolean heroHasPendingUnblessedAnkh() {
+        Hero h = Dungeon.hero;
+        if (h == null || h.belongings == null) return false;
+        for (Ankh i : h.belongings.getAllItems(Ankh.class)) {
+            if (i != null && !i.isBlessed()
+                    && !(i instanceof UnlessFlower)
+                    && !(i instanceof MIME.GOLD_FIVE)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** 英雄死亡时选中了未祝福十字架：BZMDR 留下一句“……”，随后由复活流程送回白鹭20层。 */
+    public static void onHeroUnblessedAnkh( Hero hero ) {
+        if (hero == null || Dungeon.level == null
+                || !(Dungeon.level instanceof AbyssBzmdrBossLevel)
+                || !Dungeon.level.locked) {
+            return;
+        }
+        for (Mob mob : Dungeon.level.mobs) {
+            if (mob instanceof BZMDR && mob.isAlive()) {
+                ((BZMDR) mob).yell( Messages.get( BZMDR.class, "yell_unblessed_ankh" ) );
+                break;
+            }
+        }
+    }
+
+    /**
+     * BZMDR 在英雄受到致命伤前调用：不朽花环（借用外来者的力量）在这里无效。
+     * 若英雄持有不朽花环或已处于降神状态，BZMDR 喊话并移除物品/无效化 buff。
+     */
+    public static void nullifyHeroWreath( Hero hero ) {
+        if (hero == null || Dungeon.level == null
+                || !(Dungeon.level instanceof AbyssBzmdrBossLevel)
+                || !Dungeon.level.locked) {
+            return;
+        }
+        BZMDR boss = null;
+        for (Mob mob : Dungeon.level.mobs) {
+            if (mob instanceof BZMDR && mob.isAlive()) {
+                boss = (BZMDR) mob;
+                break;
+            }
+        }
+        if (boss == null) return;
+
+        UnlessFlower wreath = hero.belongings == null ? null : hero.belongings.getItem(UnlessFlower.class);
+        boolean time = hero.buff(UnlessFlower.UnlessFlowerTime.class) != null;
+        if (wreath == null && !time) return;
+
+        boss.yell( Messages.get( BZMDR.class, "yell_unless_flower" ) );
+        if (wreath != null) {
+            wreath.detach( hero.belongings.backpack );
+        }
+        if (time) {
+            Buff.detach( hero, UnlessFlower.UnlessFlowerTime.class );
+        }
+    }
+
     /** 玩家是否已死亡/已出现 GameOver（null、HP 归零或 GameOver 界面已显示）。 */
     private boolean heroDead() {
-        return GameScene.gameOverShown
-                || Dungeon.hero == null
-                || !Dungeon.hero.isAlive();
+        // 以英雄实际存活为准：联机死亡后可能通过魂火/观战复活，此时 gameOverShown 仍为 true，
+        // 不能因此把已复活的英雄当作死亡处理。
+        return Dungeon.hero == null || !Dungeon.hero.isAlive();
     }
 
     /**
@@ -681,14 +768,12 @@ public class BZMDR extends Boss {
         invisible = 0;
         inChainSlash = false;
         throwStartedThisTurn = false;
-        if (lastGiftFx != null) {
-            lastGiftFx.stop();
-            lastGiftFx = null;
-        }
         if (lastGiftClockFx != null) {
             lastGiftClockFx.stop();
             lastGiftClockFx = null;
         }
+        stopHuangquanFx();
+        killLastGiftWarningCells();
         if (sprite != null) sprite.visible = true;
     }
 
@@ -761,6 +846,8 @@ public class BZMDR extends Boss {
         // 2.8 不可选中
         if (untargetable) return;
         if (dmg > 0) {
+            // 限伤：所有伤害单次最多结算 325，超过部分不计入
+            if (dmg > MAX_DAMAGE_PER_HIT) dmg = MAX_DAMAGE_PER_HIT;
             // 锁血：未进入临终礼物前 HP 不会低于 495000
             int maxLoss = Math.max(0, HP - LAST_GIFT_HP);
             if (!phaseTwo) {
@@ -779,6 +866,14 @@ public class BZMDR extends Boss {
         int before = HP;
         super.damage(dmg, src, type);
         int lost = before - HP;
+        // 限伤双保险：Char.damage 内部的易伤/增伤可能在结算时放大实际扣血，超过 325 的部分同样不计入；
+        // 同时保持在阶段锁血线之上，避免增伤把一阶段直接打穿到 498000 以下。
+        int floor = phaseTwo ? LAST_GIFT_HP : Math.max( LAST_GIFT_HP, PHASE_TWO_HP );
+        int maxAllowed = Math.min( MAX_DAMAGE_PER_HIT, Math.max( 0, before - floor ) );
+        if (lost > maxAllowed) {
+            HP = before - maxAllowed;
+            lost = maxAllowed;
+        }
         if (lost > 0) {
             totalLoss += lost;
             updateDeathBreath();
@@ -798,6 +893,15 @@ public class BZMDR extends Boss {
         }
         Hero hero = Dungeon.hero;
         if (state == SLEEPING) state = HUNTING;
+        // “平衡”是二阶段常驻被动：若被异常清除/读档缺失则补回，保证血条下方图标显示
+        if (phaseTwo && buff(Balance.class) == null) {
+            Buff.affect(this, Balance.class);
+            BuffIndicator.refreshBoss();
+        }
+        // 二阶段素材兜底：碧落黄泉回满血等情况下也保持二阶段动画槽位/素材
+        if (phaseTwo && bossSprite() != null && !bossSprite().isPhaseTwo()) {
+            bossSprite().syncPhaseTwo( true );
+        }
         // 开场演出中（BzmdrIntroFx 播放期间）：保持开战前待机，不行动、不索敌、不注册血条/不触发战斗；
         // 同时强制其所在格可见，让镜头聚焦时能看到场上的 Bzmdr 与特效一起出现。
         if (introPending) {
@@ -963,6 +1067,21 @@ public class BZMDR extends Boss {
     }
 
     // ====================== 阶段切换 ======================
+    /** 当前是否处于第二阶段；供精灵重新 link（读档/退出重进）时同步二阶段素材。 */
+    public boolean isPhaseTwo() {
+        return phaseTwo;
+    }
+
+    /** 是否正在播放二阶段转场；转场期间血条仍按一阶段显示，结束后才切二阶段并触发阶段条闪烁。 */
+    public boolean isPhaseTwoTransitioning() {
+        return phaseTwoTransitioning;
+    }
+
+    /** 3.0 临终礼物当前倒计时回合（供血条 END-X-GIFT 显示）。 */
+    public int lastGiftTurns() {
+        return Math.max( 0, Math.min( LAST_GIFT_WARN, giftTurns ) );
+    }
+
     private void enterPhaseTwo() {
         if (phaseTwo) return;
         phaseTwo = true;
@@ -997,6 +1116,9 @@ public class BZMDR extends Boss {
         }
         weaponLvl = weaponLvl();
         armorLvl = armorLvl();
+        // 二阶段获得“平衡”Buff（显示在 Boss 血条下方）
+        Buff.affect(this, Balance.class);
+        BuffIndicator.refreshBoss();
         patrolQuadrant = -1;
         // 一阶段技能冷却在二阶段不再使用（二阶段只用二阶段技能）：清掉残留冷却 Buff
         Buff.detach(this, FlashCooldown.class);
@@ -1148,6 +1270,19 @@ public class BZMDR extends Boss {
     }
 
     // ====================== 1.2 十方斩 ======================
+    private void markFirstAttack() {
+        if (!firstAttackDone) {
+            firstAttackDone = true;
+            // 血条从 500000 假血量开始向 5000 真实血量轮换渐变时喊话
+            yell( Messages.get( this, "yell_first_attack" ) );
+        }
+    }
+
+    /** 首次攻击动作是否已经开始；BzmdrHealthBar 用它在首次攻击前持续显示 500000/500000。 */
+    public boolean isFirstAttackDone() {
+        return firstAttackDone;
+    }
+
     private void startTenSlash() {
         Hero hero = Dungeon.hero;
         if (hero == null) return;
@@ -1168,6 +1303,7 @@ public class BZMDR extends Boss {
         int[] cells = skillCells;
         action = Action.NONE;
         skillCells = null;
+        markFirstAttack();
         // 攻击阶段：此时才做十方斩攻击动画
         if (bossSprite() != null) bossSprite().playTenSlash();
         boolean anyHit = false;
@@ -1250,6 +1386,7 @@ public class BZMDR extends Boss {
         int[] cells = skillCells;
         action = Action.NONE;
         skillCells = null;
+        markFirstAttack();
         // 攻击阶段：此时才做剑气挥砍动画（预警期只有色块）
         if (bossSprite() != null) bossSprite().playSwordQi();
         LinkedHashSet<Char> hit = new LinkedHashSet<>();
@@ -1502,23 +1639,37 @@ public class BZMDR extends Boss {
         outerCells = ringCells(pos, HUANGQUAN_OUTER_MIN, HUANGQUAN_OUTER_MAX);
         action = Action.HUANGQUAN;
         actionTurns = 1;
-        // 预警期间只显示内/外圈色块与闪屏，不播斩击动画
-        showCells(innerCells, COLOR_DANGER);
-        showCells(outerCells, COLOR_WARN);
+        // 预警期间用屏幕空间双层警告环（内圈淡紫白/外圈血红紫），玩家失明时也保持可见
+        stopHuangquanFx();
+        huangquanFx = BzmdrHuangquanFx.play( pos );
         GameScene.flash(COLOR_FLASH_PURPLE);
+    }
+
+    private void stopHuangquanFx() {
+        if (huangquanFx != null) {
+            huangquanFx.stop();
+            huangquanFx = null;
+        }
+    }
+
+    private void ensureHuangquanFx() {
+        if (huangquanFx == null) {
+            huangquanFx = BzmdrHuangquanFx.play( pos );
+        }
     }
 
     private void tickHuangquan() {
         actionTurns--;
         if (actionTurns > 0) {
-            showCells(innerCells, COLOR_DANGER);
-            showCells(outerCells, COLOR_WARN);
+            ensureHuangquanFx();
             return;
         }
         Hero hero = Dungeon.hero;
         innerCells = null;
         outerCells = null;
         action = Action.NONE;
+        // 结算时关闭预警环，后接斩击/回血/反噬表现
+        stopHuangquanFx();
         // 攻击阶段：此时才做环形斩击动画（暂无专属动画，暂用十方斩动画占位）
         if (bossSprite() != null) bossSprite().playTenSlash();
         if (hero != null && hero.isAlive()) {
@@ -1526,6 +1677,10 @@ public class BZMDR extends Boss {
             if (d <= HUANGQUAN_INNER_RADIUS) {
                 // 内圈命中：Boss 回复所有生命（不回一阶段），清空玩家死亡损伤
                 HP = HT;
+                // 回血后仍保持二阶段：逻辑阶段不回退，精灵素材也兜底同步为二阶段
+                if (bossSprite() != null && !bossSprite().isPhaseTwo()) {
+                    bossSprite().syncPhaseTwo( true );
+                }
                 clearDeathDamage();
                 GameScene.flash(0x66E0C8FF);
             } else if (d >= HUANGQUAN_OUTER_MIN && d <= HUANGQUAN_OUTER_MAX) {
@@ -1788,6 +1943,12 @@ public class BZMDR extends Boss {
 
     // ====================== 3.0 临终礼物 ======================
     private void startLastGift() {
+        if (lastGiftClockFx != null) {
+            lastGiftClockFx.stop();
+            lastGiftClockFx = null;
+        }
+        stopHuangquanFx();
+        killLastGiftWarningCells();
         lastGiftStarted = true;
         HP = LAST_GIFT_HP;
         action = Action.LAST_GIFT;
@@ -1813,30 +1974,35 @@ public class BZMDR extends Boss {
         giftTurns = LAST_GIFT_WARN;
         actionTurns = LAST_GIFT_WARN;
         safeCell = pickSafeCell(hero.pos);
-        // 3.0 全屏预警着色器（危险暗角 + 安全点绿色光印 + 5 回合倒计时点），不再使用全屏闪屏
-        if (lastGiftFx == null) lastGiftFx = BzmdrLastGiftFx.play();
-        if (lastGiftFx != null) {
-            lastGiftFx.setSafeCell(safeCell);
-            lastGiftFx.setTurns(LAST_GIFT_WARN);
-        }
-        // 全地图半透明时钟（与地图背景融合，仅 5 个倒计时点）
+        // 3.0 预警：只警告场地 EMPTY_SP 地面格；安全点直接不渲染（留空即代表安全区），不再用绿色/红色高亮
+        // 全地图倒计时时钟（仅保留 5 个倒计时点）
         if (lastGiftClockFx == null) lastGiftClockFx = BzmdrLastGiftClockFx.play();
         if (lastGiftClockFx != null) lastGiftClockFx.setTurns(LAST_GIFT_WARN);
         // 临终礼物施法动画
         if (bossSprite() != null) bossSprite().playLastGift();
-        // 警告区域仍用 ColorTargetedCell（9×9 内除安全点）；安全点继续用绿色着色器光印
-        showCells(giftDangerCells(), COLOR_DANGER);
+        showLastGiftWarningCells();
         Camera.main.shake(1f, 2f);
     }
 
-    /** 3.0 警告区域：玩家附近 9×9 内除安全点外的格子，仍用 ColorTargetedCell 显示。 */
+    /**
+     * 3.0 预警：只警告 AbyssBzmdrBossLevel 场地内的 EMPTY_SP 地面格（安全点除外）。
+     * 不铺满全屏，也不警告墙体/其他地形；安全点不渲染任何预警色，留空即代表安全区。
+     */
     private int[] giftDangerCells() {
-        Hero hero = Dungeon.hero;
-        if (hero == null) return new int[0];
-        int[] area = square(hero.pos, 9);
-        ArrayList<Integer> out = new ArrayList<>();
-        for (int cell : area) {
-            if (cell != safeCell) out.add(cell);
+        if (Dungeon.level == null || Dungeon.level.map == null) return new int[0];
+        int len = Dungeon.level.length();
+        ArrayList<Integer> out = new ArrayList<>(len);
+        boolean arena = Dungeon.level instanceof AbyssBzmdrBossLevel;
+        for (int cell = 0; cell < len; cell++) {
+            if (cell == safeCell) continue;
+            if (arena) {
+                // 仅场地内的 EMPTY_SP 地面格参与预警
+                if (Dungeon.level.map[cell] != Terrain.EMPTY_SP) continue;
+            } else {
+                // 非该关卡时的兜底：只警告可通行格
+                if (Dungeon.level.passable == null || !Dungeon.level.passable[cell]) continue;
+            }
+            out.add(cell);
         }
         return toIntArray(out);
     }
@@ -1846,32 +2012,96 @@ public class BZMDR extends Boss {
         return new int[]{safeCell};
     }
 
+    /**
+     * 临终礼物预警节奏：每轮只在第 1 回合（倒计时 5）亮一次，第 2~5 回合不再重复。
+     * 第 1 轮为教学（常亮到玩家行动后 2.5s 淡出）；第 2 轮起为普通 ColorTargetedCell 自动淡出（2s）。
+     */
+    private boolean shouldShowLastGiftWarning( int remainingTurns ) {
+        return remainingTurns == LAST_GIFT_WARN;
+    }
+
+    /**
+     * 临终礼物预警区：铺满全场除安全点外的 EMPTY_SP 格，使用 ColorTargetedCell 预警格。
+     * 每轮仅第 1 回合亮起：
+     * - 第 1 轮教学：常亮到玩家行动结束，再由下一次 Boss 回合触发渐变淡出（2.5s）；
+     * - 第 2 轮起：直接使用普通 ColorTargetedCell，生成后自动按 2s 淡出，不再常亮等待玩家行动。
+     * 放到特效层并排在局部爆炸之后加入，确保爆炸不会盖住下一轮预警。
+     */
+    private void showLastGiftWarningCells() {
+        // 旧预警若还在，先按原版 ColorTarget 渐变淡出，再铺新预警（新预警在 effects 层后加入，盖在旧渐隐层之上）
+        fadeOutLastGiftWarningCells();
+        // 场景尚未就绪（读档途中）时不创建，避免留下未挂到 effects 层的“假非空”列表；
+        // 之后 tickLastGift 会在场景就绪后补建。
+        if (Dungeon.level == null || GameScene.scene == null) return;
+        boolean tutorial = giftRound <= 1;
+        int[] cells = giftDangerCells();
+        for (int cell : cells) {
+            if (cell < 0 || cell >= Dungeon.level.length()) continue;
+            if (tutorial) {
+                // 第 1 轮教学：常亮预警，玩家行动后由 fadeOutLastGiftWarningCells 触发 2.5s 淡出
+                ColorTargetedCell c = new ColorTargetedCell(cell, COLOR_LAST_GIFT, true, LAST_GIFT_TUTORIAL_FADE);
+                GameScene.effect(c);
+                lastGiftWarningCells.add(c);
+            } else {
+                // 第 2 轮起：普通 ColorTargetedCell，生成即开始自动淡出（2s），不常亮
+                GameScene.effect(new ColorTargetedCell(cell, COLOR_LAST_GIFT));
+            }
+        }
+    }
+
+    /** 玩家行动结束/轮次刷新：触发原版 ColorTargetedCell 渐变淡出，而不是瞬间消失。 */
+    private void fadeOutLastGiftWarningCells() {
+        for (ColorTargetedCell c : lastGiftWarningCells) {
+            if (c != null) {
+                c.fadeOut();
+            }
+        }
+        lastGiftWarningCells.clear();
+    }
+
+    /** 战斗结束/死亡/强行切换时：直接清除仍在常亮的预警格；已在渐隐的格会自行淡出。 */
+    private void killLastGiftWarningCells() {
+        for (ColorTargetedCell c : lastGiftWarningCells) {
+            if (c != null) {
+                c.killAndErase();
+            }
+        }
+        lastGiftWarningCells.clear();
+    }
+
     private void tickLastGift() {
         // 跨端共享血量导致上一次 finishBattle 被阻断时的重试：不再重复结算伤害，直接尝试结束战斗
         if (giftRound > LAST_GIFT_ROUNDS) {
             finishBattle();
             return;
         }
+        // 第 1 轮教学预警到这里时玩家已经行动过：触发 ColorTarget 渐变淡出（2.5s）；
+        // 第 2 轮起是普通 ColorTargetedCell，会自动淡出，不在此处等待清除。
+        fadeOutLastGiftWarningCells();
         actionTurns--;
         giftTurns = actionTurns;
-        if (lastGiftFx != null) lastGiftFx.setTurns(actionTurns);
+        // 地图倒计时时钟同步回合数；读档后缺失时补建
+        if (lastGiftClockFx == null) lastGiftClockFx = BzmdrLastGiftClockFx.play();
         if (lastGiftClockFx != null) lastGiftClockFx.setTurns(actionTurns);
         if (actionTurns > 0) {
-            showCells(giftDangerCells(), COLOR_DANGER);
+            // 每轮只在第 1 回合亮起；后续回合不重复
+            if (shouldShowLastGiftWarning(actionTurns)) {
+                showLastGiftWarningCells();
+            }
             return;
         }
         Hero hero = Dungeon.hero;
         // 攻击阶段：本轮结算才播临终礼物动画
         if (bossSprite() != null) bossSprite().playLastGift();
-        // 3.0 结算：结束本轮全屏预警，播放 9×9 死亡波；不处于安全点的单位受 75% 最大生命值真实伤害
-        if (lastGiftFx != null) {
-            lastGiftFx.stop();
-            lastGiftFx = null;
+        // 3.0 结算：关闭本轮倒计时时钟，播放死亡波；不处于安全点的单位受 75% 最大生命值真实伤害
+        if (lastGiftClockFx != null) {
+            lastGiftClockFx.stop();
+            lastGiftClockFx = null;
         }
         int burstCenter = hero != null ? hero.pos : pos;
-        // 全屏紫色终结冲击 + 9×9 死亡波
-        BzmdrLastGiftBlastFx.play(burstCenter, safeCell, 0.95f);
-        BzmdrSkillFx.burstLastGiftBlast(burstCenter, safeCell, 0.95f);
+        // 只保留较短的局部 9×9 死亡波：移除全屏爆炸与安全区绿障，避免遮住下一轮安全区范围；
+        // 预警格在特效层稍后加入，会盖在局部爆炸之上。
+        BzmdrSkillFx.burstLastGiftBlast(burstCenter, 0.65f);
         for (Char ch : Actor.chars().toArray(new Char[0])) {
             if (!isEnemyTarget(ch)) continue;
             if (ch.pos == safeCell) continue;
@@ -1887,14 +2117,12 @@ public class BZMDR extends Boss {
     }
 
     private void finishBattle() {
-        if (lastGiftFx != null) {
-            lastGiftFx.stop();
-            lastGiftFx = null;
-        }
         if (lastGiftClockFx != null) {
             lastGiftClockFx.stop();
             lastGiftClockFx = null;
         }
+        stopHuangquanFx();
+        killLastGiftWarningCells();
         if (!isAlive()) return;
         Buff.detach(this, Invulnerability.class);
         untargetable = false;
@@ -2254,6 +2482,12 @@ public class BZMDR extends Boss {
 
     // ====================== 死亡收尾 ======================
     @Override
+    protected boolean spawnsSmallLeafOnDeath() {
+        // BZMDR 不生成 SmallLeafHardDungeon
+        return false;
+    }
+
+    @Override
     public void die(Object cause) {
         super.die(cause);
         // 跨端共享血量未归零时 Boss.die 会把 HP 拉回 1 并提前返回：此时不做任何收尾
@@ -2277,10 +2511,11 @@ public class BZMDR extends Boss {
             DeathBreath.clearAll();
             Dungeon.level.unseal();
             if (Dungeon.level instanceof AbyssBzmdrBossLevel) {
-                ((AbyssBzmdrBossLevel) Dungeon.level).onBzmdrDefeated();
+                ((AbyssBzmdrBossLevel) Dungeon.level).onBzmdrDefeated(pos);
             }
         }
-        GameScene.bossSlain();
+        // BZMDR 不显示 BossSlain 结束标题/音效，只执行必要战后清理
+        GameScene.bossSlainQuiet();
     }
 
     // ====================== 开场演出对接（AbyssBzmdrBossLevel + BzmdrIntroFx） ======================
@@ -2303,23 +2538,16 @@ public class BZMDR extends Boss {
         enemySeen = false;
     }
 
-    /** 开场落地拔刀（2.0 秒慢速版）：开战前待机（0..3）→ 拔刀（4..14 @5.5fps，2s）→ 一阶段待机（14..21）。 */
+    /** 开场落地拔刀（4..14 帧 @10fps = 1.1s）：开战前待机（0..3）→ 拔刀 → 一阶段待机（14..21）。 */
     public void playIntroUnsheathe() {
         if (sprite instanceof BZMDRBossSprite) {
-            ((BZMDRBossSprite) sprite).playUnsheatheSlow();
-        }
-    }
-
-    /** 开场标题被 Bzmdr 斩开时：播放十方斩动画（35..41）作为斩击。 */
-    public void playIntroSlash() {
-        if (sprite instanceof BZMDRBossSprite) {
-            ((BZMDRBossSprite) sprite).playTenSlash();
+            ((BZMDRBossSprite) sprite).playUnsheathe();
         }
     }
 
     /**
      * 开场落地时先显示 Boss 血条/封门（不触发 bossReady/震屏）；
-     * 血条与初始拔刀完成后还会停 1 秒，finishIntro 调 endIntro()+notice() 才正式开战。
+     * 血条、拔刀与空间斩完成后还会短暂停驻，finishIntro 调 endIntro()+notice() 才正式开战。
      */
     public void showHealthBarEarly() {
         if (!BossHealthBar.isAssigned()) {
@@ -2349,6 +2577,7 @@ public class BZMDR extends Boss {
     // ====================== 存档 ======================
     private static final String PHASE_TWO = "phaseTwo";
     private static final String INTRO_DONE = "introDone";
+    private static final String FIRST_ATTACK_DONE = "firstAttackDone";
     private static final String HUANGQUAN_USED = "huangquanUsed";
     private static final String HUANGQUAN_ACTIVE = "huangquanActive";
     private static final String LAST_GIFT = "lastGiftStarted";
@@ -2362,12 +2591,42 @@ public class BZMDR extends Boss {
     private static final String GIFT_TURNS = "giftTurns";
     private static final String SAFE_CELL = "safeCell";
     private static final String PATROL_Q = "patrolQuadrant";
+    // 显式持久化技能冷却剩余回合（Buff 自身的 Actor.time 在退出重进/时间基准变化时可能不可靠）
+    private static final String CD_FLASH = "persistCdFlash";
+    private static final String CD_TEN_SLASH = "persistCdTenSlash";
+    private static final String CD_SWORD_QI = "persistCdSwordQi";
+    private static final String CD_QI_BURST = "persistCdQiBurst";
+    private static final String CD_THROW = "persistCdThrow";
+    private static final String CD_STAR = "persistCdStar";
+
+    /** 读取当前技能冷却 Buff 的剩余时间；无 Buff 表示可用（0）。 */
+    private float cooldownRemaining(Class<? extends Buff> cls) {
+        for (Buff b : buffs()) {
+            if (cls.isInstance(b)) {
+                return Math.max(0f, b.cooldown());
+            }
+        }
+        return 0f;
+    }
+
+    /**
+     * 恢复指定技能的冷却。remaining < 0 表示旧存档没有显式字段，保留 Buff 自动恢复的结果。
+     * 其余情况以显式剩余时间为准，避免退出重进后冷却被重置。
+     */
+    private <T extends FlavourBuff> void restoreCooldown(Class<T> cls, float remaining) {
+        if (remaining < 0f) return;
+        Buff.detach(this, cls);
+        if (remaining > 0.01f) {
+            Buff.affect(this, cls, remaining);
+        }
+    }
 
     @Override
     public void storeInBundle(Bundle bundle) {
         super.storeInBundle(bundle);
         bundle.put(PHASE_TWO, phaseTwo);
         bundle.put(INTRO_DONE, introDone);
+        bundle.put(FIRST_ATTACK_DONE, firstAttackDone);
         bundle.put(HUANGQUAN_USED, huangquanUsed);
         bundle.put(HUANGQUAN_ACTIVE, huangquanActive);
         bundle.put(LAST_GIFT, lastGiftStarted);
@@ -2383,6 +2642,13 @@ public class BZMDR extends Boss {
         bundle.put(GIFT_TURNS, giftTurns);
         bundle.put(SAFE_CELL, safeCell);
         bundle.put(PATROL_Q, patrolQuadrant);
+        // 显式保存各技能冷却剩余时间
+        bundle.put(CD_FLASH, cooldownRemaining(FlashCooldown.class));
+        bundle.put(CD_TEN_SLASH, cooldownRemaining(TenSlashCooldown.class));
+        bundle.put(CD_SWORD_QI, cooldownRemaining(SwordQiCooldown.class));
+        bundle.put(CD_QI_BURST, cooldownRemaining(QiBurstCooldown.class));
+        bundle.put(CD_THROW, cooldownRemaining(ThrowCooldown.class));
+        bundle.put(CD_STAR, cooldownRemaining(StarCooldown.class));
     }
 
     @Override
@@ -2390,6 +2656,12 @@ public class BZMDR extends Boss {
         super.restoreFromBundle(bundle);
         phaseTwo = bundle.getBoolean(PHASE_TWO);
         introDone = bundle.getBoolean(INTRO_DONE);
+        if (bundle.contains(FIRST_ATTACK_DONE)) {
+            firstAttackDone = bundle.getBoolean(FIRST_ATTACK_DONE);
+        } else {
+            // 旧存档兼容：血量已低于满血说明已经打过；否则仍视为首次攻击前
+            firstAttackDone = HP < HEALTH;
+        }
         huangquanUsed = bundle.getBoolean(HUANGQUAN_USED);
         huangquanActive = bundle.getBoolean(HUANGQUAN_ACTIVE);
         lastGiftStarted = bundle.getBoolean(LAST_GIFT);
@@ -2404,6 +2676,13 @@ public class BZMDR extends Boss {
         giftTurns = bundle.getInt(GIFT_TURNS);
         safeCell = bundle.getInt(SAFE_CELL);
         patrolQuadrant = bundle.getInt(PATROL_Q);
+        // 冷却持久化：新存档以显式剩余时间为准；旧存档没有字段时保留 Buff 自动恢复的结果
+        restoreCooldown(FlashCooldown.class, bundle.contains(CD_FLASH) ? bundle.getFloat(CD_FLASH) : -1f);
+        restoreCooldown(TenSlashCooldown.class, bundle.contains(CD_TEN_SLASH) ? bundle.getFloat(CD_TEN_SLASH) : -1f);
+        restoreCooldown(SwordQiCooldown.class, bundle.contains(CD_SWORD_QI) ? bundle.getFloat(CD_SWORD_QI) : -1f);
+        restoreCooldown(QiBurstCooldown.class, bundle.contains(CD_QI_BURST) ? bundle.getFloat(CD_QI_BURST) : -1f);
+        restoreCooldown(ThrowCooldown.class, bundle.contains(CD_THROW) ? bundle.getFloat(CD_THROW) : -1f);
+        restoreCooldown(StarCooldown.class, bundle.contains(CD_STAR) ? bundle.getFloat(CD_STAR) : -1f);
         // 技能/延迟效果不持久化：读档后从空闲状态继续，避免半截状态卡死
         pending.clear();
         action = Action.NONE;
@@ -2420,6 +2699,13 @@ public class BZMDR extends Boss {
             for (Class c : NON_DAMAGE_DEBUFFS) immunities.add(c);
             weaponLvl = weaponLvl();
             armorLvl = armorLvl();
+            // 读档/旧存档：确保二阶段“平衡”Buff 存在并刷新显示
+            Buff.affect(this, Balance.class);
+            BuffIndicator.refreshBoss();
+            // 若精灵已存在，立即同步二阶段素材帧；若尚未 link，则由 BZMDRBossSprite.link 兜底
+            if (sprite instanceof BZMDRBossSprite) {
+                ((BZMDRBossSprite) sprite).syncPhaseTwo( true );
+            }
         }
         if (lastGiftStarted) {
             HP = LAST_GIFT_HP;
@@ -2427,12 +2713,22 @@ public class BZMDR extends Boss {
             action = Action.LAST_GIFT;
             actionTurns = Math.max(1, giftTurns > 0 ? giftTurns : LAST_GIFT_WARN);
             if (safeCell < 0 && Dungeon.hero != null) safeCell = pickSafeCell(Dungeon.hero.pos);
+            // 读档回到临终礼物时恢复地图倒计时；若正处于第 1/3 回合则补一次预警
+            if (lastGiftClockFx == null) lastGiftClockFx = BzmdrLastGiftClockFx.play();
+            if (lastGiftClockFx != null) lastGiftClockFx.setTurns(actionTurns);
+            // 每轮仅第 1 回合亮起：读档时若正处该回合则恢复（首轮常亮教学；第2轮起普通自动淡出）
+            if (shouldShowLastGiftWarning(actionTurns)) {
+                showLastGiftWarningCells();
+            }
         } else if (huangquanActive && phaseTwo) {
             // 碧落黄泉预警回合读档：恢复环形预警，下一回合照常结算（避免读档逃掉 2.5）
             action = Action.HUANGQUAN;
             actionTurns = 1;
             innerCells = ringCells(pos, 0, HUANGQUAN_INNER_RADIUS);
             outerCells = ringCells(pos, HUANGQUAN_OUTER_MIN, HUANGQUAN_OUTER_MAX);
+            // 读档回到碧落黄泉预警时恢复双层警告环
+            stopHuangquanFx();
+            ensureHuangquanFx();
         }
     }
 
@@ -2582,6 +2878,36 @@ public class BZMDR extends Boss {
         @Override
         public float iconFadePercent() {
             return Math.max(0, (DURATION - visualcooldown()) / DURATION);
+        }
+    }
+
+    /**
+     * 平衡（二阶段常驻 Buff）：移动速度/攻速同步玩家当前最高值且至少为 1（技能释放不受影响）；
+     * 玩家武器每 1 级给 Bzmdr +1~1 攻击，玩家护甲每 1 级给 Bzmdr +1~1 防御。
+     * 数值由 damageRoll/drRoll/speed/attackDelay 提供，这里负责显示图标与说明。
+     */
+    public static class Balance extends Buff {
+        {
+            type = buffType.POSITIVE;
+        }
+
+        @Override
+        public int icon() {
+            return BuffIndicator.BALACE;
+        }
+
+        @Override
+        public String desc() {
+            BZMDR boss = target instanceof BZMDR ? (BZMDR)target : null;
+            if (boss == null) {
+                return Messages.get( this, "desc", "?", "?", 0, 0, 0, 0, 0, 0 );
+            }
+            int wl = boss.weaponLvl();
+            int al = boss.armorLvl();
+            return Messages.get( this, "desc",
+                    String.format( Locale.US, "%.2f", boss.speed() ),
+                    String.format( Locale.US, "%.2f", boss.attackDelay() ),
+                    wl, wl, wl, al, al, al );
         }
     }
 }

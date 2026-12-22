@@ -60,6 +60,8 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.features.Chasm;
 import com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition;
 import com.shatteredpixel.shatteredpixeldungeon.levels.nosync.DeepShadowLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.nosync.ForestHardBossLevel;
+import com.shatteredpixel.shatteredpixeldungeon.levels.tomb.AbyssBzmdrBossLevel;
+import com.shatteredpixel.shatteredpixeldungeon.levels.tomb.PalePalaceBossLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.SpecialRoom;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.ui.GameLog;
@@ -297,6 +299,24 @@ public class InterlevelScene extends PixelScene {
 		message.y = (Camera.main.height - message.height()) / 4;
 		align(message);
 		if (!silent) add(message);
+
+		// 仅在返程“从21层上楼”进入20层（21 → 20）时显示紫色头衔；其他切换时机一律不显示
+		if (!silent && mode == Mode.ASCEND
+				&& Dungeon.depth == 21 && Dungeon.branch == 0
+				&& targetDepth == 20 && targetBranch == 0
+				&& Statistics.Tomb_Reach && Statistics.amuletObtained
+				&& Dungeon.hero != null
+				&& Dungeon.hero.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AscensionChallenge.class) != null
+				&& !Statistics.bzmdrDefeated) {
+			RenderedTextBlock bzmdrTitle = PixelScene.renderTextBlock(
+					Messages.get(InterlevelScene.class, "bzmdr_return_title"), 11);
+			bzmdrTitle.maxWidth((int)Math.round(Camera.main.width * 0.8));
+			bzmdrTitle.hardlight(0xA06BFF);
+			bzmdrTitle.setPos((Camera.main.width - bzmdrTitle.width()) / 2,
+					Math.max(8f, message.y - bzmdrTitle.height() - 8f));
+			align(bzmdrTitle);
+			add(bzmdrTitle);
+		}
 
 		if(tipset == null || tipset.isEmpty())
 			newTipSet();
@@ -554,15 +574,29 @@ public class InterlevelScene extends PixelScene {
 		Mob.holdAllies( Dungeon.level );
 		Dungeon.saveAll();
 
+		boolean enteringBzmdr = Statistics.Tomb_Reach && Statistics.amuletObtained
+				&& !Statistics.bzmdrDefeated
+				&& Dungeon.hero != null
+				&& Dungeon.hero.buff(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AscensionChallenge.class) != null
+				&& Dungeon.depth == 21 && Dungeon.branch == 0
+				&& curTransition.destDepth == 20 && curTransition.destBranch == 0;
+		Statistics.bzmdrReturnEncounter = enteringBzmdr;
+		if (enteringBzmdr) {
+			Dungeon.generatedLevels.remove(Integer.valueOf(20));
+		}
+
 		Level level;
 		Dungeon.depth = curTransition.destDepth;
 		Dungeon.branch = curTransition.destBranch;
 
-		if (Dungeon.levelHasBeenGenerated(Dungeon.depth, Dungeon.branch)) {
+		if (enteringBzmdr) {
+			level = Dungeon.newLevel();
+		} else if (Dungeon.levelHasBeenGenerated(Dungeon.depth, Dungeon.branch)) {
 			level = Dungeon.loadLevel( GamesInProgress.curSlot );
 		} else {
 			level = Dungeon.newLevel();
 		}
+		Statistics.bzmdrReturnEncounter = false;
 
 		LevelTransition destTransition = level.getTransition(curTransition.destType);
 		curTransition = null;
@@ -623,11 +657,34 @@ public class InterlevelScene extends PixelScene {
 
 		Level level;
 		if (shouldResetOnResurrect())  {
+			boolean bzmdrReset = Dungeon.level instanceof AbyssBzmdrBossLevel && Dungeon.level.locked;
 			ArrayList<Item> preservedItems = Dungeon.level.getItemsToPreserveFromSealedResurrect();
 
 			hero.resurrect();
-			level = Dungeon.newLevel();
-			hero.pos = level.randomRespawnCell(hero);
+			if (bzmdrReset) {
+				// 未祝福十字架在 BZMDR 战败后：重置回正常的白鹭20层，且不再触发白鹭Boss战
+				boolean amulet = Statistics.amuletObtained;
+				Statistics.amuletObtained = false;
+				try {
+					level = Dungeon.newLevel();
+				} finally {
+					Statistics.amuletObtained = amulet;
+				}
+				// Dungeon.newLevel() 不会立即写入 Dungeon.level；unseal() 需要基于新关卡改写入口/出口地形，
+				// 因此先绑定新关卡与英雄位置，再执行 unseal()，最后仍由 switchLevel() 正式切层。
+				Dungeon.level = level;
+				hero.pos = level.entrance();
+				if (hero.pos == -1) hero.pos = level.randomRespawnCell(hero);
+				if (level instanceof PalePalaceBossLevel) {
+					((PalePalaceBossLevel) level).onEgretDefeated();
+					level.unseal();
+				}
+				// 不缓存白鹭层：离开后再次进入20层仍可重新挑战 BZMDR
+				Dungeon.generatedLevels.remove(Integer.valueOf(20));
+			} else {
+				level = Dungeon.newLevel();
+				hero.pos = level.randomRespawnCell(hero);
+			}
 			if (hero.pos == -1) hero.pos = level.entrance();
 
 			for (Item i : preservedItems){

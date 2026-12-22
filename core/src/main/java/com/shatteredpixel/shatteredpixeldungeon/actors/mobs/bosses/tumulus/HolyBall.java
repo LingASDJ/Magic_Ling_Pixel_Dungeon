@@ -212,6 +212,15 @@ public class HolyBall extends Mob {
         Egret o = owner;
         int color = colorType;
 
+        // 读档后 HolyBall.act 可能还没机会按 ownerId 重新绑定 owner；击破时补一次解析，
+        // 否则白鹭收不到击破通知，三圣球的延长回合/全破麻痹会失效。
+        if (o == null && ownerId >= 0) {
+            Actor a = Actor.findById(ownerId);
+            if (a instanceof Egret) {
+                owner = o = (Egret) a;
+            }
+        }
+
         // 必须走 super.die，才能正常清理精灵与血条
         super.die(null);
         Dungeon.level.mobs.remove(this);

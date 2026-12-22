@@ -130,6 +130,9 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.PropBuff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Recharging;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Regeneration;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.RoseShiled;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AnkhGrace;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.bosses.tumulus.BZMDR;
+import com.shatteredpixel.shatteredpixeldungeon.effects.BzmdrRoseShatterFx;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Slow;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Smashed;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.SnipersMark;
@@ -703,6 +706,118 @@ public class Hero extends Char {
 		// 每日挑战保持原规则（固定种子，不允许重生）。
 		if (!(Mp.get().isInRoom() && !Dungeon.daily)) {
 			Dungeon.deleteGame(GamesInProgress.curSlot, true);
+		}
+	}
+
+	/**
+	 * 联合对抗暗影复活失败：把死亡时保留在背包里的物品掉在死亡位置附近。
+	 * 掉落规则与原版联机死亡一致（只掉寻常物品）。
+	 *
+	 * @param dropPos 死亡位置（&lt;0 时退回英雄当前位置）
+	 */
+	/** 联机永久死亡时不掉落的物品：背包扩展/升级卷轴及变体/力量药水及变体/职业特殊物品/饰品。 */
+	private static boolean isKeptClassItem(Item it) {
+		if (it == null) return false;
+		return it instanceof com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag
+				|| it instanceof com.shatteredpixel.shatteredpixeldungeon.items.BrokenSeal
+				|| it instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.SpiritBow
+				|| it instanceof com.shatteredpixel.shatteredpixeldungeon.items.artifacts.CloakOfShadows
+				|| it instanceof com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor
+				|| it instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff
+				// 饰品（Trinket）与藏品（Prop，正/负面/混沌饰品）不掉落
+				|| it instanceof com.shatteredpixel.shatteredpixeldungeon.items.trinkets.Trinket
+				|| it instanceof com.shatteredpixel.shatteredpixeldungeon.items.props.Prop
+				// 升级卷轴及其变体（升级卷轴/注魔秘卷/强化符石/注魔菱晶）
+				|| it instanceof com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfUpgrade
+				|| it instanceof com.shatteredpixel.shatteredpixeldungeon.items.scrolls.exotic.ScrollOfEnchantment
+				|| it instanceof com.shatteredpixel.shatteredpixeldungeon.items.stones.StoneOfAugmentation
+				|| it instanceof com.shatteredpixel.shatteredpixeldungeon.items.spells.MagicalInfusion
+				// 力量药水及其变体（力量药剂/肌肉记忆合剂/根骨秘药）
+				|| it instanceof com.shatteredpixel.shatteredpixeldungeon.items.potions.PotionOfStrength
+				|| it instanceof com.shatteredpixel.shatteredpixeldungeon.items.potions.exotic.PotionOfMastery
+				|| it instanceof com.shatteredpixel.shatteredpixeldungeon.items.potions.elixirs.ElixirOfMight;
+	}
+
+	/** 背包扩展本身不掉落，但里面的东西要逐件取出并掉落（嵌套背包递归）；直面挑战藏品包除外。 */
+	private static void collectDroppableFromBag(
+			com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag bag, ArrayList<Item> out) {
+		if (bag == null || bag.items == null) return;
+		// 直面挑战的藏品包（PropBag）：里面的正/负面/混沌饰品不掉落
+		if (bag instanceof com.shatteredpixel.shatteredpixeldungeon.items.bags.PropBag) return;
+		for (Item it : new ArrayList<>(bag.items)) {
+			if (it == null) continue;
+			if (it instanceof com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag) {
+				collectDroppableFromBag(
+						(com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag) it, out);
+			} else if (!isKeptClassItem(it)) {
+				if (it instanceof com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor) {
+					try {
+						((com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor) it).clearSeal();
+					} catch (Throwable ignored) {}
+				}
+				Item detached = it.detachAll(bag);
+				if (detached != null) out.add(detached);
+			}
+		}
+	}
+
+	public static void dropItemsOnFinalDeath( int dropPos ) {
+		if (hero == null || level == null || hero.belongings == null) return;
+		hero.belongings.identify();
+		int pos = dropPos >= 0 && dropPos < level.length() ? dropPos : hero.pos;
+		if (pos < 0 || pos >= level.length()) return;
+
+		// 联机永久死亡：掉落身上全部装备、背包扩展内的物品、金币与炼金能量。
+		// 不掉落：背包扩展本身（Bag）、职业特殊物品（盗贼斗篷/女猎弓/破碎徽章/
+		// 职业护甲/法师法杖）。护甲上附着的破碎徽章会先被清掉（保留升级/刻印），
+		// 护甲照常掉落。
+		com.shatteredpixel.shatteredpixeldungeon.actors.hero.Belongings b = hero.belongings;
+		ArrayList<Item> items = new ArrayList<>();
+		if (b.armor != null) {
+			try {
+				b.armor.clearSeal();
+			} catch (Throwable ignored) {}
+		}
+		com.shatteredpixel.shatteredpixeldungeon.items.KindOfWeapon primary = b.weapon;
+		com.shatteredpixel.shatteredpixeldungeon.items.KindOfWeapon offhand = b.secondWep;
+		if (primary != null && !isKeptClassItem(primary)) {
+			items.add(primary);
+			b.weapon = null;
+		}
+		if (offhand != null && offhand != primary && !isKeptClassItem(offhand)) {
+			items.add(offhand);
+			b.secondWep = null;
+		}
+		if (b.armor != null && !isKeptClassItem(b.armor)) {
+			items.add(b.armor);
+			b.armor = null;
+		}
+		if (b.artifact != null && !isKeptClassItem(b.artifact)) {
+			items.add(b.artifact);
+			b.artifact = null;
+		}
+		if (b.ring != null && !isKeptClassItem(b.ring)) {
+			items.add(b.ring);
+			b.ring = null;
+		}
+		if (b.misc != null && !isKeptClassItem(b.misc)) {
+			items.add(b.misc);
+			b.misc = null;
+		}
+		collectDroppableFromBag(b.backpack, items);
+		for (Item item : items) {
+			level.drop(item, pos).sprite.drop(pos);
+		}
+		// 金币与炼金能量也掉落在地上，供队友拾取。
+		if (Dungeon.gold > 0) {
+			int g = Dungeon.gold;
+			Dungeon.gold = 0;
+			level.drop(new com.shatteredpixel.shatteredpixeldungeon.items.Gold(g), pos);
+		}
+		if (Dungeon.energy > 0) {
+			int e = Dungeon.energy;
+			Dungeon.energy = 0;
+			level.drop(new com.shatteredpixel.shatteredpixeldungeon.items.EnergyCrystal(e), pos);
 		}
 	}
 
@@ -1525,6 +1640,10 @@ public class Hero extends Char {
 	}
 
 	public boolean canAttack(Char enemy){
+		return canAttack(enemy, false);
+	}
+
+	public boolean canAttack(Char enemy, boolean ignoreBlockers){
 		if (enemy == null || pos == enemy.pos || !Actor.chars().contains(enemy)) {
 			return false;
 		}
@@ -1543,7 +1662,7 @@ public class Hero extends Char {
 		KindOfWeapon wep = hero.belongings.attackingWeapon();
 
 		if (wep != null){
-			return wep.canReach(this, enemy.pos);
+			return wep.canReach(this, enemy.pos, ignoreBlockers);
 		} else {
 			return false;
 		}
@@ -3300,6 +3419,13 @@ public class Hero extends Char {
 			return;
 		}
 
+		// BZMDR：玫瑰卷轴的护盾会被直接斩碎（着色器）；随后伤害照常结算（BZMDR 穿透无敌）
+		if (src instanceof BZMDR && buff(RoseShiled.class) != null) {
+			Buff.detach(this, RoseShiled.class);
+			final int shatterCell = pos;
+			Game.runOnRenderThread(() -> BzmdrRoseShatterFx.play(shatterCell));
+		}
+
 		super.damage( dmg, src , type);
 		int postHP = HP + shielding();
 		if (src instanceof Hunger) postHP -= shielding();
@@ -4273,6 +4399,9 @@ public class Hero extends Char {
 
 		Ankh ankh = null;
 
+		// BZMDR：不朽花环借用外来者的力量在这里无效
+		BZMDR.nullifyHeroWreath(this);
+
 		UnlessFlower unlessFlower = hero.belongings.getItem(UnlessFlower.class);
 
 		if(unlessFlower != null){
@@ -4288,7 +4417,6 @@ public class Hero extends Char {
 					}
 				}
 		}
-
 
 
 		for (Mob mob : Dungeon.level.mobs.toArray(new Mob[0])) {
@@ -4348,6 +4476,9 @@ public class Hero extends Char {
 
 		// ============== 十字章复活逻辑（顺序不变：MIME → 祝福 → 普通） ==============
 		else if (ankh != null) {
+			if (!ankh.isBlessed() && !(ankh instanceof UnlessFlower) && !(ankh instanceof MIME.GOLD_FIVE)) {
+				BZMDR.onHeroUnblessedAnkh(this);
+			}
 			interrupt();
 			resting = false;
 
@@ -4375,6 +4506,8 @@ public class Hero extends Char {
 				this.HP = HT / 4;
 				PotionOfHealing.cure(this);
 				Buff.prolong(this, Invulnerability.class, Invulnerability.DURATION);
+				// 祝福十字架的短暂保护：BZMDR 同一轮连斩/多段伤害不能立刻把刚复活的英雄再次击杀
+				Buff.prolong(this, AnkhGrace.class, 1f);
 				SpellSprite.show(this, SpellSprite.ANKH);
 				GameScene.flash(0x80FFFF40);
 				Sample.INSTANCE.play(Assets.Sounds.TELEPORT);
@@ -4730,6 +4863,11 @@ public class Hero extends Char {
 
 	@Override
 	public boolean isInvulnerable(Class effect) {
+		// BZMDR 穿无敌：其攻击/技能无视玩家的无敌与玫瑰结界（玫瑰结界在受伤时直接斩碎）；
+		// 唯一例外是祝福十字架复活后的短暂 AnkhGrace，避免刚复活就被同轮连斩再次击杀。
+		if (effect == BZMDR.class) {
+			return buff(AnkhGrace.class) != null;
+		}
 		return super.isInvulnerable(effect) || buff(Invulnerability.class) != null || buff(Invulnerability.GodDied.class) != null || buff(RoseShiled.class) != null || this.buff(RoseShiled.class) != null;
 	}
 

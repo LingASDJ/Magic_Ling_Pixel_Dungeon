@@ -508,7 +508,8 @@ public class Combo extends Buff implements ActionIndicator.Action {
 					break;
 				case FURY:
 					count--;
-					if (count > 0 && enemy.isAlive() && hero.canAttack(enemy) &&
+					// 连斩已经开始后，白鹭新召唤的怨灵等占位不应把后续连斩卡断；只按距离/地形判断可达
+					if (count > 0 && enemy.isAlive() && hero.canAttack(enemy, true) &&
 							(wasAlly || enemy.alignment != target.alignment)){
 						target.sprite.attack(enemy.pos, new Callback() {
 							@Override

@@ -325,6 +325,12 @@ public class Statistics {
 
 	public static boolean Tomb_Reach = false;
 
+	/** BZMDR 已被击败：再次进入20层为白鹭战后楼层（不触发白鹭Boss战）。 */
+	public static boolean bzmdrDefeated = false;
+
+	/** 返程从21层上楼进入20层时临时置位，用于本次生成BZMDR Boss层。 */
+	public static boolean bzmdrReturnEncounter = false;
+
 	// 飞贼所在楼层：0=尚未决定，8/9=将在该层刷新，-1=剧情已完成
 	public static int nimbleThiefFloor = 0;
 
@@ -869,6 +875,8 @@ public class Statistics {
 
 		Hollow_Holiday = false;
 		Tomb_Reach = false;
+		bzmdrDefeated = false;
+		bzmdrReturnEncounter = false;
 		nimbleThiefFloor = 0;
 
 		//BossRush2.5
@@ -971,6 +979,7 @@ public class Statistics {
 
 		bundle.put("HOLLOW_DAY",Hollow_Holiday);
 		bundle.put("TOMBREACH",Tomb_Reach);
+		bundle.put("BZMDRDEFEATED",bzmdrDefeated);
 		bundle.put("NIMBLE_THIEF_FLOOR",nimbleThiefFloor);
 
 		/**/
@@ -1537,6 +1546,8 @@ public class Statistics {
 		attackIFGirl = bundle.getBoolean("ICEFIRE");
 
 		Tomb_Reach = bundle.getBoolean("TOMBREACH");
+		bzmdrDefeated = bundle.contains("BZMDRDEFEATED") && bundle.getBoolean("BZMDRDEFEATED");
+		bzmdrReturnEncounter = false;
 		nimbleThiefFloor = bundle.getInt("NIMBLE_THIEF_FLOOR");
 	}
 	
