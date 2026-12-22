@@ -42,22 +42,22 @@ public class MorpheusBossLevel extends Level {
 
     public int levelIDStatus = 0;
 
-    /** 开场演出是否已播完（或读档跳过）；保证每次开战只播一次。 */
+    /** 开场是否已播完（或读档跳过）；保证每次开战只播一次。 */
     private boolean introPlayed = false;
 
-    /** 开场演出是否进行中（期间不封门、不生成四塔，锁定英雄操作）。 */
+    /** 开场是否进行中（期间不封门、不生成四塔，锁定英雄操作）。 */
     private boolean introPlaying = false;
 
-    /** 开场演出开始时刻（Game.realTime），用于兜底超时。 */
+    /** 开场开始时刻（Game.realTime），用于兜底超时。 */
     private long introStartTime = 0L;
 
-    /** 当前开场演出实例，仅用于超时强制结束。 */
+    /** 当前开场实例，仅用于超时强制结束。 */
     private MorphsIntroFx introFx = null;
 
     /** 四座塔是否已在此次开战中生成，避免 seal() 被重复调用时重复刷塔。 */
     private boolean towersSpawned = false;
 
-    /** 开场演出兜底超时（毫秒）：演出正常 7.6s；超过该值仍未回调（场景异常等）则强制收尾。 */
+    /** 开场兜底超时（毫秒）：开场正常 7.6s；超过该值仍未回调（场景异常等）则强制收尾。 */
     private static final long INTRO_TIMEOUT = 14000L;
 
     private static final String STATUS_KEY = "level_id_status";
@@ -82,15 +82,15 @@ public class MorpheusBossLevel extends Level {
         super.restoreFromBundle( bundle );
         levelIDStatus = bundle.contains(STATUS_KEY) ? bundle.getInt(STATUS_KEY) : 0;
 
-        // 读档时不再处于演出中；进行中的演出实例由场景重建自行清理
+        // 读档时不再处于开场中；进行中的开场实例由场景重建自行清理
         introPlaying = false;
         introFx = null;
         introStartTime = 0L;
 
         // 是否跳过开场：
         //  - 存档记录了“开场已播完”（INTRO_PLAYED_KEY=true）：跳过，继续战斗；
-        //  - 已开战（levelIDStatus>=1 或楼层已锁定，兼容旧存档）：视为已播完，避免重复演出；
-        //  - 开战前读档（levelIDStatus=0）或开场中退出重进（演出未置位）：不跳过，重播开场。
+        //  - 已开战（levelIDStatus>=1 或楼层已锁定，兼容旧存档）：视为已播完，避免重复开场；
+        //  - 开战前读档（levelIDStatus=0）或开场中退出重进（开场未置位）：不跳过，重播开场。
         boolean savedIntro = bundle.contains(INTRO_PLAYED_KEY)
                 ? bundle.getBoolean(INTRO_PLAYED_KEY)
                 : (levelIDStatus >= 1 || locked);
@@ -182,17 +182,17 @@ public class MorpheusBossLevel extends Level {
     public void occupyCell( Char ch ) {
         super.occupyCell(ch);
 
-        // 首次踏入即进入 Boss 战：先播一次墨菲斯的梦境开场，演出结束再封门/刷塔
+        // 首次踏入即进入 Boss 战：先播一次墨菲斯的梦魇开场，开场结束再封门/刷塔
         if (levelIDStatus == 0 && ch == Dungeon.hero) {
             startBattle();
         }
     }
 
-    // ==================== 开场演出（MorphsIntroFx） ====================
+    // ==================== 梦魇开场（MorphsIntroFx） ====================
 
     /**
      * 由 {@code GameScene.create} 在场景与 UI 全部构建完成后调用：
-     * 本层尚未开战且开场未播过时，<b>立即自动播放</b>墨菲斯梦境剧场开场（梦雾 → 梦幕拉开 → 梦神显形 → 谢幕），无需玩家先移动。
+     * 本层尚未开战且开场未播过时，<b>立即自动播放</b>墨菲斯梦魇开场（梦雾 → 古堡升起/群眼与血月 → 巨眼睁开/梦神降临 → 梦醒），无需玩家先移动。
      * 这样进入楼层、重置楼层（InterlevelScene.Mode.RESET）与读档重进都能稳定看到开场；
      * 已开战的存档（introPlayed/levelIDStatus）仍会跳过。
      */
@@ -210,9 +210,9 @@ public class MorpheusBossLevel extends Level {
     }
 
     /**
-     * 触发 Boss 战：进入楼层（{@link #ensureIntroForScene()}）或首次移动时先播一次墨菲斯的梦境剧场开场
-     * （“梦雾入梦 → 梦幕拉开/演出开幕 → 星海舞台 → 梦神显形 → 幕布合拢谢幕”，与 BZMDR 的出场不同），
-     * 演出结束后在 {@link #finishIntro()} 中封门、刷出四塔并正式开战。
+     * 触发 Boss 战：进入楼层（{@link #ensureIntroForScene()}）或首次移动时先播一次墨菲斯梦魇开场
+     * （“梦魇入梦 → 古堡苏醒/群眼与血月 → 巨眼睁开/梦神降临 → 梦醒”，与 BZMDR 的出场不同），
+     * 开场结束后在 {@link #finishIntro()} 中封门、刷出四塔并正式开战。
      * 异常/场景未就绪时回退到直接开战的旧流程。
      */
     private void startBattle() {
@@ -241,23 +241,23 @@ public class MorpheusBossLevel extends Level {
     }
 
     /**
-     * 开战开场：锁定英雄 → 播放 {@link MorphsIntroFx}（约 7.6 秒：“梦雾入梦 → 梦境剧场开幕 →
-     * 星海舞台 → 梦神显形 → 幕布合拢谢幕”）→ 结束后由 finishIntro 开战。
-     * 镜头交给演出控制：先保留玩家视角看梦雾蔓延，入梦后再移向墨菲斯。
+     * 开战开场：锁定英雄 → 播放 {@link MorphsIntroFx}（约 7.6 秒：“梦魇入梦 → 古堡苏醒/群眼与血月 →
+     * 巨眼睁开/梦神降临 → 梦醒”）→ 结束后由 finishIntro 开战。
+     * 镜头交给特效控制：先保留玩家视角看梦雾与古堡升起，噩梦成形后再移向墨菲斯。
      */
     private void startIntro(Morphs boss) {
         introPlaying = true;
         introStartTime = Game.realTime;
         introFx = null;
 
-        // 开场即锁住英雄；镜头不立即拉到 Boss，由 MorphsIntroFx 在入梦后再移动，避免与 BZMDR 的开场同质化
+        // 开场即锁住英雄；镜头不立即拉到 Boss，由 MorphsIntroFx 在噩梦成形后再移动，避免与 BZMDR 的开场同质化
         lockHero();
         playBossMusic();
 
         try {
             introFx = MorphsIntroFx.play(this::finishIntro, boss);
         } catch (Throwable t) {
-            // 演出创建异常（字体/UI 资源等）：输出堆栈便于排查，同时不卡流程，直接走结束流程进入普通开战
+            // 开场创建异常（字体/UI 资源等）：输出堆栈便于排查，同时不卡流程，直接走结束流程进入普通开战
             t.printStackTrace();
             introFx = null;
         }
@@ -265,7 +265,7 @@ public class MorpheusBossLevel extends Level {
             finishIntro();
             return;
         }
-        // 兜底：演出回调异常丢失时，超过 INTRO_TIMEOUT 强制收尾
+        // 兜底：开场回调异常丢失时，超过 INTRO_TIMEOUT 强制收尾
         VirtualActor.delayVisual(INTRO_TIMEOUT / 1000f, this::checkIntroTimeout);
     }
 
@@ -276,8 +276,8 @@ public class MorpheusBossLevel extends Level {
     }
 
     /**
-     * 开场演出结束（或被打断）：墨菲斯喊出台词、封门并刷出四塔/给英雄隐身，
-     * 镜头还给玩家并解锁操作。正常路径下四塔在演出结束后才生成。
+     * 开场结束（或被打断）：墨菲斯喊出台词、封门并刷出四塔/给英雄隐身，
+     * 镜头还给玩家并解锁操作。正常路径下四塔在开场结束后才生成。
      */
     private void finishIntro() {
         if (!introPlaying) {
@@ -287,7 +287,7 @@ public class MorpheusBossLevel extends Level {
         introFx = null;
         introPlaying = false;
 
-        // 场景销毁/切换中（例如玩家在开场演出期间退出游戏）：Sprite/UI/镜头都已销毁，
+        // 场景销毁/切换中（例如玩家在开场期间退出游戏）：Sprite/UI/镜头都已销毁，
         // 绝不能再调用 seal()/notice()/Camera 等，只解除英雄暂停标记。
         if (GameScene.scene == null || Dungeon.level != this) {
             if (Dungeon.hero != null) {
@@ -303,7 +303,7 @@ public class MorpheusBossLevel extends Level {
             return;
         }
 
-        // 演出正常播放过：先让墨菲斯喊出开战台词（此时 BossHealthBar 尚未分配给四塔）
+        // 开场正常播放过：先让墨菲斯喊出开战台词（此时 BossHealthBar 尚未分配给四塔）
         if (fx != null) {
             Morphs boss = findMorphs();
             if (boss != null && boss.sprite != null) {
@@ -318,13 +318,13 @@ public class MorpheusBossLevel extends Level {
         }
 
         if (Dungeon.hero.sprite != null) {
-            // 镜头回到玩家并恢复跟随（开场期间由 MorphsIntroFx 在入梦后 panTo 墨菲斯）
+            // 镜头回到玩家并恢复跟随（开场期间由 MorphsIntroFx 在噩梦成形后 panTo 墨菲斯）
             Camera.main.panFollow(Dungeon.hero.sprite, 5f);
         }
         unlockHero();
     }
 
-    /** 开场兜底：强制结束正在播放的演出（kill 会触发 onFinish → finishIntro，重复调用安全）。 */
+    /** 开场兜底：强制结束正在播放的开场（kill 会触发 onFinish → finishIntro，重复调用安全）。 */
     private void forceFinishIntro() {
         if (!introPlaying) {
             return;
@@ -367,7 +367,7 @@ public class MorpheusBossLevel extends Level {
         }
     }
 
-    /** 查找场上存活的墨菲斯（供关卡逻辑与开场演出使用）。 */
+    /** 查找场上存活的墨菲斯（供关卡逻辑与梦魇开场使用）。 */
     public Morphs findMorphs() {
         if (mobs == null) {
             return null;
@@ -384,7 +384,7 @@ public class MorpheusBossLevel extends Level {
 
     @Override
     public void seal() {
-        // 开场演出期间不提前封门/刷塔：由 finishIntro 统一收尾，避免演出中途被外部 seal() 打断开局。
+        // 开场期间不提前封门/刷塔：由 finishIntro 统一收尾，避免梦魇开场中途被外部 seal() 打断开局。
         if (introPlaying) {
             return;
         }
@@ -395,7 +395,7 @@ public class MorpheusBossLevel extends Level {
      * 封门并生成四座塔/核心/警报陷阱。
      *
      * @param showBanner 是否调用 {@link GameScene#bossReady()} 显示顶部 Boss 标题横幅；
-     *                   开场演出内已展示过标题时传 false，避免重复显示。
+     *                   梦魇开场内已展示过标题时传 false，避免重复显示。
      */
     private void seal(boolean showBanner) {
         super.seal();

@@ -19,69 +19,69 @@ import com.watabou.noosa.audio.Sample;
 import com.watabou.utils.PointF;
 
 /**
- * 墨菲斯（墨菲厄斯 / Morpheus · 梦神 / 梦境的剧团长）开场演出
- * ——“梦雾入梦 → 梦境剧场开幕 → 梦神在聚光灯下显形 → 谢幕醒来”。
+ * 墨菲斯（墨菲厄斯 / Morpheus · 古堡的东道主 / 梦神）梦魇开场
+ * ——“梦魇入梦 → 古堡在梦中苏醒 → 群眼与血月 → 梦神自巨眼竖瞳中降临 → 梦醒收束”。
  *
- * <p>墨菲斯是游戏中唯一的外神级 Boss，也是希腊神话中的梦神；在本作中祂是古堡剧院的剧团长。
- * 演出刻意与 BZMDR 的出场区分：BZMDR 是“命运纺轮 + 魂流 + 故障标题斩裂 + 从天而降落地拔刀 + 空间斩”；
- * 墨菲斯则是“梦雾中合拢的梦幕 → 紫绒幕布向两侧拉开（演出开幕）→ 星海、弯月、梦泡、星云与梦涡构成的梦境舞台
- * → 追光与梦窗中梦神由虚到实显形 → 幕布合拢谢幕、梦醒回到现实”。
- * 没有故障/切片/斩裂，也没有高空坠落与落地冲击；保留星海/弯月/梦泡/星云/梦涡等梦境元素，调色与关卡现有
- * 的 GalaxyBackGround 星系背景一致，不替换现有梦境玩法与背景。
+ * <p>墨菲斯是古堡真正的东道主、不可名状的外神，也是希腊神话中的梦神。祂的登场并不温柔，
+ * 而是一场将玩家拖入祂领域的噩梦：BZMDR 是“命运纺轮 + 魂流 + 故障标题斩裂 + 从天而降落地拔刀 + 空间斩”；
+ * 墨菲斯则是“紫黑梦雾 → 哥特古堡尖塔在噩梦中升起、猩红窗眼与黑暗中的群眼睁开 → 血月蚀空、星海被梦涡拖入中央
+ * → 巨眼睁开，竖瞳中墨菲斯由虚到实降临 → 巨眼闭合、古堡沉入黑雾，梦醒回到现实”。
+ * 保留星海/弯月/梦泡/星云/梦涡等现有梦境语汇，但整体异化为血月、梦瞳与巨眼的噩梦；不替换关卡现有
+ * GalaxyBackGround 与梦境玩法。
  *
- * <p>演出流程（{@link #DURATION} 7.6 秒）：
+ * <p>开场流程（{@link #DURATION} 7.6 秒）：
  * <ol>
- *   <li>现实场景上，紫色梦雾自四周涌起，闭合的梦幕/台口淡入（尚未开幕）；</li>
- *   <li>梦幕向两侧拉开（演出开幕），露出星海舞台、弯月、梦泡、星云、梦涡、脚灯与追光；镜头此时才移向墨菲斯；</li>
- *   <li>标题 PNG（{@link Assets.Interfaces#Morpheus_Title}）由星尘凝聚显现
- *       （{@link MorphsTitleShader}），副标题纯文本淡入（读 {@code intro_subtitle}）；</li>
- *   <li>舞台中央的梦窗/聚光打开，墨菲斯自梦窗中原地<b>由虚到实浮现</b>并轻微上升到位；</li>
- *   <li>梦幕合拢谢幕，标题散作星尘，梦境与梦雾淡去，退回现实场景；</li>
- *   <li>演出结束后由关卡 {@code finishIntro()} 接管：墨菲斯喊出台词并进入正式战斗
+ *   <li>现实暗下，紫黑梦雾与零星星点渗入，血月与梦涡开始显现；</li>
+ *   <li>古堡尖塔在黑雾中升起，猩红窗眼睁开；黑暗中的群眼陆续睁开；镜头移向墨菲斯；</li>
+ *   <li>标题 PNG（{@link Assets.Interfaces#Morpheus_Title}）在墨焰/黑雾中凝聚（{@link MorphsTitleShader}），
+ *       副标题（读 {@code intro_subtitle}）淡入；</li>
+ *   <li>画面中央的巨眼睁开，竖瞳中墨菲斯原地<b>由虚到实浮现</b>并上升到位；</li>
+ *   <li>巨眼闭合、古堡与梦涡沉没，标题燃尽为余烬，黑雾散去回到现实；</li>
+ *   <li>开场结束后由关卡 {@code finishIntro()} 接管：墨菲斯喊出台词并进入正式战斗
  *       （封门、生成四座塔、分配血条、镜头回到玩家并解锁）。</li>
  * </ol>
  *
- * <p>Boss 实体在进入关卡时已生成并放置；本演出在 REVEAL 时刻才显示它并让其从原位下方浮起。
- * 演出期间镜头先保持玩家视角、待梦幕拉开/入梦后再聚焦墨菲斯。生命周期保证：update 播完或 kill/destroy 时
- * 只调用一次 {@code onFinish}，并恢复 Boss 的 y 偏移/透明度/可见性。
+ * <p>Boss 实体在进入关卡时已生成并放置；本开场在 REVEAL 时刻才显示它并让其从原位下方升起。
+ * 期间镜头先保持玩家视角、待噩梦成形后再聚焦墨菲斯。生命周期保证：update 播完或 kill/destroy 时只调用一次
+ * {@code onFinish}，并恢复 Boss 的 y 偏移/透明度/可见性。
  */
 public class MorphsIntroFx extends Group {
 
 	/**
 	 * 总时长（秒）；与着色器时间线（uProgress）对应。
-	 * 时间线：梦雾/闭合梦幕（0.00~0.10）→ 幕布拉开/梦境舞台（0.10~0.30）→ 标题凝聚（0.28~0.48）→
-	 * 梦神显形（0.46~0.62）→ 幕布合拢谢幕（0.64~0.86）→ 梦境/梦雾散尽（0.86~0.99）。
+	 * 时间线：梦雾/噩梦成形（0.00~0.30）→ 标题凝聚（0.24~0.42）→ 巨眼睁开/墨菲斯降临（0.46~0.64）→
+	 * 巨眼闭合/墨菲斯隐没（0.74~0.89）→ 噩梦散尽（0.88~0.995）。
 	 */
 	public static final float DURATION = 7.6f;
 
-	/** 标题开始由星尘凝聚的时刻（2.13s）。 */
-	private static final float TITLE_IN_START = 0.28f;
-	/** 标题完全凝聚清晰的时刻（3.65s）。 */
-	private static final float TITLE_IN_END = 0.48f;
-	/** 标题开始散作星尘（谢幕）的时刻（4.86s）。 */
-	private static final float TITLE_OUT_START = 0.64f;
-	/** 标题完全散尽的时刻（6.08s）。 */
-	private static final float TITLE_OUT_END = 0.80f;
+	/** 标题开始由黑雾/余烬凝聚的时刻（1.82s）。 */
+	private static final float TITLE_IN_START = 0.24f;
+	/** 标题完全凝聚清晰的时刻（3.19s）。 */
+	private static final float TITLE_IN_END = 0.42f;
+	/** 标题开始被墨焰燃尽的时刻（5.17s）。 */
+	private static final float TITLE_OUT_START = 0.68f;
+	/** 标题完全燃尽的时刻（6.38s）。 */
+	private static final float TITLE_OUT_END = 0.84f;
 
 	/** 副标题淡入/淡出的时间比例。 */
-	private static final float SUB_IN_START = 0.38f;
-	private static final float SUB_IN_END = 0.50f;
-	private static final float SUB_OUT_START = 0.64f;
-	private static final float SUB_OUT_END = 0.74f;
+	private static final float SUB_IN_START = 0.32f;
+	private static final float SUB_IN_END = 0.44f;
+	private static final float SUB_OUT_START = 0.68f;
+	private static final float SUB_OUT_END = 0.78f;
 
-	/** 墨菲斯开始自梦窗中浮现的时刻（3.65s）。 */
+	/** 墨菲斯开始自巨眼竖瞳中浮现的时刻（3.65s）。 */
 	private static final float REVEAL_AT = 0.48f;
-	/** 墨菲斯完全实体化、落到原位的时刻（4.71s）。 */
-	private static final float REVEAL_END = 0.62f;
+	/** 墨菲斯完全实体化、升到原位的时刻（4.86s）。 */
+	private static final float REVEAL_END = 0.64f;
 
-	/** 梦幕拉开、入梦后镜头才开始移向墨菲斯（此前保持玩家视角，看到梦雾与闭合梦幕）。 */
+	/** 噩梦成形后镜头开始移向墨菲斯（此前保留玩家视角，看梦雾与古堡升起）。 */
 	private static final float CAMERA_START = 0.06f;
 
-	/** 墨菲斯从原位下方浮起的像素距离（向上浮现，不是从天而降）。 */
-	private static final float RISE_OFFSET = 18f;
+	/** 墨菲斯自巨眼竖瞳深处升起的像素距离（从下方降临）。 */
+	private static final float RISE_OFFSET = 26f;
 
 	/** 镜头拉向墨菲斯的强度（越大越快；1/intensity 秒量级收敛）。 */
-	private static final float CAMERA_INTENSITY = 2.2f;
+	private static final float CAMERA_INTENSITY = 2.5f;
 
 	private final Veil veil;
 	private final DreamTitle title;
@@ -98,11 +98,11 @@ public class MorphsIntroFx extends Group {
 	private boolean revealDone;
 
 	/**
-	 * 播放一次开场演出（要求墨菲斯已生成并放置在场上）。
+	 * 播放一次梦魇开场（要求墨菲斯已生成并放置在场上）。
 	 *
 	 * @param onFinish 结束（或被打断）时回调，保证只调用一次
-	 * @param boss     场上墨菲斯；演出期间负责镜头聚焦、由虚到实显形
-	 * @return 演出实例；场景未就绪时返回 null（调用方应立即走结束流程）
+	 * @param boss     场上墨菲斯；开场期间负责镜头聚焦、由虚到实显形
+	 * @return 开场实例；场景未就绪时返回 null（调用方应立即走结束流程）
 	 */
 	public static MorphsIntroFx play( Runnable onFinish, Morphs boss ) {
 		if (GameScene.scene == null || PixelScene.uiCamera == null) {
@@ -119,7 +119,7 @@ public class MorphsIntroFx extends Group {
 		this.onFinish = onFinish;
 		this.boss = boss;
 
-		// 屏幕坐标：整场演出覆盖在场景与 UI 之上
+		// 屏幕坐标：整场开场覆盖在场景与 UI 之上
 		camera = PixelScene.uiCamera;
 		float w = PixelScene.uiCamera.width;
 		float h = PixelScene.uiCamera.height;
@@ -144,25 +144,22 @@ public class MorphsIntroFx extends Group {
 		// 副标题纯文本渲染
 		String subText = Messages.get( Morphs.class, "intro_subtitle" );
 		subtitle = PixelScene.renderTextBlock( subText, 12 );
-		// 暖金/月白副标题：与紫绒幕布、金色台口和粉色标题协调，同时保持舞台报幕的感觉
-		subtitle.hardlight( 0xF2DFC4 );
+		// 尸白/暗红副标题：与外神梦魇、血月和巨眼协调，同时保持可读
+		subtitle.hardlight( 0xEAD6CE );
 		subtitle.align( RenderedTextBlock.CENTER_ALIGN );
 		add( subtitle );
 
-		// 开场构图：标题均靠上（竖屏也要避开画面中央梦窗中显形的墨菲斯，所以不放屏幕中部）；
-		// 副标题紧随标题下方。
+		// 开场构图：标题靠上，副标题置于画面下方（避开中央巨眼/竖瞳与墨菲斯），像古堡门楣上的铭文。
 		boolean portrait = w < h;
 		float titleY = Math.round( h * (portrait ? 0.19f : 0.17f) );
 		title.setPos( Math.round( (w - targetW) / 2f ), titleY );
-		// 副描述紧跟在标题下方约 7% 屏高，竖屏限制在 86% 屏高以内
-		float subtitleY = Math.round( Math.min( h * (portrait ? 0.86f : 0.90f),
-				titleY + targetH + h * 0.07f ) );
+		float subtitleY = Math.round( h * (portrait ? 0.86f : 0.88f) );
 		subtitle.setPos( Math.round( (w - subtitle.width()) / 2f ), subtitleY );
 		subtitle.alpha( 0f );
 		title.setParams( 0f, 0f, 0f, 0f );
 
-		// Boss：开场时隐藏；记录其原始 y 与聚焦点，供显形/结束还原。
-		// 注意：这里不立即把镜头拉向 Boss，先让玩家看到梦雾与闭合梦幕，入梦/开幕后再移动镜头。
+		// Boss：开场时隐藏；记录其原始 y 与聚焦点，供巨眼显形/结束还原。
+		// 这里不立即把镜头拉向 Boss，先让玩家看到梦雾与古堡在噩梦中升起，再移向墨菲斯。
 		if (boss != null && boss.sprite != null) {
 			bossFocus = boss.sprite.center();
 			baseBossY = boss.sprite.y;
@@ -173,8 +170,8 @@ public class MorphsIntroFx extends Group {
 			baseBossY = 0f;
 		}
 
-		// 梦幕/入梦的摇篮曲（与 BZMDR 的 CHARGEUP 开场区分）
-		Sample.INSTANCE.play( Assets.Sounds.LULLABY, 0.85f );
+		// 梦魇降临的低频蓄势（与后续 GHOST / MELD 音效配合，替代原先温柔的摇篮曲）
+		Sample.INSTANCE.play( Assets.Sounds.CHARGEUP, 0.72f );
 	}
 
 	@Override
@@ -193,46 +190,49 @@ public class MorphsIntroFx extends Group {
 		veil.setTime( time );
 		veil.setProgress( t );
 
-		// ---------- 梦境标题（PNG）：凝聚显现 → 谢幕散作星尘 ----------
-		float titleFade = smooth( 0.24f, 0.32f, t ) * (1f - smooth( 0.84f, 0.92f, t ));
+		// ---------- 外神标题（PNG）：黑雾凝聚 → 墨焰燃尽 ----------
+		float titleFade = smooth( 0.20f, 0.28f, t ) * (1f - smooth( 0.86f, 0.94f, t ));
 		float reveal = smooth( TITLE_IN_START, TITLE_IN_END, t );
 		float dissolve = smooth( TITLE_OUT_START, TITLE_OUT_END, t );
 		title.setParams( time, reveal, dissolve, titleFade );
 
-		// 副标题：标题凝聚后淡入，谢幕前淡出
+		// 副标题：标题凝聚后淡入，梦醒前淡出
 		subtitle.alpha( smooth( SUB_IN_START, SUB_IN_END, t )
 				* (1f - smooth( SUB_OUT_START, SUB_OUT_END, t )) );
 
-		// ---------- 镜头：先保留玩家视角，梦幕拉开/入梦后再缓缓聚焦墨菲斯 ----------
+		// ---------- 镜头：先保留玩家视角，噩梦成形/巨眼睁开前再压向墨菲斯 ----------
 		if (t >= CAMERA_START && boss != null && boss.sprite != null) {
 			Camera.main.panTo( bossFocus, CAMERA_INTENSITY );
 		}
 
-		// ---------- 墨菲斯自梦窗中由虚到实浮现 ----------
+		// ---------- 巨眼睁开：墨菲斯自竖瞳中由虚到实降临 ----------
 		if (!revealed && t >= REVEAL_AT) {
 			revealed = true;
 			if (boss != null && boss.sprite != null) {
 				boss.sprite.visible = true;
 			}
+			// 巨眼撑开/梦神降临：震屏 + 幽鸣（不是落地，也不是斩击）
+			Camera.main.shake( 0.85f, 0.55f );
+			Sample.INSTANCE.play( Assets.Sounds.GHOST, 0.80f );
 		}
 
-		// 由原位下方浮起：屏幕 y 向下为正，所以起点在目标点下方（baseBossY + 偏移），
-		// 随浮现进度回到 baseBossY；alpha 同步由 0 到 1（“从梦中凝实”）。
+		// 自竖瞳/深渊下方升起：屏幕 y 向下为正，所以起点在目标点下方（baseBossY + 偏移），
+		// 随降临进度回到 baseBossY；alpha 同步由 0 到 1（“从噩梦中凝实”）。
 		if (revealed && boss != null && boss.sprite != null) {
 			float rise = smooth( REVEAL_AT, REVEAL_END, t );
 			boss.sprite.y = baseBossY + RISE_OFFSET * (1f - rise);
 			boss.sprite.alpha( rise );
 		}
 
-		// ---------- 实体化完成：轻震 + 魔法微光音效（无落地冲击/无斩击） ----------
+		// ---------- 实体化完成：沉重震屏 + 暗金梦光音效（无落地冲击/无斩击） ----------
 		if (!revealDone && t >= REVEAL_END) {
 			revealDone = true;
 			if (boss != null && boss.sprite != null) {
 				boss.sprite.y = baseBossY;
 				boss.sprite.alpha( 1f );
 			}
-			Camera.main.shake( 0.45f, 0.35f );
-			Sample.INSTANCE.play( Assets.Sounds.MELD, 0.80f );
+			Camera.main.shake( 1.15f, 0.60f );
+			Sample.INSTANCE.play( Assets.Sounds.MELD, 0.85f );
 		}
 
 		// ---------- 可见性 ----------
@@ -283,7 +283,7 @@ public class MorphsIntroFx extends Group {
 		return t * t * (3f - 2f * t);
 	}
 
-	/** 梦境标题图片：{@link MorphsTitleShader} 承载（不使用文本渲染）。 */
+	/** 外神标题图片：{@link MorphsTitleShader} 承载（不使用文本渲染）。 */
 	private static class DreamTitle extends Image {
 
 		private float time;
@@ -328,7 +328,7 @@ public class MorphsIntroFx extends Group {
 		}
 	}
 
-	/** 全屏底幕：白色矩形 + {@link MorphsIntroShader} 程序化绘制梦境剧场（梦雾/梦幕开合/星海舞台/追光/谢幕）。 */
+	/** 全屏遮罩：白色矩形 + {@link MorphsIntroShader} 程序化绘制外神梦魇（梦涡/血月/古堡/群眼/巨眼竖瞳）。 */
 	private static class Veil extends Image {
 
 		private float time;
@@ -354,7 +354,7 @@ public class MorphsIntroFx extends Group {
 
 		@Override
 		public void draw() {
-			// 普通 alpha 混合：梦幕/梦境舞台覆盖场景，梦窗处透出 Boss，谢幕时整层淡出
+			// 普通 alpha 混合：噩梦覆盖场景，巨眼竖瞳处透出 Boss，梦醒时整层淡出
 			Blending.setNormalMode();
 			super.draw();
 		}
