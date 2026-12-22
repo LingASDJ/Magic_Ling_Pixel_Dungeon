@@ -361,9 +361,6 @@ public class GameScene extends PixelScene {
 
 	public static GameScene scene;
 
-	/** GameOver 界面是否已经出现；Boss 等 Actor 在玩家死亡/GameOver 后必须停止全部攻击。 */
-	public static volatile boolean gameOverShown = false;
-
 	private SkinnedBlock water;
 	private DungeonTerrainTilemap tiles;
 	private GridTileMap visualGrid;
@@ -461,14 +458,11 @@ public class GameScene extends PixelScene {
 	}
 
 	public static void gameOver() {
-		// 标记 GameOver 已出现（BZMDR 等失败兜底依赖）；是否重复显示由 gameOverUiShown 控制
-		gameOverShown = true;
 		// 标题演示：不允许出现 Game Over 界面，改为重置到下一张演示地图
 		if (demoMode && scene instanceof TitleDemoScene) {
 			TitleDemoScene.onDemoPlayerDeath();
 			return;
 		}
-
 		// 防止 create()/死亡回调/退出观战重复叠加死亡界面。
 		if (gameOverUiShown) {
 			if (gameOverBanner != null && gameOverBanner.parent != null) return;
@@ -1510,8 +1504,6 @@ public class GameScene extends PixelScene {
 	@Override
 	public void create() {
 
-		gameOverShown = false;
-
 		if (Dungeon.hero == null || Dungeon.level == null){
 			ShatteredPixelDungeon.switchNoFade(TitleDemoScene.class);
 			return;
@@ -2276,6 +2268,12 @@ if (!demoMode) Dungeon.level.playLevelMusic();
 			} else {
 				gameOver();
 			}
+		}
+
+		// 墨菲斯 Boss 层：场景与 UI 全部就绪后自动播放梦境剧场开场演出
+		// （梦雾 → 梦幕拉开 → 星海舞台/梦神显形 → 谢幕；无需玩家先移动，已开战存档会自动跳过）
+		if (Dungeon.level instanceof MorpheusBossLevel) {
+			((MorpheusBossLevel) Dungeon.level).ensureIntroForScene();
 		}
 
 	}
