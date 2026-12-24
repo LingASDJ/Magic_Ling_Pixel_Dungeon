@@ -591,16 +591,11 @@ public class StatusPane extends Component {
 			lanterText.visible = false;
 		}
 
-		if (ClassPage() && Dungeon.depth == 0) {
+		if (ClassPage()) {
 			page.setPos(0, 40);
 			pageb.setPos(0, 1000);
 			bossselect.setPos(0, 52);
 			holidayselect.setPos(0, 78);
-		} else if(Dungeon.depth != 0 ){
-			page.setPos(0, 1000);
-			pageb.setPos(0, 1000);
-			bossselect.setPos(0, 1000);
-			holidayselect.setPos(0,1000);
 		} else {
 			page.setPos(0, 1000);
 			pageb.setPos(0, 40);

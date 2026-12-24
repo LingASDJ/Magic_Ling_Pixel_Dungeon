@@ -21,7 +21,7 @@ import java.util.ArrayList;
 public class ChocoPlot extends Plot {
 
     private static final int maxprocess = 2;
-    private static final String SKIN_UNLOCK = "avatars_huntress_5";
+    private static final String SKIN_UNLOCK = "avatars_huntress_6";
 
     private final ArrayList<RedButton> choiceButtons = new ArrayList<>();
 
