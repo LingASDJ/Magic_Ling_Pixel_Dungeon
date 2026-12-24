@@ -263,7 +263,6 @@ public class MorphsIntroFx extends Group {
 			}
 			// 巨眼聚焦/梦神降临：震屏 + 幽鸣（不是落地，也不是斩击）
 			Camera.main.shake( 0.85f, 0.55f );
-			Sample.INSTANCE.play( Assets.Sounds.GHOST, 0.80f );
 		}
 
 		// 自原位下方升起：屏幕 y 向下为正，起点在目标点下方（baseBossY + 偏移），
