@@ -114,6 +114,9 @@ public class PalePalaceBossLevel extends Level {
     /** 暂时关闭对话，直接开始 Boss 战。恢复对话时改回 true。 */
     private static final boolean DIALOGUE_ENABLED = false;
 
+    /** 读档后等待 GameScene/英雄精灵就绪的最大重试帧数（约 20 秒@60fps）。 */
+    private static final int SCENE_READY_MAX_RETRIES = 1200;
+
     //TODO 等待正式音乐到达
     @Override
     public void playLevelMusic(){
@@ -263,8 +266,14 @@ public class PalePalaceBossLevel extends Level {
             return null;
         }
 
+        // 目标格被玩家占用或不可站立时就近落到安全空格，绝不让玩家参与换位/叠格
+        int spawnCell = nearestFreeStandCell(cell);
+        if (spawnCell < 0) {
+            return null;
+        }
+
         Egret egret = new Egret();
-        egret.pos = cell;
+        egret.pos = spawnCell;
         egret.state = egret.HUNTING;
         egret.setIntroPending(true);
         GameScene.add(egret);
@@ -285,6 +294,10 @@ public class PalePalaceBossLevel extends Level {
 
     private void spawnEgretFallback() {
         if (Dungeon.level != this || bossDefeated) {
+            return;
+        }
+        if (!isBossSceneReady()) {
+            runWhenBossSceneReady(this::spawnEgretFallback);
             return;
         }
 
@@ -331,9 +344,17 @@ public class PalePalaceBossLevel extends Level {
             egret.setAwaitingDialogue(true);
         }
 
+        // 这次只是白鹭自己传送到王座，不参与和玩家的换位。
+        // 王座被玩家占住时就近找安全空格落脚，避免强制写入王座坐标后两人叠在同一格。
+        int target = nearestFreeStandCell(BOSS_SPAWN);
+        if (target < 0) {
+            VirtualActor.delayVisual(0.5f, () -> moveEgretToThrone(egret));
+            return;
+        }
+
         // 场景尚未创建精灵时不能走 teleport（appear 会直接访问 sprite）
         if (egret.sprite == null) {
-            egret.pos = BOSS_SPAWN;
+            egret.pos = target;
             GameScene.add(egret);
             Dungeon.level.occupyCell(egret);
             if (egret.sprite == null) {
@@ -341,9 +362,17 @@ public class PalePalaceBossLevel extends Level {
             }
         }
 
-        if (!ScrollOfTeleportation.teleportToLocation(egret, BOSS_SPAWN)) {
-            egret.pos = BOSS_SPAWN;
-            egret.sprite.place(BOSS_SPAWN);
+        if (!ScrollOfTeleportation.teleportToLocation(egret, target)) {
+            // 目标可能刚被占用或不可达：重新找最近的空格再直接放置
+            target = nearestFreeStandCell(target);
+            if (target < 0) {
+                VirtualActor.delayVisual(0.5f, () -> moveEgretToThrone(egret));
+                return;
+            }
+            egret.pos = target;
+            if (egret.sprite != null) {
+                egret.sprite.place(target);
+            }
             Dungeon.level.occupyCell(egret);
         }
 
@@ -408,6 +437,14 @@ public class PalePalaceBossLevel extends Level {
         if (egret == null || !egret.isAlive()) {
             return;
         }
+        if (!isBossSceneReady()) {
+            runWhenBossSceneReady(() -> {
+                if (Dungeon.level == this && egret.isAlive()) {
+                    startBossImmediately(egret);
+                }
+            });
+            return;
+        }
 
         awaitingDialogue = false;
         dialogueStarted = false;
@@ -441,6 +478,29 @@ public class PalePalaceBossLevel extends Level {
         }
     }
 
+    /**
+     * 返回离 origin 最近的安全空格：origin 本身可站立且无人时优先使用，
+     * 否则按距离由近到远搜索。用于白鹭出场/回王座时避开玩家，不进行任何换位。
+     */
+    private int nearestFreeStandCell(int origin) {
+        if (origin < 0 || origin >= length()) {
+            return -1;
+        }
+        int maxRadius = Math.max(width(), height());
+        for (int r = 0; r <= maxRadius; r++) {
+            for (int cell = 0; cell < length(); cell++) {
+                if (distance(origin, cell) != r) {
+                    continue;
+                }
+                if (solid[cell] || !passable[cell] || avoid[cell] || Actor.findChar(cell) != null) {
+                    continue;
+                }
+                return cell;
+            }
+        }
+        return -1;
+    }
+
     private int findDialogueFrontCell() {
         int origin = BOSS_SPAWN + width();
         for (int r = 1; r <= 6; r++) {
@@ -459,7 +519,15 @@ public class PalePalaceBossLevel extends Level {
 
     /** 白鹭到达王座后立刻解除出场期间的玩家回合锁定。 */
     private void unlockHero() {
+        if (Dungeon.level != this) {
+            return;
+        }
         if (Dungeon.hero == null || !Dungeon.hero.isAlive()) {
+            return;
+        }
+        // 读档/开场阶段请等英雄精灵挂到 GameScene 后再 ready()，否则 sprite/场景相关逻辑会空指针
+        if (!isBossSceneReady()) {
+            runWhenBossSceneReady(this::unlockHero);
             return;
         }
 
@@ -472,7 +540,10 @@ public class PalePalaceBossLevel extends Level {
     }
 
     private void unlockHeroOnce() {
-        if (Dungeon.hero != null && Dungeon.hero.isAlive()) {
+        if (Dungeon.level != this) {
+            return;
+        }
+        if (Dungeon.hero != null && Dungeon.hero.isAlive() && isBossSceneReady()) {
             Dungeon.hero.ready();
         }
     }
@@ -553,11 +624,11 @@ public class PalePalaceBossLevel extends Level {
 
         Egret restoredEgret = findEgretLocal();
         if (introStarted && !bossDefeated && restoredEgret == null) {
-            Game.runOnRenderThread(this::spawnEgretFallback);
+            runWhenBossSceneReady(this::spawnEgretFallback);
         } else if (introStarted && !bossDefeated && !DIALOGUE_ENABLED) {
             if (restoredEgret != null) {
                 final Egret egret = restoredEgret;
-                Game.runOnRenderThread(() -> {
+                runWhenBossSceneReady(() -> {
                     if (Dungeon.level == this && egret.isAlive()) {
                         startBossImmediately(egret);
                     }
@@ -567,8 +638,43 @@ public class PalePalaceBossLevel extends Level {
             if (restoredEgret != null) {
                 restoredEgret.setAwaitingDialogue(true);
             }
-            Game.runOnRenderThread(this::tryStartDialogue);
+            runWhenBossSceneReady(this::tryStartDialogue);
         }
+    }
+
+    /**
+     * 读档流程在 InterlevelScene 的加载线程中调用 {@link #restoreFromBundle(Bundle)}，
+     * 此时 GameScene 与英雄精灵都还没有创建。若立刻在渲染线程执行依赖 UI/精灵的逻辑，
+     * 会在 {@code Dungeon.hero.ready()} 等处触发空指针。
+     *
+     * <p>这里逐帧等待 GameScene 与英雄精灵就绪后再执行；离开当前楼层则直接取消。
+     * 设最大重试次数，避免加载失败时无限重投。</p>
+     */
+    private void runWhenBossSceneReady(Runnable action) {
+        runWhenBossSceneReady(action, 0);
+    }
+
+    private void runWhenBossSceneReady(Runnable action, int attempt) {
+        Game.runOnRenderThread(() -> {
+            if (Dungeon.level != this) {
+                return;
+            }
+            if (!isBossSceneReady()) {
+                if (attempt < SCENE_READY_MAX_RETRIES) {
+                    runWhenBossSceneReady(action, attempt + 1);
+                }
+                return;
+            }
+            action.run();
+        });
+    }
+
+    /** GameScene 是否已创建完成，且英雄精灵已挂到场景中。 */
+    private boolean isBossSceneReady() {
+        return GameScene.scene != null
+                && Dungeon.hero != null
+                && Dungeon.hero.sprite != null
+                && Dungeon.hero.sprite.parent != null;
     }
 
     @Override
