@@ -35,6 +35,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndDialog;
+import com.shatteredpixel.shatteredpixeldungeon.custom.utils.Choice;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndOptions;
 import com.watabou.noosa.Game;
 import com.watabou.utils.Callback;
@@ -167,28 +168,14 @@ public class QuestionPlot extends Plot {
 
         private void process_to_2()
         {
-            diagulewindow.changeText(Messages.get(Question.class,"message2_2"));
-            Game.runOnRenderThread(new Callback() {
-                @Override
-                public void call(){
-                    Question qes = new Question();
-                    GameScene.show(new WndOptions(
-                            qes.sprite(),
-                            Messages.titleCase(qes.name()),
-                            Messages.get(Question.class, "title_5"),
-                            Messages.get(Question.class, "true"),
-                            Messages.get(Question.class, "false")
-                    ){
-                        @Override
-                        protected void onSelect(int index) {
-                            if (index==0){
-                                diagulewindow.changeText(Messages.get(Question.class, "message2_3"));
-                                process_to_3();
-                            }
-                        }
-                    });
-                }
-            });
+            diagulewindow.changeText(Messages.get(Question.class,"message2_2") + "\n" + Messages.get(Question.class, "title_5"));
+            diagulewindow.haveChoice(
+                    Choice.of(Messages.get(Question.class, "true"), () -> {
+                        diagulewindow.changeText(Messages.get(Question.class, "message2_3"));
+                        process_to_3();
+                        diagulewindow.skipWait();
+                    }),
+                    Choice.of(Messages.get(Question.class, "false"), () -> {}));
         }
 
         private void process_to_3() {}
@@ -353,32 +340,20 @@ public class QuestionPlot extends Plot {
         {
             diagulewindow.hideAll();
             diagulewindow.setLeftName(Messages.get(Question.class,"name"));
-            diagulewindow.changeText(Messages.get(Question.class,"message5_1"));
-            Game.runOnRenderThread(new Callback() {
-                @Override
-                public void call(){
-                    Question qes = new Question();
-                    GameScene.show(new WndOptions(
-                            qes.sprite(),
-                            Messages.titleCase(qes.name()),
-                            Messages.get(Question.class, "title_1"),
-                            Messages.get(Question.class, "ling"),
-                            Messages.get(Question.class, "birth"),
-                            Messages.get(Question.class, "dungeon")
-                    ){
-                        @Override
-                        protected void onSelect(int index) {
-                            if (index==0){
-                                diagulewindow.changeText(Messages.get(Question.class,"message5_2"));
-                            } else if (index==1){
-                                diagulewindow.changeText(Messages.get(Question.class,"message5_3"));
-                            } else if (index==2){
-                                diagulewindow.changeText(Messages.get(Question.class,"message5_4"));
-                            }
-                        }
-                    });
-                }
-            });
+            diagulewindow.changeText(Messages.get(Question.class,"message5_1") + "\n" + Messages.get(Question.class, "title_1"));
+            diagulewindow.haveChoice(
+                    Choice.of(Messages.get(Question.class, "ling"), () -> {
+                        diagulewindow.changeText(Messages.get(Question.class,"message5_2"));
+                        diagulewindow.skipWait();
+                    }),
+                    Choice.of(Messages.get(Question.class, "birth"), () -> {
+                        diagulewindow.changeText(Messages.get(Question.class,"message5_3"));
+                        diagulewindow.skipWait();
+                    }),
+                    Choice.of(Messages.get(Question.class, "dungeon"), () -> {
+                        diagulewindow.changeText(Messages.get(Question.class,"message5_4"));
+                        diagulewindow.skipWait();
+                    }));
         }
 
         private void process_to_2(){}

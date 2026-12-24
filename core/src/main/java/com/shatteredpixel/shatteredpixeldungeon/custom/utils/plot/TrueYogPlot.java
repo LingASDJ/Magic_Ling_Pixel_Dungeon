@@ -18,6 +18,7 @@ import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.InterlevelScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.YetYogSprite;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndDialog;
+import com.shatteredpixel.shatteredpixeldungeon.custom.utils.Choice;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndOptions;
 import com.watabou.noosa.Game;
 import com.watabou.noosa.Image;
@@ -109,38 +110,24 @@ public class TrueYogPlot extends Plot {
         if(lock != null && !Statistics.TrueYogNoDied){
             diagulewindow.changeText(Messages.get(TrueYogPlot.class, "message3b"));
         } else {
-            diagulewindow.changeText(Messages.get(TrueYogPlot.class, "message3a"));
-            GameScene.scene.add(new Delayer(0.1f){
-                @Override
-                protected void onComplete() {
-                    GameScene.show(new WndOptions(new YetYogSprite(),
-                            Messages.titleCase(Messages.get(YetYog.class, "name")),
-                            Messages.get(TrueYog.class, "quest_start_prompt"),
-                            Messages.get(TrueYog.class, "enter_yes"),
-                            Messages.get(TrueYog.class, "enter_no")) {
-                        @Override
-                        public void onBackPressed() {}
-                        @Override
-                        protected void onSelect(int index) {
-                            if (index == 0) {
-                                Buff.detach(hero, AscensionChallenge.class);
-                                TimekeepersHourglass.timeFreeze timeFreeze = Dungeon.hero.buff(TimekeepersHourglass.timeFreeze.class);
-                                if (timeFreeze != null) timeFreeze.disarmPresses();
-                                Swiftthistle.TimeBubble timeBubble = Dungeon.hero.buff(Swiftthistle.TimeBubble.class);
-                                if (timeBubble != null) timeBubble.disarmPresses();
-                                InterlevelScene.mode = InterlevelScene.Mode.ASCEND;
-                                InterlevelScene.curTransition = new LevelTransition();
-                                InterlevelScene.curTransition.destDepth = 0;
-                                InterlevelScene.curTransition.destType = LevelTransition.Type.REGULAR_EXIT;
-                                InterlevelScene.curTransition.destBranch = 0;
-                                InterlevelScene.curTransition.type = LevelTransition.Type.REGULAR_EXIT;
-                                InterlevelScene.curTransition.centerCell = -1;
-                                Game.switchScene(InterlevelScene.class);
-                            }
-                        }
-                    });
-                }
-            });
+            diagulewindow.changeText(Messages.get(TrueYogPlot.class, "message3a") + "\n" + Messages.get(TrueYog.class, "quest_start_prompt"));
+            diagulewindow.haveChoice(
+                    Choice.of(Messages.get(TrueYog.class, "enter_yes"), () -> {
+                        Buff.detach(hero, AscensionChallenge.class);
+                        TimekeepersHourglass.timeFreeze timeFreeze = Dungeon.hero.buff(TimekeepersHourglass.timeFreeze.class);
+                        if (timeFreeze != null) timeFreeze.disarmPresses();
+                        Swiftthistle.TimeBubble timeBubble = Dungeon.hero.buff(Swiftthistle.TimeBubble.class);
+                        if (timeBubble != null) timeBubble.disarmPresses();
+                        InterlevelScene.mode = InterlevelScene.Mode.ASCEND;
+                        InterlevelScene.curTransition = new LevelTransition();
+                        InterlevelScene.curTransition.destDepth = 0;
+                        InterlevelScene.curTransition.destType = LevelTransition.Type.REGULAR_EXIT;
+                        InterlevelScene.curTransition.destBranch = 0;
+                        InterlevelScene.curTransition.type = LevelTransition.Type.REGULAR_EXIT;
+                        InterlevelScene.curTransition.centerCell = -1;
+                        Game.switchScene(InterlevelScene.class);
+                    }),
+                    Choice.of(Messages.get(TrueYog.class, "enter_no"), () -> {}));
         }
     }
 
@@ -167,38 +154,24 @@ public class TrueYogPlot extends Plot {
         LockSword lock = hero.belongings.getItem(LockSword.class);
 
         if(lock != null){
-            diagulewindow.changeText(Messages.get(TrueYogPlot.class, "message6b"));
-            GameScene.scene.add(new Delayer(0.1f){
-                @Override
-                protected void onComplete() {
-                    GameScene.show(new WndOptions(new YetYogSprite(),
-                            Messages.titleCase(Messages.get(YetYog.class, "name")),
-                            Messages.get(TrueYog.class, "quest_boss_prompt"),
-                            Messages.get(TrueYog.class, "enter_yes"),
-                            Messages.get(TrueYog.class, "enter_no")) {
-                        @Override
-                        public void onBackPressed() {}
-                        @Override
-                        protected void onSelect(int index) {
-                            if (index == 0) {
-                                Buff.detach(hero, AscensionChallenge.class);
-                                TimekeepersHourglass.timeFreeze timeFreeze = Dungeon.hero.buff(TimekeepersHourglass.timeFreeze.class);
-                                if (timeFreeze != null) timeFreeze.disarmPresses();
-                                Swiftthistle.TimeBubble timeBubble = Dungeon.hero.buff(Swiftthistle.TimeBubble.class);
-                                if (timeBubble != null) timeBubble.disarmPresses();
-                                InterlevelScene.mode = InterlevelScene.Mode.YOG;
-                                InterlevelScene.curTransition = new LevelTransition();
-                                InterlevelScene.curTransition.destDepth = 26;
-                                InterlevelScene.curTransition.destType = LevelTransition.Type.REGULAR_EXIT;
-                                InterlevelScene.curTransition.destBranch = 10;
-                                InterlevelScene.curTransition.type = LevelTransition.Type.REGULAR_EXIT;
-                                InterlevelScene.curTransition.centerCell = -1;
-                                Game.switchScene(InterlevelScene.class);
-                            }
-                        }
-                    });
-                }
-            });
+            diagulewindow.changeText(Messages.get(TrueYogPlot.class, "message6b") + "\n" + Messages.get(TrueYog.class, "quest_boss_prompt"));
+            diagulewindow.haveChoice(
+                    Choice.of(Messages.get(TrueYog.class, "enter_yes"), () -> {
+                        Buff.detach(hero, AscensionChallenge.class);
+                        TimekeepersHourglass.timeFreeze timeFreeze = Dungeon.hero.buff(TimekeepersHourglass.timeFreeze.class);
+                        if (timeFreeze != null) timeFreeze.disarmPresses();
+                        Swiftthistle.TimeBubble timeBubble = Dungeon.hero.buff(Swiftthistle.TimeBubble.class);
+                        if (timeBubble != null) timeBubble.disarmPresses();
+                        InterlevelScene.mode = InterlevelScene.Mode.YOG;
+                        InterlevelScene.curTransition = new LevelTransition();
+                        InterlevelScene.curTransition.destDepth = 26;
+                        InterlevelScene.curTransition.destType = LevelTransition.Type.REGULAR_EXIT;
+                        InterlevelScene.curTransition.destBranch = 10;
+                        InterlevelScene.curTransition.type = LevelTransition.Type.REGULAR_EXIT;
+                        InterlevelScene.curTransition.centerCell = -1;
+                        Game.switchScene(InterlevelScene.class);
+                    }),
+                    Choice.of(Messages.get(TrueYog.class, "enter_no"), () -> {}));
         }
     }
 
