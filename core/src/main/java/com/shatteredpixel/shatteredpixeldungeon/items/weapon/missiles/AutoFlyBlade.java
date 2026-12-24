@@ -9,6 +9,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spellsoword.MagicPower;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Splash;
 import com.shatteredpixel.shatteredpixeldungeon.effects.particles.BladeTrailParticle;
+import com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.MissileSprite;
 import com.shatteredpixel.shatteredpixeldungeon.ui.QuickSlotButton;
@@ -298,11 +299,16 @@ public class AutoFlyBlade extends MagicFlyBlade {
     private Char findNextTarget(Char from) {
         Char best = null;
         int bestDist = Integer.MAX_VALUE;
+        Hero hero = Dungeon.hero;
+        boolean passWalls = canPassWalls(hero);
         for (Char ch : Actor.chars()) {
             if (ch == from || !ch.isAlive()) continue;
             if (ch.alignment != Char.Alignment.ENEMY) continue;
             if (hitIds.contains(ch.id())) continue;
             if (Dungeon.level.distance(from.pos, ch.pos) > 3) continue;
+            if (!passWalls && new Ballistica(from.pos, ch.pos, Ballistica.PROJECTILE).collisionPos != ch.pos) {
+                continue;
+            }
             int d = Dungeon.level.distance(from.pos, ch.pos);
             if (d < bestDist) {
                 bestDist = d;

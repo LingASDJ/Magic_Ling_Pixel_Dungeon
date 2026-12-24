@@ -649,7 +649,7 @@ public class BZMDR extends Boss {
 
     /**
      * 技能/直接 damage 击杀英雄后的失败收尾：除 Dungeon.fail 外，补齐与正常怪物击杀一致的流程：
-     * 暂停回合（GameScene 的 Actor 推进受 gameOverShown 阻断）、显示 GameOver、删除存档。
+     * 显示 GameOver、删除存档（英雄死亡后 Actor 线程自然停住；联机复活后以实际存活为准）。
      * 有复活（Ankh / WndResurrect）时保持正常复活流程，不删档。
      */
     private void checkHeroDeath() {
@@ -738,10 +738,9 @@ public class BZMDR extends Boss {
         }
     }
 
-    /** 玩家是否已死亡/已出现 GameOver（null、HP 归零或 GameOver 界面已显示）。 */
+    /** 玩家是否已死亡（null 或 HP 归零；联机复活后以实际存活为准）。 */
     private boolean heroDead() {
-        // 以英雄实际存活为准：联机死亡后可能通过魂火/观战复活，此时 gameOverShown 仍为 true，
-        // 不能因此把已复活的英雄当作死亡处理。
+        // 以英雄实际存活为准：联机死亡后可能通过魂火/观战复活，已复活的英雄不能再当作死亡处理。
         return Dungeon.hero == null || !Dungeon.hero.isAlive();
     }
 
