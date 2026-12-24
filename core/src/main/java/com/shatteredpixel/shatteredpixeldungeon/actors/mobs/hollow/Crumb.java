@@ -27,7 +27,7 @@ public class Crumb extends Mob {
 
         HP = HT = 90;
 
-        defenseSkill = Random.NormalIntRange(25,35);
+        defenseSkill = 30;
 
         //loot = Candy.class;
 
@@ -143,7 +143,7 @@ public class Crumb extends Mob {
 
     @Override
     public int attackSkill( Char target ) {
-        return Random.NormalIntRange(20,35);
+        return 30;
     }
 
 

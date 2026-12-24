@@ -46,7 +46,7 @@ public class Butcher extends Mob {
         spriteClass = ButcherSprite.class;
 
         HP = HT = 100;
-        defenseSkill = Random.NormalIntRange(30,40);
+        defenseSkill = 25;
 
         maxLvl = 37;
 
@@ -127,7 +127,7 @@ public class Butcher extends Mob {
 
     @Override
     public int attackSkill( Char target ) {
-        return Random.NormalIntRange(40,50);
+        return 35;
     }
 
     private static final String BLINK_CD = "blink_cd";

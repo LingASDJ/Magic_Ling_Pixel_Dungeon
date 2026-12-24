@@ -53,7 +53,7 @@ public class ApprenticeWitch extends Mob {
 
         HP = HT = 125;
 
-        defenseSkill = Random.NormalIntRange(25,37);
+        defenseSkill = 20;
 
         loot = Generator.Category.SCROLL;
         lootChance = 1f;
@@ -76,7 +76,7 @@ public class ApprenticeWitch extends Mob {
 
     @Override
     public int attackSkill( Char target ) {
-        return Random.NormalIntRange(35,45);
+        return 40;
     }
 
     @Override
