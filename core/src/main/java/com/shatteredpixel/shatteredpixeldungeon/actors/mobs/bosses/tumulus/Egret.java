@@ -19,12 +19,14 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.FlavourBuff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Invulnerability;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LockedFloor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Paralysis;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Roots;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Wraith;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tumulus.Wisp;
 import com.shatteredpixel.shatteredpixeldungeon.custom.utils.plot.EgretEndingPlot;
 import com.shatteredpixel.shatteredpixeldungeon.effects.CellEmitter;
+import com.shatteredpixel.shatteredpixeldungeon.effects.Pushing;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Splash;
 import com.shatteredpixel.shatteredpixeldungeon.items.KingsCrown;
@@ -37,6 +39,7 @@ import com.shatteredpixel.shatteredpixeldungeon.mechanics.Ballistica;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
+import com.shatteredpixel.shatteredpixeldungeon.sprites.CharSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.EgretSprite;
 import com.shatteredpixel.shatteredpixeldungeon.ui.BossHealthBar;
 import com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator;
@@ -95,6 +98,28 @@ public class Egret extends Boss implements DeathListener {
 
     /** 三圣祝福之礼全破后的内部麻痹回合数（不挂游戏 Paralysis） */
     private int paralysisTurns = 0;
+    /** 当前内部麻痹是否由三圣全破造成：该来源的麻痹不会触发麻痹反击 */
+    private boolean tripleParalysis = false;
+    /** 第一次三圣祝福之礼不参与和玩家的换位；成功召出圣光球后置 true */
+    private boolean firstTripleDone = false;
+
+    /** 额外麻痹韧性层数：每层使麻痹持续时间缩短 10%，不影响基础韧性（50% 受伤减半） */
+    private int paralysisTenacity = 0;
+    /** 连续未处于麻痹状态的回合数：每满 3 回合降低 1 层额外麻痹韧性 */
+    private int paralysisFreeTurns = 0;
+
+    /** 三圣全破触发的内部麻痹回合数 */
+    private static final int TRIPLE_PARALYSIS_TURNS = 3;
+    /** 三圣全破后的禁疗回合数 */
+    private static final int TRIPLE_HEAL_BLOCK_TURNS = 6;
+    /** 每击破一个圣光球，所延长的施法 / 圣光球存续回合数 */
+    private static final int HOLY_BALL_BREAK_EXTEND = 2;
+    /** 额外麻痹韧性最大层数（10 层 = 100%，之后的麻痹会被完全抵抗） */
+    private static final int PARALYSIS_TENACITY_MAX = 10;
+    /** 每层额外麻痹韧性提供的麻痹时长减免 */
+    private static final float PARALYSIS_TENACITY_STEP = 0.1f;
+    /** 不处于麻痹状态时，额外麻痹韧性的衰减间隔（回合） */
+    private static final int PARALYSIS_TENACITY_DECAY_INTERVAL = 3;
 
     /** 黎明颠倒之辉的施法状态 */
     private enum Cast {
@@ -110,7 +135,7 @@ public class Egret extends Boss implements DeathListener {
     private final HashSet<Integer> holyBalls = new HashSet<>();
     private final boolean[] ballBroken = new boolean[3];
     private int ballsRemaining = 0;
-    /** 三圣球初始保留 2 个白鹭回合；只用于没有施法收尾的召出路径，每击破一个球再延长 1 回合。 */
+    /** 三圣球初始保留 2 个白鹭回合；只用于没有施法收尾的召出路径，每击破一个球再延长 2 回合。 */
     private int holyBallTurns = 0;
 
     {
@@ -171,6 +196,25 @@ public class Egret extends Boss implements DeathListener {
             return true;
         }
 
+        // 三圣麻痹彻底结束后解除来源标记
+        if (tripleParalysis && paralysisTurns <= 0) {
+            tripleParalysis = false;
+        }
+
+        // 额外麻痹韧性：不处于麻痹状态时每 3 回合衰减 1 层（不影响基础韧性）
+        if (paralysed > 0 || paralysisTurns > 0) {
+            paralysisFreeTurns = 0;
+        } else if (paralysisTenacity > 0) {
+            if (++paralysisFreeTurns >= PARALYSIS_TENACITY_DECAY_INTERVAL) {
+                paralysisFreeTurns = 0;
+                paralysisTenacity--;
+            }
+        } else {
+            paralysisFreeTurns = 0;
+        }
+        syncParalysisTenacityBuff();
+        syncTripleParalysisBuff();
+
         if (holyBallTurns > 0) {
             if (--holyBallTurns <= 0) {
                 clearHolyBalls();
@@ -193,6 +237,7 @@ public class Egret extends Boss implements DeathListener {
             }
             if (paralysisTurns > 0) {
                 paralysisTurns--;
+                syncTripleParalysisBuff();
             }
             spend(TICK);
             return true;
@@ -233,23 +278,8 @@ public class Egret extends Boss implements DeathListener {
             return true;
         }
 
-        // 主动1：身边 5x5 有敌人时发动
-        if (buff(RepulseCooldown.class) == null && hasEnemyIn5x5()) {
-            EnemyNoReach();
-            spend(TICK);
-            return true;
-        }
-
-        // 主动2：纯白擢升之赐（设计暂缓，保留方法但不自动释放）
-        if (ASCEND_ENABLED && buff(AscendCooldown.class) == null) {
-            Ascend();
-            spend(TICK);
-            return true;
-        }
-
-        // 主动3：黎明颠倒之辉
-        if (buff(DawnCooldown.class) == null) {
-            startDawn(false, false);
+        // 实验功能：每回合 Shuffle 主动技能顺序，再依次尝试
+        if (tryActiveSkills()) {
             spend(TICK);
             return true;
         }
@@ -257,9 +287,128 @@ public class Egret extends Boss implements DeathListener {
         return movement();
     }
 
+    /**
+     * 主动技能：1 抵抗敌厄之拒、2 纯白擢升之赐（暂缓）、3 黎明颠倒之辉。
+     *
+     * <p>实验功能：每回合都会先打乱这三个技能的尝试顺序，
+     * 避免白鹭的行动总是按固定优先级循环而显得公式化。</p>
+     *
+     * @return 本回合是否已触发某个主动技能
+     */
+    private boolean tryActiveSkills() {
+        int[] order = SKILL_ORDER.clone();
+        // Fisher-Yates Shuffle
+        for (int i = order.length - 1; i > 0; i--) {
+            int j = Random.Int(i + 1);
+            int tmp = order[i];
+            order[i] = order[j];
+            order[j] = tmp;
+        }
+
+        for (int skill : order) {
+            switch (skill) {
+                case SKILL_REPULSE:
+                    // 主动1：身边 5x5 有敌人时发动
+                    if (buff(RepulseCooldown.class) == null && hasEnemyIn5x5()) {
+                        EnemyNoReach();
+                        return true;
+                    }
+                    break;
+                case SKILL_ASCEND:
+                    // 主动2：纯白擢升之赐（设计暂缓，保留方法但不自动释放）
+                    if (ASCEND_ENABLED && buff(AscendCooldown.class) == null) {
+                        Ascend();
+                        return true;
+                    }
+                    break;
+                case SKILL_DAWN:
+                    // 主动3：黎明颠倒之辉
+                    if (buff(DawnCooldown.class) == null) {
+                        startDawn(false, false);
+                        return true;
+                    }
+                    break;
+            }
+        }
+        return false;
+    }
+
+    private static final int SKILL_REPULSE = 0;
+    private static final int SKILL_ASCEND = 1;
+    private static final int SKILL_DAWN = 2;
+    private static final int[] SKILL_ORDER = {SKILL_REPULSE, SKILL_ASCEND, SKILL_DAWN};
+
     @Override
     public int drRoll() {
         return super.drRoll() + drBonus;
+    }
+
+    /**
+     * 额外麻痹韧性：每层使麻痹的持续时间 / 延长量缩短 10%。
+     *
+     * <p>累计到 {@link #PARALYSIS_TENACITY_MAX} 层后麻痹被完全抵抗（见 {@link #add(Buff)}）。
+     * 这里只影响 Paralysis，基础韧性（伤害减半）保持不变。</p>
+     *
+     * <p>每次成功施加或延长麻痹，都会在原效果结算后叠加 1 层额外麻痹韧性，
+     * 因此“连续受到麻痹”时，后续麻痹会越来越短。</p>
+     */
+    @Override
+    public float resist(Class effect) {
+        float result = super.resist(effect);
+        if (effect == Paralysis.class) {
+            result *= Math.max(0f, 1f - PARALYSIS_TENACITY_STEP * paralysisTenacity);
+            if (paralysisTenacity < PARALYSIS_TENACITY_MAX && buff(Paralysis.class) != null) {
+                paralysisTenacity++;
+                paralysisFreeTurns = 0;
+                syncParalysisTenacityBuff();
+            }
+        }
+        return result;
+    }
+
+    /** 是否正处于（外部或三圣自身的）麻痹状态。 */
+    private boolean isParalyzed() {
+        return paralysed > 0 || paralysisTurns > 0 || tripleParalysis;
+    }
+
+    /** 当前麻痹是否由三圣祝福之礼全破造成。 */
+    private boolean isTripleParalysis() {
+        return tripleParalysis || paralysisTurns > 0;
+    }
+
+    /** 让“额外麻痹韧性”的显示 Buff 与实际层数保持一致。 */
+    private void syncParalysisTenacityBuff() {
+        if (paralysisTenacity > 0) {
+            if (buff(ParalysisTenacity.class) == null) {
+                Buff.affect(this, ParalysisTenacity.class);
+            }
+        } else {
+            Buff.detach(this, ParalysisTenacity.class);
+        }
+    }
+
+    /** 让“三圣麻痹”的显示 Buff 与实际剩余回合保持一致。 */
+    private void syncTripleParalysisBuff() {
+        if (paralysisTurns > 0) {
+            if (buff(TripleParalysis.class) == null) {
+                Buff.affect(this, TripleParalysis.class);
+            }
+        } else {
+            Buff.detach(this, TripleParalysis.class);
+        }
+    }
+
+    /** 三圣全破后的禁疗期间，白鹭无法回复任何生命。 */
+    private boolean isHealBlocked() {
+        return buff(HealBlock.class) != null;
+    }
+
+    /** 统一的生命回复入口：禁疗期间不生效。 */
+    private void restoreLife(int amount) {
+        if (amount <= 0 || isHealBlocked()) {
+            return;
+        }
+        HP = Math.min(HT, HP + amount);
     }
 
     /** 开场阶段：诞生于花中时静止，传送到王座后解除。 */
@@ -498,9 +647,18 @@ public class Egret extends Boss implements DeathListener {
 
     @Override
     public boolean add(Buff buff) {
+        // 额外麻痹韧性达到上限：完全抵抗这次麻痹施加
+        if (buff instanceof Paralysis && paralysisTenacity >= PARALYSIS_TENACITY_MAX) {
+            if (sprite != null) {
+                sprite.showStatus(CharSprite.NEUTRAL, Messages.get(Paralysis.class, "out"));
+            }
+            return false;
+        }
         boolean added = super.add(buff);
         if (added && buff instanceof Paralysis) {
+            // 被麻痹时不会触发任何技能：立即打断当前所有施法
             interruptCast();
+            paralysisFreeTurns = 0;
             if (sprite instanceof EgretSprite) {
                 ((EgretSprite) sprite).castParalysis();
             }
@@ -567,7 +725,9 @@ public class Egret extends Boss implements DeathListener {
             }
 
             // 麻痹状态下受到攻击：额外触发一次抵抗敌厄之拒（独立冷却）
-            if (paralysed > 0 && buff(ParalysisRepulseCooldown.class) == null) {
+            // 额外判定：三圣全破导致的麻痹不会触发该反击
+            if (paralysed > 0 && !isTripleParalysis()
+                    && buff(ParalysisRepulseCooldown.class) == null) {
                 EnemyNoReachFromParalysis();
             }
         }
@@ -623,14 +783,14 @@ public class Egret extends Boss implements DeathListener {
 
             // 被动1：灵肉桎梏之界
             if (total > 0) {
-                HP = Math.min(HT, HP + total * 2);
+                restoreLife(total * 2);
             }
 
             // 被动5：千面殁亡之果
             if (HP >= HT) {
                 gainShield(Math.max(1, Math.round(HT * 0.02f)));
             } else {
-                HP = Math.min(HT, HP + Math.max(1, Math.round(HT * 0.01f)));
+                restoreLife(Math.max(1, Math.round(HT * 0.01f)));
             }
 
             // 被动6：希声奔赴之花
@@ -647,7 +807,8 @@ public class Egret extends Boss implements DeathListener {
     /* ===== 被动2：决绝告死之嫁 ===== */
 
     private void triggerDeathMarriage() {
-        if (deathMarriageLock) {
+        // 被麻痹时不会触发任何技能（包括告死之嫁的施法）
+        if (deathMarriageLock || isParalyzed()) {
             return;
         }
         deathMarriageLock = true;
@@ -1065,12 +1226,14 @@ public class Egret extends Boss implements DeathListener {
         }
 
         if (target == Dungeon.hero) {
-            // 先与玩家交换位置，再施法吸取
-            if (!swapWithHero((Hero) target)) {
-                if (!fromRepulse) {
-                    Buff.affect(this, DawnCooldown.class, DawnCooldown.DURATION);
+            // 第一次三圣祝福之礼只施法，不与玩家换位；之后恢复换位
+            if (firstTripleDone) {
+                if (!swapWithHero((Hero) target)) {
+                    if (!fromRepulse) {
+                        Buff.affect(this, DawnCooldown.class, DawnCooldown.DURATION);
+                    }
+                    return false;
                 }
-                return false;
             }
             spawnTripleBlessing();
 
@@ -1118,56 +1281,83 @@ public class Egret extends Boss implements DeathListener {
         return false;
     }
 
-    /** 与玩家交换位置，使用 ScrollOfTeleportation 走正常传送流程。 */
+    /**
+     * 与玩家瞬间交换位置。
+     *
+     * <p>采用和 {@link Char#interact(Char)} 相同的原子换位：先同时写入双方的 pos，
+     * 再刷新精灵与格子效果，避免原先“白鹭→临时格→玩家→白鹭”的分步传送在
+     * occupyCell、陷阱或推送等中间阶段失败，导致换位未完成、白鹭和玩家叠在同一格。</p>
+     */
     private boolean swapWithHero(Hero hero) {
+        if (hero == null || !hero.isAlive() || !isAlive()) {
+            return false;
+        }
+
         int heroPos = hero.pos;
         int egretPos = pos;
 
-        int temp = findSwapCell(egretPos, heroPos);
-        if (temp < 0) {
+        // 已经重叠（异常状态/旧存档）：先把白鹭挪开，本次换位按失败处理
+        if (heroPos == egretPos) {
+            separateFromHero();
             return false;
         }
 
-        // Egret → 临时格；Hero → Egret 原位；Egret → Hero 原位
-        if (!ScrollOfTeleportation.teleportToLocation(this, temp)) {
+        // 双方当前位置必须都是可落脚格；直接交换不再需要额外的临时中转格
+        if (!isWalkableSwapCell(heroPos) || !isWalkableSwapCell(egretPos)) {
             return false;
         }
-        if (!ScrollOfTeleportation.teleportToLocation(hero, egretPos)) {
-            ScrollOfTeleportation.teleportToLocation(this, heroPos);
+
+        // 目标格上应当只站着交换的双方
+        Char onHeroPos = Actor.findChar(heroPos);
+        if (onHeroPos != null && onHeroPos != hero) {
             return false;
         }
-        if (!ScrollOfTeleportation.teleportToLocation(this, heroPos)) {
+        Char onEgretPos = Actor.findChar(egretPos);
+        if (onEgretPos != null && onEgretPos != this) {
+            return false;
+        }
+
+        // 取消双方尚未播放的击退：抵抗敌厄之拒会先把玩家推走，但紧接着就要换位；
+        // 不清掉会留下按旧位置播放的 Pushing，精灵会从白鹭的新格子“飞出去”再弹回。
+        Pushing.cancelPendingForChar(hero);
+        Pushing.cancelPendingForChar(this);
+
+        // 原子换位：先同时写入双方位置，保证 occupyCell 等逻辑不会看到两人处于同一格
+        pos = heroPos;
+        hero.pos = egretPos;
+
+        ScrollOfTeleportation.appear(this, heroPos);
+        ScrollOfTeleportation.appear(hero, egretPos);
+
+        Buff.detach(this, Roots.class);
+        Buff.detach(hero, Roots.class);
+        Dungeon.observe();
+        GameScene.updateFog();
+
+        // 换位落点触发的陷阱/坠落等极端情况可能把某一方再次送回另一方的格子：
+        // 检测到重叠就立刻分开并放弃本次施法
+        if (pos == hero.pos) {
+            separateFromHero();
             return false;
         }
         return true;
     }
 
-    private int findSwapCell(int egretPos, int heroPos) {
-        for (int d : PathFinder.NEIGHBOURS8) {
-            int cell = egretPos + d;
-            if (cell == heroPos) {
-                continue;
-            }
-            if (isSwapCell(cell)) {
-                return cell;
-            }
-        }
-        for (int d : PathFinder.NEIGHBOURS8) {
-            int cell = heroPos + d;
-            if (cell == egretPos) {
-                continue;
-            }
-            if (isSwapCell(cell)) {
-                return cell;
-            }
-        }
-        return -1;
+    private boolean isWalkableSwapCell(int cell) {
+        return cell >= 0 && cell < Dungeon.level.length()
+                && (Dungeon.level.passable[cell] || Dungeon.level.avoid[cell]);
     }
 
-    private boolean isSwapCell(int cell) {
-        return cell >= 0 && cell < Dungeon.level.length()
-                && (Dungeon.level.passable[cell] || Dungeon.level.avoid[cell])
-                && Actor.findChar(cell) == null;
+    /** 把与玩家重叠的白鹭挪到附近的可通行空格，避免双方继续叠在同一格。 */
+    private void separateFromHero() {
+        int cell = nearestFreeCell(pos);
+        if (cell < 0 || cell == pos) {
+            return;
+        }
+        ScrollOfTeleportation.appear(this, cell);
+        Buff.detach(this, Roots.class);
+        Dungeon.observe();
+        GameScene.updateFog();
     }
 
     private Char chooseDawnTarget() {
@@ -1266,7 +1456,7 @@ public class Egret extends Boss implements DeathListener {
         target.damage(amount, this, DamageType.REAL);
         int dealt = Math.max(0, before - target.HP);
         if (dealt > 0) {
-            HP = Math.min(HT, HP + dealt);
+            restoreLife(dealt);
         }
     }
 
@@ -1343,6 +1533,7 @@ public class Egret extends Boss implements DeathListener {
             }
         }
 
+        int redBallCell = -1;
         for (int i = 0; i < cells.length; i++) {
             int cell = nearestFreeCell(cells[i]);
             if (cell < 0) {
@@ -1355,11 +1546,91 @@ public class Egret extends Boss implements DeathListener {
             Dungeon.level.occupyCell(ball);
             holyBalls.add(ball.id());
             ballsRemaining++;
+
+            if (colors[i] == HolyBall.RED) {
+                redBallCell = cell;
+            }
+        }
+
+        if (ballsRemaining > 0) {
+            firstTripleDone = true;
+        }
+
+        // 三圣登场时，始终保证玩家位于红球（近战击破球）半径 2 以内
+        if (redBallCell >= 0) {
+            teleportHeroNearRedBall(redBallCell);
         }
 
         if (sprite instanceof EgretSprite) {
             ((EgretSprite) sprite).nuptial();
         }
+    }
+
+    /**
+     * 三圣祝福之礼出现时，把玩家传送到红球（需要近战击破的球）为中心、
+     * 半径 2 以内的安全空格。玩家已经在范围内时只取消待处理的击退，不再挪动。
+     */
+    private void teleportHeroNearRedBall(int redBallCell) {
+        Hero hero = Dungeon.hero;
+        if (redBallCell < 0 || hero == null || !hero.isAlive()) {
+            return;
+        }
+
+        // 抵御敌厄之拒可能会先给玩家挂上待处理击退，避免三圣落地后把玩家又推离红球
+        Pushing.cancelPendingForChar(hero);
+
+        if (Dungeon.level.distance(hero.pos, redBallCell) <= 2) {
+            return;
+        }
+
+        // 优先选择与红球相邻的安全空格，其次才选半径 2 的格子
+        for (int r = 1; r <= 2; r++) {
+            ArrayList<Integer> candidates = new ArrayList<>();
+            for (int cell = 0; cell < Dungeon.level.length(); cell++) {
+                if (Dungeon.level.distance(redBallCell, cell) != r) {
+                    continue;
+                }
+                if (isValidHeroDestination(cell)) {
+                    candidates.add(cell);
+                }
+            }
+            while (!candidates.isEmpty()) {
+                int cell = Random.element(candidates);
+                candidates.remove(Integer.valueOf(cell));
+                if (teleportHeroToCell(hero, cell)) {
+                    return;
+                }
+            }
+        }
+
+        // 极小概率下半径 2 内全被堵死：退到红球附近最近的可用格，至少不把玩家留在远处
+        int fallback = nearestFreeCell(redBallCell);
+        if (fallback >= 0) {
+            teleportHeroToCell(hero, fallback);
+        }
+    }
+
+    private boolean isValidHeroDestination(int cell) {
+        return cell >= 0 && cell < Dungeon.level.length()
+                && !Dungeon.level.solid[cell]
+                && Dungeon.level.passable[cell]
+                && !Dungeon.level.avoid[cell]
+                && Actor.findChar(cell) == null;
+    }
+
+    private boolean teleportHeroToCell(Hero hero, int cell) {
+        if (hero == null || !hero.isAlive() || !isValidHeroDestination(cell)) {
+            return false;
+        }
+        if (ScrollOfTeleportation.teleportToLocation(hero, cell)) {
+            return true;
+        }
+        // 极端情况下可达性检查失败也强制传送，保证三圣位置规则生效
+        ScrollOfTeleportation.appear(hero, cell);
+        Buff.detach(hero, Roots.class);
+        Dungeon.observe();
+        GameScene.updateFog();
+        return true;
     }
 
     /** 三圣球的固定坐标：上、左、右。 */
@@ -1379,20 +1650,26 @@ public class Egret extends Boss implements DeathListener {
         ballBroken[colorType] = true;
         ballsRemaining--;
 
-        // 每打破一个球都会延长当前施法 1 回合；
+        // 每打破一个球都会延长当前施法 2 回合；
         // 非施法的三圣球召出路径则延长圣光球存续回合（holyBallTurns）。
         if (casting) {
-            castTurns += 1;
+            castTurns += HOLY_BALL_BREAK_EXTEND;
         } else if (holyBallTurns > 0) {
-            holyBallTurns += 1;
+            holyBallTurns += HOLY_BALL_BREAK_EXTEND;
         }
 
         if (ballsRemaining <= 0) {
-            // 三个球均被对应方式打破：5% 真实伤害 + 打断所有技能 + 内部麻痹 3 回合
+            // 三个球均被对应方式打破：5% 真实伤害 + 6 回合禁疗 + 打断所有技能 + 内部麻痹 3 回合
             holyBallTurns = 0;
+            // 先标记三圣麻痹，避免本次自伤 / interruptCast 触发麻痹反击
+            paralysisTurns = Math.max(paralysisTurns, TRIPLE_PARALYSIS_TURNS);
+            tripleParalysis = true;
+            paralysisFreeTurns = 0;
+            actionLock = 0;
+            syncTripleParalysisBuff();
+            Buff.affect(this, HealBlock.class, TRIPLE_HEAL_BLOCK_TURNS);
             damage(Math.max(1, Math.round(HT * 0.05f)), this, DamageType.REAL);
             interruptCast();
-            paralysisTurns = 3;
             yell(Messages.get(this, "yell_triple_break"));
             if (sprite instanceof EgretSprite) {
                 ((EgretSprite) sprite).castParalysis();
@@ -1462,6 +1739,10 @@ public class Egret extends Boss implements DeathListener {
     private static final String CAST_TARGET_ID = "egret_cast_target_id";
     private static final String CAST_LINKED_TRIPLE = "egret_cast_linked_triple";
     private static final String PARALYSIS_TURNS = "egret_paralysis_turns";
+    private static final String TRIPLE_PARALYSIS = "egret_triple_paralysis";
+    private static final String PARALYSIS_TENACITY = "egret_paralysis_tenacity";
+    private static final String PARALYSIS_FREE_TURNS = "egret_paralysis_free_turns";
+    private static final String FIRST_TRIPLE_DONE = "egret_first_triple_done";
     private static final String BALL_BROKEN_MASK = "egret_ball_broken_mask";
     private static final String BALLS_REMAINING = "egret_balls_remaining";
     private static final String HOLY_BALL_IDS = "egret_holy_ball_ids";
@@ -1482,6 +1763,10 @@ public class Egret extends Boss implements DeathListener {
         bundle.put(CAST_TARGET_ID, castTargetId);
         bundle.put(CAST_LINKED_TRIPLE, castLinkedTriple);
         bundle.put(PARALYSIS_TURNS, paralysisTurns);
+        bundle.put(TRIPLE_PARALYSIS, tripleParalysis);
+        bundle.put(PARALYSIS_TENACITY, paralysisTenacity);
+        bundle.put(PARALYSIS_FREE_TURNS, paralysisFreeTurns);
+        bundle.put(FIRST_TRIPLE_DONE, firstTripleDone);
         int brokenMask = 0;
         for (int i = 0; i < ballBroken.length; i++) {
             if (ballBroken[i]) {
@@ -1524,6 +1809,14 @@ public class Egret extends Boss implements DeathListener {
         castTargetId = bundle.contains(CAST_TARGET_ID) ? bundle.getInt(CAST_TARGET_ID) : -1;
         castLinkedTriple = bundle.contains(CAST_LINKED_TRIPLE) && bundle.getBoolean(CAST_LINKED_TRIPLE);
         paralysisTurns = bundle.contains(PARALYSIS_TURNS) ? bundle.getInt(PARALYSIS_TURNS) : 0;
+        tripleParalysis = bundle.contains(TRIPLE_PARALYSIS)
+                ? bundle.getBoolean(TRIPLE_PARALYSIS) : paralysisTurns > 0;
+        paralysisTenacity = bundle.contains(PARALYSIS_TENACITY)
+                ? bundle.getInt(PARALYSIS_TENACITY) : 0;
+        paralysisFreeTurns = bundle.contains(PARALYSIS_FREE_TURNS)
+                ? bundle.getInt(PARALYSIS_FREE_TURNS) : 0;
+        firstTripleDone = bundle.contains(FIRST_TRIPLE_DONE)
+                && bundle.getBoolean(FIRST_TRIPLE_DONE);
         int brokenMask = bundle.contains(BALL_BROKEN_MASK) ? bundle.getInt(BALL_BROKEN_MASK) : 0;
         for (int i = 0; i < ballBroken.length; i++) {
             ballBroken[i] = (brokenMask & (1 << i)) != 0;
@@ -1553,6 +1846,104 @@ public class Egret extends Boss implements DeathListener {
             Game.runOnRenderThread(this::showEndingLore);
         }
 
+    }
+
+    /** 三圣全破后的禁疗：显示剩余回合，期间白鹭无法回复生命。 */
+    public static class HealBlock extends FlavourBuff {
+
+        {
+            type = buffType.NEGATIVE;
+        }
+
+        @Override
+        public int icon() {
+            return BuffIndicator.HEALING;
+        }
+
+        @Override
+        public void tintIcon(Image icon) {
+            icon.hardlight(0xFF5555);
+        }
+
+        @Override
+        public float iconFadePercent() {
+            return Math.max(0f, (TRIPLE_HEAL_BLOCK_TURNS - cooldown()) / (float) TRIPLE_HEAL_BLOCK_TURNS);
+        }
+
+        @Override
+        public String iconTextDisplay() {
+            return Integer.toString(Math.max(0, (int) Math.ceil(cooldown())));
+        }
+
+        @Override
+        public String desc() {
+            return Messages.get(this, "desc", Math.max(0, (int) Math.ceil(cooldown())));
+        }
+    }
+
+    /** 额外麻痹韧性：仅负责显示，层数仍由 Egret.paralysisTenacity 管理。 */
+    public static class ParalysisTenacity extends Buff {
+
+        {
+            type = buffType.POSITIVE;
+        }
+
+        private int stacks() {
+            return target instanceof Egret ? ((Egret) target).paralysisTenacity : 0;
+        }
+
+        @Override
+        public int icon() {
+            return BuffIndicator.BARKSKIN;
+        }
+
+        @Override
+        public void tintIcon(Image icon) {
+            icon.hardlight(0x37E3D0);
+        }
+
+        @Override
+        public String iconTextDisplay() {
+            int stacks = stacks();
+            return stacks > 0 ? (stacks * 10) + "%" : "";
+        }
+
+        @Override
+        public String desc() {
+            return Messages.get(this, "desc", stacks() * 10);
+        }
+    }
+
+    /** 三圣麻痹：仅负责显示，剩余回合仍由 Egret.paralysisTurns 管理。 */
+    public static class TripleParalysis extends Buff {
+
+        {
+            type = buffType.NEGATIVE;
+        }
+
+        private int turns() {
+            return target instanceof Egret ? ((Egret) target).paralysisTurns : 0;
+        }
+
+        @Override
+        public int icon() {
+            return BuffIndicator.PARALYSIS;
+        }
+
+        @Override
+        public void tintIcon(Image icon) {
+            icon.hardlight(0xC8A8FF);
+        }
+
+        @Override
+        public String iconTextDisplay() {
+            return Integer.toString(Math.max(0, turns()));
+        }
+
+        @Override
+        public String desc() {
+            return Messages.get(this, "desc", turns());
+        }
     }
 
     /** 抵抗敌厄之拒的冷却：只计时，不显示 icon。 */
