@@ -64,6 +64,7 @@ public class WndDialog extends Window {
     public int nowAt;
 
     private boolean haveChoice = false;
+    private boolean choiceActive = false;
     private com.shatteredpixel.shatteredpixeldungeon.custom.utils.Choice storedChoice[];
 
     private float timeLeft = 0.2f;
@@ -177,6 +178,8 @@ public class WndDialog extends Window {
     }
 
     public void cancel() {
+        choiceActive = false;
+        haveChoice = false;
         super.hide();
     }
 
@@ -186,6 +189,7 @@ public class WndDialog extends Window {
             @Override
             protected void onClick(PointerEvent event) {
                 if(readed) {
+                    if (choiceActive || haveChoice) return;
                     if(settedPlot !=null ){
                         if (settedPlot.end()) {
                             hide();
@@ -208,6 +212,7 @@ public class WndDialog extends Window {
             @Override
             protected void onClick() {
                 if(readed) {
+                    if (choiceActive || haveChoice) return;
                     if(settedPlot!=null) {
                         if (settedPlot.end()) {
                             hide();
@@ -392,6 +397,7 @@ public class WndDialog extends Window {
     }
 
     public void hide() {
+        if (choiceActive || haveChoice) return;
         if (settedPlot!=null) {
             if(settedPlot.end()) {
                 settedPlot = null;
@@ -421,11 +427,21 @@ public class WndDialog extends Window {
         haveChoice = true;
     }
 
+    /** Convenience interface: build Choice[] from labels and actions. */
+    public void haveChoice(String[] texts, Runnable[] actions) {
+        Choice[] choices = new Choice[texts.length];
+        for (int i = 0; i < texts.length; i++) {
+            choices[i] = Choice.of(texts[i], i < actions.length ? actions[i] : null);
+        }
+        haveChoice(choices);
+    }
+
     public void showChoice(Choice... existing) {
 
         resizeBeforeChoice();
 
         haveChoice = false;
+        choiceActive = true;
 
         int width = PixelScene.uiCamera.width - 2 * MARGIN_X;
 
@@ -459,6 +475,7 @@ public class WndDialog extends Window {
                     @Override
                     protected void onClick() {
                         resizeAfterChoice();
+                        choiceActive = false;
                         existing[finalI].react();
                         for (ChoiceButton button : buttons) {
                             button.destroy();

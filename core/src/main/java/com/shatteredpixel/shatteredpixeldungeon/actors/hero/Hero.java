@@ -437,6 +437,9 @@ public class Hero extends Char {
 	public LinkedHashMap<Talent, Talent> metamorphedTalents = new LinkedHashMap<>();
 
 	public int attackSkill = 10;
+
+	/** 上一次攻击是否为远程（供双形态皮肤的“近战/远程”形态模式读取）。 */
+	public volatile boolean lastAttackRanged = false;
 	private int defenseSkill = 5;
 
 	public boolean ready = false;
@@ -1011,6 +1014,8 @@ public class Hero extends Char {
 		//temporarily set the hero's weapon to the missile weapon being used
 		//TODO improve this!
 		belongings.thrownWeapon = wep;
+		// 远程射击一律按远程处理（部分投射物可能不经过 attackingWeapon 判定）
+		lastAttackRanged = true;
 		boolean hit = attack( enemy );
 		Invisibility.dispel();
 		belongings.thrownWeapon = null;
@@ -2886,6 +2891,10 @@ public class Hero extends Char {
 				Buff.affect(this, Barrier.class).setShield(3);
 				Buff.affect(this, Talent.AggressiveBarrierCooldown.class, 50f);
 			}
+			// 在攻击动画开始前更新“本次是否远程”，供双形态皮肤的形态模式使用
+			KindOfWeapon attackWep = belongings == null ? null : belongings.attackingWeapon();
+			lastAttackRanged = attackWep instanceof SpiritBow || attackWep instanceof MissileWeapon
+					|| (belongings != null && belongings.weapon() instanceof SpiritBow);
 			sprite.attack( enemy.pos );
 			Mp.get().onLocalHeroAttackAnim(enemy.pos);
 
@@ -3042,6 +3051,8 @@ public class Hero extends Char {
 		// 武器可以声明本次攻击无视目标护甲的点数
 		int armorIgnore = 0;
 		KindOfWeapon wep = belongings == null ? null : belongings.attackingWeapon();
+		// 记录本次攻击是近战还是远程，供双形态皮肤的形态模式使用
+		lastAttackRanged = wep instanceof SpiritBow || wep instanceof MissileWeapon;
 		if (wep instanceof Weapon) {
 			armorIgnore = ((Weapon) wep).armorIgnore( enemy, type );
 		}
@@ -3055,6 +3066,7 @@ public class Hero extends Char {
 			type = DamageType.MAGIC;
 		}
 		KindOfWeapon attackingWith = belongings == null ? null : belongings.attackingWeapon();
+		lastAttackRanged = attackingWith instanceof SpiritBow || attackingWith instanceof MissileWeapon;
 		boolean applyMagicMeleeBonus = hasTalent(Talent.MAGICDAMAGE_MELEE) && !(attackingWith instanceof MissileWeapon);
 		boolean hit = super.attack(enemy, dmgMulti, dmgBonus, accMulti, type,armorIgnore);
 

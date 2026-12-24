@@ -883,9 +883,12 @@ public class Item implements Bundlable {
 	public void cast( final Hero user, final int dst ) {
 
 		final int cell = throwPos( user, dst );
+		// 投掷/射箭动作：立即标记为远程，供双形态皮肤在投出瞬间切到持弓帧
+		if (user instanceof Hero) {
+			((Hero) user).lastAttackRanged = true;
+		}
 		user.sprite.zap( cell );
 		user.busy();
-
 		throwSound();
 
 		Char enemy = Actor.findChar( cell );

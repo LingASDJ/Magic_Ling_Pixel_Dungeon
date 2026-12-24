@@ -243,7 +243,7 @@ public class ItemSpriteSheet {
         assignItemRect(RICE_LIQUOR,      15,16);
 
         assignItemRect(EASTER_EGG,       12,14);
-        assignItemRect(CHRIS_GIFT,       16,16);
+        assignItemRect(CHRIS_GIFT,       13,14);
     }
 
     private static final int MISC_CONSUMABLE =                              xy(1, 4);   //16 slots
@@ -522,6 +522,8 @@ public class ItemSpriteSheet {
 
     private static final int UR_ARMOR    =                               xy(1, 9);
     public static final int   SPELLSWORD_ARMOR      = UR_ARMOR+0;
+
+    public static final int   MR_FOREST_BOW      = UR_ARMOR+1;
 
     static {
         assignItemRect(SPELLSWORD_ARMOR, 14, 15);

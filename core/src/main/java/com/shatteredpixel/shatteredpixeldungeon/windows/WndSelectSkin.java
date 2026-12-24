@@ -11,6 +11,7 @@ import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.effects.TarotTransform;
+import com.shatteredpixel.shatteredpixeldungeon.effects.XmasTransform;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
@@ -228,6 +229,12 @@ public class WndSelectSkin extends Window {
         // 切换到群星契约时，也播放一次塔罗牌翻面变身
         if (Dungeon.hero != null && HeroSkins.hasSpiritBowFx(Dungeon.hero)) {
             TarotTransform.playSkinSwitch(Dungeon.hero);
+        }
+
+        // 切换到雪夜猎礼时，播放圣诞换装转场（模式 1）
+        if (Dungeon.hero != null && HeroSkins.hasSnowTrailFx(Dungeon.hero)
+                && HeroSkins.formMode() == HeroSkins.FORM_MODE_BOW) {
+            XmasTransform.playSkinSwitch(Dungeon.hero);
         }
 
         super.hide();
