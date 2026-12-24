@@ -170,25 +170,27 @@ public class MagicFlyBlade extends MissileWeapon {
 
     @Override
     public int throwPos(Hero user, int dst) {
-        if (user != null
-                && user.subClass == HeroSubClass.OVERLIMIT_MAGIC_WARRIOR
-                && user.buff(OverlimitForm.class) != null
-                && user.pointsInTalent(Talent.SPIRIT_TOUCH) >= 3) {
+        if (canPassWalls(user)) {
             // 忽略墙体与地形障碍，但仍会在遇到生物时停下
-            return new Ballistica(
-                    user.pos,
-                    dst,
-                    Ballistica.STOP_CHARS | Ballistica.STOP_TARGET
-            ).collisionPos;
+            return new Ballistica(user.pos, dst, Ballistica.STOP_CHARS | Ballistica.STOP_TARGET).collisionPos;
         }
 
         return super.throwPos(user, dst);
+    }
+
+    protected static boolean canPassWalls(Hero user) {
+        return user != null
+                && user.subClass == HeroSubClass.OVERLIMIT_MAGIC_WARRIOR
+                && user.buff(OverlimitForm.class) != null
+                && user.pointsInTalent(Talent.SPIRIT_TOUCH) >= 3;
     }
 
     public static class MagicPowerReBack extends Buff {
 
         {
             revivePersists = true;
+            // 回收先于同时间的怪物行动和转阶段演出执行
+            actPriority = VFX_PRIO + 1;
         }
 
         public MagicFlyBlade boomerang;

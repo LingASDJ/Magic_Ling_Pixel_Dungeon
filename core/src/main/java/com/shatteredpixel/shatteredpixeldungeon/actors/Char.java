@@ -1911,6 +1911,9 @@ public abstract class Char extends Actor {
 		MINIBOSS ( new HashSet<Class>(),
 				new HashSet<Class>( Arrays.asList(AllyBuff.class, Dread.class) )),
 		BOSS_MINION,
+		STORY ( new HashSet<Class>(),
+				new HashSet<Class>( Arrays.asList(AllyBuff.class) ) ),
+		// 剧情专属单位：不会被断生者分裂、不能被万魂幡囚禁，也不能被转为友军
 		UNDEAD,
 		NECRO,
 		DEMONIC,
