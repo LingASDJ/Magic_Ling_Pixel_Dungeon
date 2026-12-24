@@ -29,6 +29,7 @@ import com.badlogic.gdx.utils.Clipboard;
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Conducts;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.Chrome;
 import com.shatteredpixel.shatteredpixeldungeon.Rankings;
 import com.shatteredpixel.shatteredpixeldungeon.SPDAction;
 import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
@@ -57,6 +58,8 @@ import com.shatteredpixel.shatteredpixeldungeon.ui.BuffIcon;
 import com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator;
 import com.shatteredpixel.shatteredpixeldungeon.ui.IconButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Icons;
+import com.shatteredpixel.shatteredpixeldungeon.ui.StyledButton;
+import com.shatteredpixel.shatteredpixeldungeon.sprites.HeroSkins;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RenderedTextBlock;
 import com.shatteredpixel.shatteredpixeldungeon.ui.ScrollPane;
 import com.shatteredpixel.shatteredpixeldungeon.ui.StatusPane;
@@ -87,6 +90,7 @@ public class WndHero extends WndTabbed {
 
 	private ElementalBuffsTab ebuffs;
 	private LRBuffsTab rbuffs;
+	private SkinCustomTab skinCustom;
 	Clipboard clipboard;
 
 	public static int lastIdx = 0;
@@ -107,6 +111,7 @@ public class WndHero extends WndTabbed {
 		super();
 
 		this.hero = hero;
+		boolean hasSkinTab = hero != null && HeroSkins.supportsFormModes(hero.heroClass, hero.skinIndex());
 
 		resize( WIDTH, HEIGHT );
 
@@ -133,6 +138,12 @@ public class WndHero extends WndTabbed {
 		add( rbuffs );
 		rbuffs.setRect(0, 0, WIDTH, HEIGHT);
 		rbuffs.setupList();
+
+		if (hasSkinTab) {
+			skinCustom = new SkinCustomTab(hero);
+			add( skinCustom );
+			skinCustom.setRect(0, 0, WIDTH, HEIGHT);
+		}
 
 		add( new IconTab( Icons.get(Icons.RANKINGS) ) {
 			protected void select( boolean value ) {
@@ -177,12 +188,23 @@ public class WndHero extends WndTabbed {
 			}
 		} );
 
+		if (hasSkinTab) {
+			add( new IconTab( Icons.get(Icons.PREFS) ) {
+				protected void select( boolean value ) {
+					super.select( value );
+					if (selected) lastIdx = 5;
+					skinCustom.visible = skinCustom.active = selected;
+				}
+			} );
+		}
+
 		layoutTabs();
 
 		talents.setRect(0, 0, WIDTH, HEIGHT);
 		talents.pane.scrollTo(0, talents.pane.content().height() - talents.pane.height());
 		talents.layout();
 
+		if (!hasSkinTab && lastIdx >= 5) lastIdx = 0;
 		select( lastIdx );
 	}
 
@@ -203,6 +225,7 @@ public class WndHero extends WndTabbed {
 		buffs.layout();
 		ebuffs.layout();
 		rbuffs.layout();
+		if (skinCustom != null) skinCustom.layout();
 	}
 
 	private class StatsTab extends Group {

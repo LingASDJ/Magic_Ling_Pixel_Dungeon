@@ -28,11 +28,13 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Regeneration;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.RevealedArea;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChristmasKill;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.StellarKill;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.huntress.NaturesPower;
+import com.shatteredpixel.shatteredpixeldungeon.effects.SnowTrailEmitter;
 import com.shatteredpixel.shatteredpixeldungeon.effects.SpiritTrailEmitter;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Splash;
 import com.shatteredpixel.shatteredpixeldungeon.effects.particles.LeafParticle;
@@ -148,9 +150,13 @@ public class SpiritBow extends Weapon {
 
 		int dmg = super.proc(attacker, defender, damage);
 
-		// 群星契约：这一箭会把目标击杀时留下飞升标记，死亡时播放星空飞升特效
+		// 击杀标记：死亡时由对应皮肤播放击杀特效
 		if (defender.HP <= dmg) {
-			Buff.affect(defender, StellarKill.class);
+			if (HeroSkins.hasSnowTrailFx(Dungeon.hero)) {
+				Buff.affect(defender, ChristmasKill.class);
+			} else {
+				Buff.affect(defender, StellarKill.class);
+			}
 		}
 
 		return dmg;
@@ -325,6 +331,10 @@ public class SpiritBow extends Weapon {
 			// 由 ItemSprite 挂到箭矢精灵上并设置 target，位置永远跟随箭矢
 			if (HeroSkins.hasSpiritBowFx(Dungeon.hero)) {
 				return new SpiritTrailEmitter();
+			}
+			// 雪夜猎礼：松绿金雪的雪夜拖尾
+			if (HeroSkins.hasSnowTrailFx(Dungeon.hero)) {
+				return new SnowTrailEmitter();
 			}
 
 			if (Dungeon.hero.buff(NaturesPower.naturesPowerTracker.class) != null && !sniperSpecial){

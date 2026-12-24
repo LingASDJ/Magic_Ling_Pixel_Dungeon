@@ -453,8 +453,12 @@ public class CharSprite extends MovieClip implements Tweener.Listener, MovieClip
 				}
 				break;
 			case LEVITATING:
-				levitation = emitter();
-				levitation.pour( Speck.factory( Speck.JET ), 0.02f );
+				// 部分皮肤（如圣诞皮）飞行动画自带动态，不需要自带的漂浮粒子
+				if (!(ch instanceof com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero)
+						|| HeroSkins.hasLevitationFx((com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero) ch)) {
+					levitation = emitter();
+					levitation.pour( Speck.factory( Speck.JET ), 0.02f );
+				}
 				break;
 			case INVISIBLE:
 				if (invisible != null) {
