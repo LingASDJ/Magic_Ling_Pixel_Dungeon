@@ -2,24 +2,31 @@ uniform float uTime;
 uniform float uProgress;
 uniform vec2 uSize;
 
-// 墨菲斯（墨菲厄斯 / Morpheus · 梦神 / 梦境的剧团长）开场底幕：
-// “梦雾入梦 → 梦境剧场开幕 → 梦神在聚光灯下显形 → 谢幕醒来”。
-//
-// 主题：墨菲斯是游戏中唯一的外神级 Boss，也是希腊神话中的梦神；在本作中祂是古堡剧院的剧团长。
-// 因此这场出场是一场“在梦中开演的戏剧”：
-//   - 开场是剧场的厚重梦幕（紫绒幕布 + 金色滚边 + 梦月徽记），而不是 BZMDR 的死亡纺轮/魂流；
-//   - 幕布向两侧拉开，露出星海、弯月、梦泡、星云与梦涡构成的“梦境舞台”；
-//   - 舞台有台口帷幔、追光、脚灯与星海地板；墨菲斯从舞台中央的梦窗/聚光中由虚到实显形；
-//   - 结束后幕布合拢谢幕，梦幕褪去，回到古堡星系背景与正式战斗。
-// 保留的星海/弯月/梦泡/星云/梦涡与关卡现有的 GalaxyBackGround 星空调色一致，不替换现有梦境玩法与背景。
-//
-// 时间线（与 MorphsIntroFx 的时间比例对齐）：
-//   0.00~0.10：现实场景 → 紫色梦雾涌起，闭合的梦幕/台口淡入（未开幕）；
-//   0.10~0.30：梦幕向两侧拉开（演出开幕），星海舞台、弯月、梦泡、星云与梦涡亮起；
-//   0.28~0.48：标题 PNG 由星尘凝聚（MorphsTitleShader），副标题淡入；
-//   0.46~0.58：舞台中央梦窗/聚光打开，梦神墨菲斯由虚到实显形（0.48~0.62）；
-//   0.64~0.86：梦幕合拢谢幕，梦境淡出；标题散作星尘（0.64~0.80）；
-//   0.86~0.99：梦幕/梦雾淡去，回到现实场景（Boss 已在场）；1.0 结束。
+// 墨菲斯（墨菲厄斯 / Morpheus · 梦神 · 古堡东道主）开场全屏遮罩：
+// “宇宙剧场开幕式”——星海为幕、金紫帷幕向两侧拉开，中央睁开的巨眼是剧场的“开幕之眼”。
+// ----
+// 画面结构：
+//   - 星海舞台：星点、星云、双旋臂星系与金色聚光灯束；
+//   - 开场之眼：一只被优化过的宇宙巨眼（巩膜/虹膜/竖瞳、角膜高光、虹膜星屑、眼睑边缘光）；
+//     开幕阶段瞳孔在眼眶内左右上下乱转（saccade），像在打量剧场与观众；
+//   - 剧院帷幕：左右丝绒幕布 + 顶部金边帷幔 + 底部脚灯；帷幕拉开后露出巨眼与星海舞台；
+//   - 演出段落：0.42~0.86 由四塔依次登场（塔本体由 MorphsIntroFx 按序生成并推镜），
+//     0.86~0.94 梦神墨菲斯登场；巨眼瞳孔在 0.405~0.435 放大成圆形“舞台窗口”
+//     （露出现实场景/塔/墨菲斯），其余时间保持不透明；最后眼睛闭合、整层淡出。
+// ----
+// 竖屏适配：眼睛、帷幕、帷幔、脚灯与舞台关系均按横/竖屏分别取值，瞳孔乱转与圆形窗口在两种比例下都保持圆形。
+// ----
+// 时间线（与 MorphsIntroFx 对齐，总时长 9.6s）：
+//   0.00~0.08：现实暗下，星海舞台与金紫帷幕渐入；
+//   0.08~0.26：左右帷幕向两侧拉开，露出星海舞台与巨眼；
+//   0.10~0.24：巨眼睁开；0.15~0.415 瞳孔乱转；
+//   0.42~0.86：四塔依次登场（瞳孔成为圆形舞台窗口，交由相机推近每座塔）；
+//   0.86~0.94：梦神墨菲斯在窗口中央登场；
+//   0.94~1.00：巨眼闭合、舞台淡出，回到正式战斗场景。
+// ----
+// 实现约束：GLSL 1.20 / GLSL ES 1.00+ 兼容，只实现 textEffect(vec4 texel, vec2 uv, vec2 local)。
+// 维护注意：Script.compile 会按 "//" + 换行分割顶点/片元源码；本文件不要出现只含 "//" 的空注释行，
+// 否则片元着色器会被截断，整层会链接失败而不显示（标题着色器不经过同一分割，仍会正常显示）。
 
 float mpHash(vec2 p) {
   p = fract(p * vec2(123.34, 456.21));
@@ -47,7 +54,7 @@ float mpStar(vec2 q, float scale, float seed, float threshold, float tm) {
 
 vec2 mpNorm(vec2 local, vec2 size) {
   vec2 q = (local / max(size, vec2(1.0)) - 0.5) * 2.0;
-  // 以屏幕长边为 1.0，保证圆/弯月/梦泡/梦窗在横竖屏都不被拉扁。
+  // 以屏幕长边为 1.0，保证圆/眼睛/瞳孔窗口在横竖屏都不被拉扁
   q *= size / max(size.x, size.y);
   return q;
 }
@@ -56,228 +63,239 @@ vec4 textEffect(vec4 texel, vec2 uv, vec2 local) {
   float t = clamp(uProgress, 0.0, 1.0);
   float tm = uTime;
   vec2 size = max(uSize, vec2(1.0));
-  vec2 s = local / size;                                   // 0..1 屏幕坐标（幕布/台口用）
-  vec2 q = mpNorm(local, size);                            // 以长边归一化的中心坐标
+  vec2 s = local / size;                                   // 0..1 屏幕坐标
+  vec2 q = mpNorm(local, size);
   float r = length(q);
   float ang = atan(q.y, q.x);
+  float portrait = step(size.x, size.y);                   // 竖屏 1 / 横屏 0
 
   // ============================================================
   // 1) 时间线
   // ============================================================
-  // 幕布开合：0 = 闭合，1 = 完全拉开；开场拉开，谢幕合拢。
-  float openT = smoothstep(0.10, 0.30, t);
-  float closeT = smoothstep(0.66, 0.86, t);
-  float opening = openT * (1.0 - closeT);
-  // 整层底幕的显隐：梦雾中淡入，谢幕时淡出回到现实。
-  float layerAlpha = smoothstep(0.0, 0.10, t) * (1.0 - smoothstep(0.86, 0.99, t));
-  // 梦境元素的显隐：随开幕亮起，谢幕前淡出。
-  float dreamFade = smoothstep(0.10, 0.30, t) * (1.0 - smoothstep(0.68, 0.88, t));
+  float layerAlpha = smoothstep(0.0, 0.07, t) * (1.0 - smoothstep(0.95, 1.0, t));
+  float curtainOpen = smoothstep(0.08, 0.26, t);
+  float eyeOpen = smoothstep(0.10, 0.24, t) * (1.0 - smoothstep(0.95, 1.0, t));
+  float stageVis = smoothstep(0.05, 0.20, t);
+  // 瞳孔乱转：巨眼睁开后、四塔登场前
+  float dartEnv = smoothstep(0.15, 0.21, t) * (1.0 - smoothstep(0.38, 0.415, t));
+  // 圆形舞台窗口：四塔 + 墨菲斯登场期间打开
+  float portal = smoothstep(0.405, 0.435, t) * (1.0 - smoothstep(0.945, 0.975, t));
 
-  // 调色：紫绒/金色台口 + 与 GalaxyBackGround 一致的蓝紫金星空。
-  vec3 cNight = vec3(0.012, 0.014, 0.050);
-  vec3 cIndigo = vec3(0.09, 0.10, 0.33);
-  vec3 cViolet = vec3(0.32, 0.18, 0.58);
-  vec3 cPink = vec3(0.72, 0.35, 0.86);
-  vec3 cMoon = vec3(0.96, 0.91, 0.78);
-  vec3 cGold = vec3(0.96, 0.78, 0.42);
-  vec3 cStarBlue = vec3(0.78, 0.84, 1.00);
-  vec3 cStarGold = vec3(1.00, 0.84, 0.55);
-  vec3 cStarViolet = vec3(0.88, 0.66, 1.00);
-  vec3 cCurtDark = vec3(0.10, 0.020, 0.12);
-  vec3 cCurt = vec3(0.34, 0.07, 0.28);
-  vec3 cCurtHi = vec3(0.62, 0.20, 0.46);
-  vec3 cValDark = vec3(0.09, 0.018, 0.11);
-  vec3 cVal = vec3(0.28, 0.06, 0.24);
-  vec3 cMist = vec3(0.20, 0.12, 0.36);
+  // 调色：深空靛蓝底 + 紫罗兰/暗洋红 + 星月光 + 剧院金。
+  vec3 cVoid = vec3(0.006, 0.004, 0.018);
+  vec3 cNight = vec3(0.012, 0.012, 0.045);
+  vec3 cIndigo = vec3(0.055, 0.065, 0.21);
+  vec3 cViolet = vec3(0.28, 0.16, 0.48);
+  vec3 cMagenta = vec3(0.62, 0.20, 0.48);
+  vec3 cCrimson = vec3(0.82, 0.12, 0.22);
+  vec3 cGold = vec3(0.95, 0.72, 0.34);
+  vec3 cPale = vec3(0.95, 0.91, 0.80);
+  vec3 cStarBlue = vec3(0.65, 0.78, 1.00);
+  vec3 cStarGold = vec3(1.00, 0.84, 0.52);
+  vec3 cStarViolet = vec3(0.82, 0.62, 1.00);
 
   // ============================================================
-  // 2) 梦境星海：星点 / 弯月 / 星云 / 梦涡 / 梦泡
+  // 2) 星海舞台：星云 / 星系旋臂 / 星点 / 金色聚光灯
   // ============================================================
-  vec2 sq = q + vec2(tm * 0.004, tm * 0.002);
-  float s1 = mpStar(sq, 6.0, 1.7, 0.55, tm) * 0.85;
-  float s2 = mpStar(sq * 1.37 + vec2(0.23, 0.41), 9.0, 5.3, 0.62, tm) * 0.55;
-  float s3 = mpStar(sq * 1.91 + vec2(0.61, 0.17), 13.0, 9.9, 0.70, tm) * 0.38;
-  vec3 starCol = (cStarBlue * s1 + cStarGold * s2 + cStarViolet * s3) * dreamFade;
+  float vig = smoothstep(0.35, 1.22, r);
+  vec3 stage = mix(vec3(0.050, 0.030, 0.125), cVoid, vig);
 
-  // 右上弯月（月牙为两圆相减）；竖屏时下移并略向内收，避免被幕布裁切或压到标题。
-  float moonScreenX = (size.x < size.y) ? 0.77 : 0.805;
-  float moonScreenY = (size.x < size.y) ? 0.36 : 0.31;
-  vec2 moonPos = (vec2(moonScreenX, moonScreenY) - 0.5) * 2.0 * (size / max(size.x, size.y));
-  vec2 mq = q - moonPos;
-  float mr = length(mq);
-  float moonDisc = 1.0 - smoothstep(0.118, 0.128, mr);
-  vec2 bitePos = mq - vec2(0.058, -0.020);
-  float moonBite = 1.0 - smoothstep(0.106, 0.116, length(bitePos));
-  float crescent = max(0.0, moonDisc - moonBite) * dreamFade;
-  float moonHalo = exp(-(mr * mr) / 0.060) * 0.38 * dreamFade;
+  float nebA = 0.5 + 0.5 * sin(q.x * 2.2 + tm * 0.15 + sin(q.y * 1.9 - tm * 0.11));
+  float nebB = 0.5 + 0.5 * sin(q.x * 4.7 - q.y * 2.8 - tm * 0.27 + sin(r * 2.3));
+  float neb = nebA * 0.62 + nebB * 0.38;
+  stage += mix(cIndigo, cViolet, neb) * (0.16 + 0.28 * nebB) * stageVis;
+  stage += cMagenta * (neb * nebB) * 0.10 * stageVis;
 
-  // 星云
-  float nebA = 0.5 + 0.5 * sin(q.x * 2.6 + tm * 0.14 + sin(q.y * 2.1 - tm * 0.09));
-  float nebB = 0.5 + 0.5 * sin(q.x * 4.3 - q.y * 3.0 - tm * 0.20);
-  float neb = nebA * 0.65 + nebB * 0.35;
-
-  // 双旋臂梦涡（柔和，无刻度）
-  float armA = 0.5 + 0.5 * sin(ang * 2.0 + r * 5.0 - tm * 0.35);
-  float armB = 0.5 + 0.5 * sin(ang * 3.0 - r * 4.0 + tm * 0.25);
+  // 星系旋臂（被舞台上的巨眼吸引）
+  float armA = 0.5 + 0.5 * sin(ang * 2.0 - r * 5.6 + tm * 0.60);
+  float armB = 0.5 + 0.5 * sin(ang * 3.0 + r * 4.8 - tm * 0.78);
   float swirl = armA * armB;
-  swirl *= smoothstep(0.10, 0.45, r) * (1.0 - smoothstep(0.80, 1.20, r));
-  swirl *= dreamFade;
+  swirl *= smoothstep(0.10, 0.52, r) * (1.0 - smoothstep(0.86, 1.38, r));
+  stage += mix(cViolet, cGold, 0.22) * swirl * stageVis * 0.20;
 
-  // 上升的梦泡（7 个循环，缓慢上浮并左右摇摆）
-  float bubbles = 0.0;
+  // 柔和星云带
+  float nebC = 0.5 + 0.5 * sin(q.y * 5.0 + q.x * 1.8 + tm * 0.22);
+  stage += mix(cStarBlue, cViolet, 0.5) * nebC * 0.05 * stageVis;
+
+  // 三层星点，随梦涡缓缓旋转
+  float rot = 0.14 * (1.15 - r * 0.5);
+  float ca = cos(rot);
+  float sa = sin(rot);
+  vec2 rq = vec2(q.x * ca - q.y * sa, q.x * sa + q.y * ca);
+  vec2 sq = rq + vec2(tm * 0.003, tm * 0.0015);
+  float s1 = mpStar(sq, 6.0, 1.7, 0.54, tm) * 0.80;
+  float s2 = mpStar(sq * 1.37 + vec2(0.23, 0.41), 9.0, 5.3, 0.61, tm) * 0.50;
+  float s3 = mpStar(sq * 1.91 + vec2(0.61, 0.17), 13.0, 9.9, 0.69, tm) * 0.36;
+  stage += (cStarBlue * s1 + cStarGold * s2 + cStarViolet * s3) * 1.05 * stageVis;
+
+  // 剧场聚光灯：三束金色光柱自顶部斜向舞台中央，缓慢摆动
+  float beams = 0.0;
+  for (int i = 0; i < 3; i++) {
+    float fi = float(i);
+    float baseX = 0.5 + (fi - 1.0) * (0.27 + 0.05 * portrait);
+    float sweep = 0.15 * sin(tm * 0.45 + fi * 1.7);
+    float cx = mix(baseX, 0.5 + (fi - 1.0) * 0.13, s.y) + sweep * (0.35 + s.y);
+    float w = 0.020 + s.y * 0.11;
+    float bd = (s.x - cx) / w;
+    float b = exp(-(bd * bd));
+    b *= smoothstep(0.0, 0.14, s.y) * (1.0 - smoothstep(0.80, 0.99, s.y));
+    beams += b * (0.55 + 0.45 * sin(tm * 0.8 + fi * 2.1));
+  }
+  stage += mix(cGold, cStarBlue, 0.28) * beams * 0.13 * stageVis;
+
+  // ============================================================
+  // 3) 开场之眼（优化版）：杏仁眼眶 / 虹膜星屑 / 挪动竖瞳 / 角膜高光
+  // ============================================================
+  vec2 ec = vec2(0.5, 0.5);
+  // 竖屏时眼睛更高、略窄；横屏时更扁长，均保证中央圆形窗口能完整落在眼眶内
+  float EW = mix(0.300, 0.355, portrait);
+  float EH = mix(0.185, 0.155, portrait);
+  vec2 ep = vec2((s.x - ec.x) / EW, (s.y - ec.y) / EH);
+
+  // 眼睛睁开程度：上/下眼睑由一条杏仁形缝隙撑开
+  float xN = clamp(ep.x, -1.0, 1.0);
+  float lidH = sqrt(max(0.0, 1.0 - xN * xN));
+  float aperture = eyeOpen * lidH;
+  float eyeMask = (1.0 - smoothstep(aperture * 0.86, aperture + 0.012, abs(ep.y)))
+                * (1.0 - smoothstep(0.94, 1.0, abs(ep.x)))
+                * smoothstep(0.0, 0.06, eyeOpen);
+
+  // 眼周柔光（金紫光晕）
+  float auraD = length(vec2(ep.x / 1.28, ep.y / 1.55));
+  float aura = exp(-(auraD * auraD)) * eyeOpen;
+  stage += mix(cViolet, cGold, 0.38) * aura * 0.22;
+
+  // ---------- 瞳孔乱转：定时随机注视目标 + 短促扫视 ----------
+  float seg = tm * 2.8;
+  float segI = floor(seg);
+  float segF = seg - segI;
+  vec2 ta = (mpHash2(vec2(segI, 7.3)) - 0.5) * 2.0;
+  vec2 tb = (mpHash2(vec2(segI + 1.0, 7.3)) - 0.5) * 2.0;
+  vec2 look = mix(ta, tb, smoothstep(0.72, 0.97, segF));
+  // 细小的眼球震颤，让注视看起来更“活”
+  look += vec2(sin(tm * 7.0), sin(tm * 5.6 + 1.2)) * 0.08;
+  look = clamp(look, vec2(-1.0, -1.0), vec2(1.0, 1.0)) * dartEnv;
+  vec2 pupilCenter = look * vec2(0.22, 0.34);
+
+  // ---------- 虹膜：紫蓝星云/放射纤维/暗金星环/星屑 ----------
+  float IR = 0.30;
+  float ir = r / IR;
+  float f1 = 0.5 + 0.5 * sin(ang * 25.0 + ir * 11.0 - tm * 2.0 + look.x * 2.0);
+  float f2 = 0.5 + 0.5 * sin(ir * 19.0 - tm * 1.5 + look.y * 2.0);
+  float f3 = 0.5 + 0.5 * sin(ang * 13.0 - ir * 16.0 + tm * 1.1);
+  vec3 irisCol = mix(vec3(0.020, 0.012, 0.070), mix(cViolet, cStarBlue, 0.38), 0.28 + 0.50 * f2);
+  irisCol += mix(cMagenta, cGold, 0.35) * (f1 * f1 * 0.30 + f2 * 0.08);
+  irisCol += mix(cViolet, cGold, 0.45) * f3 * 0.13;
+  float lim = (ir - 0.86) / 0.08;
+  irisCol += cGold * exp(-(lim * lim)) * 0.36;
+  irisCol = mix(irisCol, cVoid, smoothstep(0.95, 1.08, ir));
+  irisCol += cStarGold * mpStar(q * 1.6 + look * 0.2, 9.0, 23.0, 0.84, tm) * 0.80;
+  float irisMask = 1.0 - smoothstep(0.94, 1.06, ir);
+
+  // ---------- 巩膜：深空紫黑 + 微血管 + 细小星点 ----------
+  vec3 sclera = mix(vec3(0.020, 0.014, 0.060),
+      mix(cIndigo, cViolet, 0.45), 0.28 + 0.26 * sin(ang * 8.0 + ir * 6.0 + tm * 0.5));
+  sclera += cCrimson * (0.5 + 0.5 * sin(ang * 11.0 - ir * 16.0 + tm * 0.9)) * 0.05;
+  sclera += cStarBlue * mpStar(q * 2.2 + vec2(0.2, 0.1), 11.0, 37.0, 0.84, tm) * 0.45;
+  vec3 eyeCol = mix(sclera, irisCol, irisMask);
+
+  // ---------- 竖瞳（可随注视移动）：黑瞳 + 猩红/金瞳缘 ----------
+  vec2 pd = ep - pupilCenter;
+  float pr = length(vec2(pd.x / 0.16, pd.y / 0.60));
+  float pupilSacc = 1.0 - smoothstep(0.55, 0.90, pr);
+  vec3 pupilCol = vec3(0.004, 0.003, 0.012);
+  float rimS = exp(-((pr - 1.0) * (pr - 1.0)) / 0.05);
+  eyeCol = mix(eyeCol, pupilCol, pupilSacc);
+  eyeCol += mix(cCrimson, cGold, 0.45) * rimS * 0.50;
+
+  // ---------- 舞台窗口：四塔/墨菲斯登场时瞳孔放大成圆形窗口 ----------
+  float portalMask = 1.0 - smoothstep(0.155, 0.200, r);
+  float portalRimD = (r - 0.215) / 0.022;
+  eyeCol += mix(cGold, cPale, 0.35) * exp(-(portalRimD * portalRimD)) * portal * 0.95;
+
+  // ---------- 角膜高光：随瞳孔移动的两点反光 ----------
+  vec2 g1 = pupilCenter + vec2(-0.16, -0.26);
+  float gd1 = length(vec2((ep.x - g1.x) / 0.16, (ep.y - g1.y) / 0.20));
+  float glint1 = 1.0 - smoothstep(0.0, 0.9, gd1);
+  vec2 g2 = pupilCenter + vec2(0.10, 0.34);
+  float gd2 = length(vec2((ep.x - g2.x) / 0.07, (ep.y - g2.y) / 0.10));
+  float glint2 = 1.0 - smoothstep(0.0, 1.0, gd2);
+  eyeCol += cPale * glint1 * 0.72;
+  eyeCol += cStarBlue * glint2 * 0.35;
+
+  // ---------- 眼睑边缘光与上睑压暗 ----------
+  float lidEdgeD = (abs(ep.y) - aperture) / 0.065;
+  float lidGlow = exp(-(lidEdgeD * lidEdgeD))
+                * (1.0 - smoothstep(0.78, 1.0, abs(ep.x)))
+                * smoothstep(0.02, 0.18, eyeOpen);
+  eyeCol += mix(cGold, cViolet, 0.35) * lidGlow * 0.60;
+  float lidShadow = smoothstep(0.0, 0.45, abs(ep.y) - aperture)
+                  * (1.0 - smoothstep(0.8, 1.4, abs(ep.y)))
+                  * (1.0 - smoothstep(0.72, 1.2, abs(ep.x)));
+  eyeCol *= 1.0 - 0.35 * lidShadow * smoothstep(0.03, 0.25, eyeOpen);
+
+  vec3 col = stage;
+  col = mix(col, eyeCol, eyeMask);
+
+  // ============================================================
+  // 4) 剧院帷幕 / 顶部帷幔 / 底部脚灯（压在星海与巨眼之上）
+  // ============================================================
+  // 左右丝绒幕布：闭合时在屏幕中线相接，随后滑向两侧成为侧幕
+  float curW = mix(0.105, 0.135, portrait);
+  float edgeX = mix(0.5, curW, curtainOpen);
+  float leftMask = 1.0 - smoothstep(edgeX - 0.004, edgeX + 0.008, s.x);
+  float rightMask = smoothstep(1.0 - edgeX - 0.008, 1.0 - edgeX + 0.004, s.x);
+  float curtainMask = max(leftMask, rightMask);
+  float fold = 0.5 + 0.5 * sin(s.x * 78.0 + 2.2 * sin(s.y * 5.5 + tm * 0.5));
+  vec3 curtainCol = mix(vec3(0.030, 0.010, 0.075),
+      mix(cViolet, cMagenta, 0.38), 0.30 + 0.35 * fold);
+  curtainCol *= 0.62 + 0.38 * fold;
+  curtainCol += cStarGold * mpStar(q + vec2(0.37, 0.21), 10.0, 47.0, 0.86, tm) * 0.85;
+  // 幕布内侧金边
+  float teL = (s.x - edgeX) / 0.008;
+  float teR = (s.x - (1.0 - edgeX)) / 0.008;
+  float trim = exp(-(teL * teL)) + exp(-(teR * teR));
+  curtainCol += cGold * trim * 0.90;
+  col = mix(col, curtainCol, curtainMask);
+
+  // 顶部金边帷幔（舞台台口）
+  float valH = mix(0.072, 0.060, portrait);
+  float scallop = valH + 0.010 * (0.5 + 0.5 * sin(s.x * 56.0 + 0.7));
+  float valMask = 1.0 - smoothstep(scallop - 0.004, scallop + 0.002, s.y);
+  float vfold = 0.5 + 0.5 * sin(s.x * 42.0 + 1.5);
+  vec3 valCol = mix(vec3(0.030, 0.010, 0.075),
+      mix(cViolet, cMagenta, 0.30), 0.28 + 0.25 * vfold);
+  valCol *= 0.65 + 0.35 * vfold;
+  float vTrimD = (s.y - scallop) / 0.007;
+  valCol += cGold * exp(-(vTrimD * vTrimD)) * 0.85;
+  col = mix(col, valCol, valMask);
+
+  // 底部舞台台唇与一排脚灯
+  float apronY = mix(0.958, 0.945, portrait);
+  float apron = smoothstep(apronY, apronY + 0.006, s.y);
+  vec3 apronCol = mix(vec3(0.028, 0.010, 0.060), cVoid, 0.45);
+  col = mix(col, apronCol, apron);
+  float lamps = 0.0;
   for (int i = 0; i < 7; i++) {
     float fi = float(i);
-    vec2 seed = mpHash2(vec2(fi * 3.7 + 1.0, fi * 7.1 + 2.0));
-    float bx = mix(-0.75, 0.75, seed.x) + 0.06 * sin(tm * 0.6 + fi * 2.1);
-    float yBase = fract(seed.y + tm * (0.035 + 0.015 * fi));
-    float by = mix(0.95, -0.95, yBase);
-    float rad = 0.040 + 0.055 * fract(seed.x * 7.3 + seed.y * 3.1);
-    float d = length(q - vec2(bx, by));
-    float rim = 1.0 - smoothstep(0.0, rad * 0.28, abs(d - rad));
-    float fill = (1.0 - smoothstep(0.0, rad, d)) * 0.30;
-    float hi = 1.0 - smoothstep(0.0, rad * 0.28,
-        length(q - vec2(bx - rad * 0.35, by - rad * 0.35)));
-    float fade = smoothstep(0.0, 0.15, yBase) * (1.0 - smoothstep(0.85, 1.0, yBase));
-    bubbles += (rim * 0.85 + fill + hi * 0.55) * fade;
+    float lx = (fi + 0.5) / 7.0;
+    vec2 lpos = (vec2(lx, apronY - 0.006) - 0.5) * 2.0 * (size / max(size.x, size.y));
+    float ld = length(q - lpos) / 0.020;
+    float lamp = 1.0 - smoothstep(0.55, 1.0, ld);
+    float tw = 0.55 + 0.45 * sin(tm * 1.8 + fi * 1.9);
+    lamps += lamp * tw;
   }
-  bubbles *= dreamFade * 1.15;
-
-  // ============================================================
-  // 3) 梦境舞台：星海 / 星海地板 / 脚灯 / 追光
-  // ============================================================
-  // 舞台地平线（略低于画面中心，Boss 显形于其上方中央）。
-  float horizon = 0.665 + 0.012 * sin(s.x * 5.0 + tm * 0.3);
-  float floorMask = smoothstep(horizon - 0.010, horizon + 0.035, s.y);
-  float depth = clamp((s.y - horizon) / (1.0 - horizon), 0.0, 1.0);
-  vec3 floorCol = mix(vec3(0.055, 0.030, 0.11), vec3(0.16, 0.07, 0.22), depth);
-  // 地板木纹/星纹
-  float plank = 0.5 + 0.5 * sin(s.x * 38.0 + sin(s.y * 6.0 + tm * 0.2) * 1.5);
-  floorCol *= 0.80 + 0.20 * plank;
-  // 舞台前沿金边
-  float lipD = (s.y - horizon) / 0.008;
-  floorCol += cGold * exp(-(lipD * lipD)) * 0.55;
-  // 舞台中央聚光池
-  float poolX = (s.x - 0.5) / 0.30;
-  float poolY = (s.y - 0.70) / 0.15;
-  float pool = exp(-(poolX * poolX + poolY * poolY));
-  pool *= 0.75 + 0.25 * sin(tm * 0.8 + s.y * 7.0);
-  floorCol += vec3(0.95, 0.78, 0.56) * pool * 0.30;
-  // 脚灯：舞台前沿一排暖金色小灯
-  float fxs = s.x * 10.0;
-  float fxf = fract(fxs) - 0.5;
-  float fy = (s.y - 0.945) / 0.020;
-  float bulb = exp(-(fxf * fxf * 110.0 + fy * fy * 4.0));
-  float bulbGlow = exp(-(fxf * fxf * 18.0 + fy * fy * 1.4)) * 0.35;
-
-  // 梦境合成
-  vec3 dream = cNight;
-  dream += mix(cIndigo, cViolet, nebB) * (0.20 + 0.34 * neb);
-  dream += mix(cViolet, cPink, 0.5) * swirl * 0.30;
-  dream += starCol * 1.25;
-  dream += mix(cMoon, cPink, 0.20) * crescent * 1.05;
-  dream += cMoon * moonHalo * (0.30 + 0.70 * dreamFade);
-  dream += mix(vec3(0.72, 0.80, 0.98), cPink, 0.40) * bubbles * 0.95;
-  // 星海地板覆盖下半屏；保留上方星海/弯月/梦泡
-  dream = dream * (1.0 - floorMask) + floorCol * floorMask;
-  // 脚灯只在舞台亮起时可见
-  dream += vec3(1.0, 0.82, 0.48) * ((bulb * 0.90 + bulbGlow) * floorMask * dreamFade);
-
-  // 追光：主光柱从舞台顶中央落到中央，两侧交叉光柱营造剧场舞台感。
-  float beamW = 0.045 + 0.20 * s.y;
-  float beam = 1.0 - smoothstep(0.0, beamW, abs(s.x - 0.5));
-  beam *= smoothstep(-0.02, 0.14, s.y) * (1.0 - smoothstep(0.62, 0.95, s.y));
-  beam *= 0.55 + 0.45 * (0.5 + 0.5 * sin(tm * 0.6 + s.y * 7.0));
-  float sb1 = abs((s.x - 0.5) - (0.33 - 0.52 * s.y));
-  float sb2 = abs((s.x - 0.5) + (0.33 - 0.52 * s.y));
-  float sideW = 0.035 + 0.08 * s.y;
-  float side = (exp(-(sb1 / sideW) * (sb1 / sideW))
-              + exp(-(sb2 / sideW) * (sb2 / sideW))) * 0.5;
-  side *= smoothstep(0.0, 0.18, s.y) * (1.0 - smoothstep(0.55, 0.90, s.y));
-  dream += vec3(0.96, 0.84, 0.66) * ((beam * 0.22 + side * 0.13) * dreamFade);
-
-  // ============================================================
-  // 4) 梦神显形：中央梦窗（月窗/聚光圈）
-  // ============================================================
-  float rev = smoothstep(0.46, 0.58, t);
-  float holeFade = 1.0 - smoothstep(0.72, 0.86, t);
-  float holeOpen = smoothstep(0.455, 0.50, t);
-  float holeR = 0.26 * rev;
-  float hR = max(holeR, 0.002);
-  // 透明梦窗：让底下的 Boss 与真实星系背景透出来（MorphsIntroFx 在 0.48 后显示 Boss）。
-  float hole = (1.0 - smoothstep(holeR - 0.10, holeR + 0.025, r)) * holeOpen * holeFade;
-  hole = clamp(hole, 0.0, 1.0);
-  // 梦窗边缘的旋转月弧与放射星芒
-  float rimD = (r - hR) / 0.035;
-  float gateRim = exp(-(rimD * rimD)) * holeFade * smoothstep(0.46, 0.52, t);
-  float gateArc = 0.55 + 0.45 * sin(ang * 6.0 - r * 7.0 - tm * 1.2);
-  float rayA = 0.5 + 0.5 * cos(ang * 12.0 - tm * 0.9 + sin(r * 9.0));
-  float rays = rayA * rayA;
-  rays *= rays;
-  rays *= rays;
-  rays *= smoothstep(hR * 0.7, hR * 1.3, r) * (1.0 - smoothstep(hR * 1.4, hR * 2.4, r));
-  dream += vec3(1.0, 0.84, 0.58) * ((gateRim * (0.45 + 0.55 * gateArc) + rays * 0.35) * dreamFade);
-
-  // ============================================================
-  // 5) 梦幕 / 台口：紫绒幕布 + 金色滚边 + 星纹 + 梦月徽记
-  // ============================================================
-  // 幕布内缘：闭合时盖满全屏，开幕时向两侧收拢，谢幕时重新合拢。
-  float gapHalf = mix(-0.04, 0.37, opening);
-  float foldWave = 0.012 * sin(s.y * 11.0 + tm * 0.8)
-                 + 0.006 * sin(s.y * 23.0 - tm * 0.5);
-  float edge = gapHalf + foldWave;
-  float dc = abs(s.x - 0.5);
-  float curtain = smoothstep(edge - 0.010, edge + 0.012, dc);
-  // 闭合态补满中间，避免幕布正中漏缝
-  float closedCover = 1.0 - smoothstep(0.0, 0.12, opening);
-  curtain = max(curtain, closedCover);
-  // 绒布褶皱明暗
-  float pan = min(s.x, 1.0 - s.x);
-  float fa = 0.5 + 0.5 * sin(pan * 54.0 + s.y * 3.0 + tm * 0.35);
-  float fb = 0.5 + 0.5 * sin(pan * 21.0 - s.y * 2.0 + tm * 0.20);
-  float shade = 0.45 + 0.38 * fa + 0.17 * fb;
-  vec3 curtainCol = mix(cCurtDark, cCurt, shade);
-  curtainCol = mix(curtainCol, cCurtHi, clamp((shade - 0.62) / 0.38, 0.0, 1.0) * 0.55);
-  // 内缘金色滚边
-  float trimD = (dc - edge) / 0.012;
-  curtainCol += cGold * exp(-(trimD * trimD)) * 0.85;
-  // 幕布金线星纹
-  float emb = mpStar(sq, 8.0, 23.0, 0.86, tm)
-            + 0.6 * mpStar(sq * 1.63 + vec2(0.13, 0.57), 12.0, 41.0, 0.90, tm);
-  curtainCol += cGold * (emb * dreamFade * 0.75);
-  // 闭合时的梦月徽记（开幕后随幕布分开，谢幕合拢时重新出现）
-  vec2 ep = q - vec2(0.0, -0.08);
-  float emDisc = 1.0 - smoothstep(0.115, 0.125, length(ep));
-  vec2 eb = ep - vec2(0.055, -0.035);
-  float emBite = 1.0 - smoothstep(0.100, 0.110, length(eb));
-  float emblem = max(0.0, emDisc - emBite);
-  vec2 sp = q - vec2(0.0, -0.12);
-  float emStar = exp(-(dot(sp, sp)) / 0.00035);
-  float emblemVis = curtain * (1.0 - smoothstep(0.0, 0.35, opening));
-  curtainCol += vec3(1.0, 0.86, 0.55) * ((emblem * 0.55 + emStar * 0.90) * emblemVis);
-
-  // 幕布覆盖梦境舞台
-  vec3 col = dream * (1.0 - curtain) + curtainCol * curtain;
-
-  // 台口上方帷幔（金色波浪边 + 褶皱）
-  float valEdge = 0.075 + 0.012 * sin(s.x * 18.0 + 1.0) + 0.006 * sin(s.x * 37.0);
-  float valance = 1.0 - smoothstep(valEdge - 0.006, valEdge + 0.006, s.y);
-  float vfold = 0.5 + 0.5 * sin(s.x * 47.0 + tm * 0.25) + 0.25 * sin(s.x * 19.0 - tm * 0.15);
-  float vshade = 0.45 + 0.40 * vfold;
-  vec3 valCol = mix(cValDark, cVal, vshade);
-  float vt = (s.y - valEdge) / 0.008;
-  valCol += cGold * exp(-(vt * vt)) * 0.85;
-  col = col * (1.0 - valance) + valCol * valance;
-
-  // 梦雾：为舞台/幕布边缘罩上一层流动的紫雾（与现有梦境紫调一致）
-  float mistD = 0.35 + 0.65 * smoothstep(0.35, 1.05, r);
-  float mistN = 0.55 + 0.45 * sin(q.x * 4.0 + tm * 0.35) * sin(q.y * 3.3 - tm * 0.25);
-  col = mix(col, cMist, 0.16 * mistD * mistN);
+  col += cStarGold * lamps * 0.90;
+  float apronGlowD = (s.y - apronY) / 0.010;
+  col += mix(cGold, cViolet, 0.35) * exp(-(apronGlowD * apronGlowD)) * 0.25;
 
   col = clamp(col, 0.0, 1.0);
 
-  // 透明梦窗处让 Boss 透出；其余区域铺满梦幕/梦境舞台；开场淡入、谢幕淡出。
-  float alpha = layerAlpha * (1.0 - 0.96 * hole);
+  // ============================================================
+  // 5) 透明度：整层覆盖；仅在圆形舞台窗口（瞳孔放大）处透出下方场景
+  // ============================================================
+  float hole = portal * portalMask * eyeMask;
+  float alpha = layerAlpha * (1.0 - 0.97 * hole);
   alpha = clamp(alpha, 0.0, 1.0);
-
   return vec4(col, alpha);
 }
