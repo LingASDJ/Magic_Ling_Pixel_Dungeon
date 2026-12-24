@@ -7,6 +7,7 @@ import static com.shatteredpixel.shatteredpixeldungeon.levels.Terrain.WALL;
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Bones;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Barrier;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
@@ -57,8 +58,17 @@ public class MorpheusBossLevel extends Level {
     /** 四座塔是否已在此次开战中生成，避免 seal() 被重复调用时重复刷塔。 */
     private boolean towersSpawned = false;
 
-    /** 开场兜底超时（毫秒）：开场正常 7.6s；超过该值仍未回调（场景异常等）则强制收尾。 */
-    private static final long INTRO_TIMEOUT = 14000L;
+    /** 开场中按序登场的四塔引用（0=TowerGods 1=TowerTime 2=TowerMachine 3=TowerMind）；由开场逐座生成，seal() 收尾。 */
+    private final Mob[] introTowers = new Mob[4];
+
+    /** 四塔在开场中的出生格（与原 seal() 一致）。 */
+    private static final int[] TOWER_CELLS = {304, 512, 112, 320};
+
+    /** 开场按序登场的塔数量。 */
+    private static final int TOWER_COUNT = 4;
+
+    /** 开场兜底超时（毫秒）：开场正常 9.6s；超过该值仍未回调（场景异常等）则强制收尾。 */
+    private static final long INTRO_TIMEOUT = 16000L;
 
     private static final String STATUS_KEY = "level_id_status";
     private static final String INTRO_PLAYED_KEY = "intro_played";
@@ -98,6 +108,31 @@ public class MorpheusBossLevel extends Level {
 
         // 四塔是否已生成（四塔随存档恢复）：已开战的存档不再补刷
         towersSpawned = levelIDStatus >= 1;
+        // 开场尚未完成（levelIDStatus==0）时，存档里可能已有开场中途生成、尚未参战的塔/核心；
+        // 重播开场前先清理，避免按序重新登场时出现重复的塔。
+        if (levelIDStatus == 0) {
+            removeIntroSpawnedMobs();
+            towersSpawned = false;
+        }
+    }
+
+    /**
+     * 移除开场未完成时可能已生成的塔与心灵核心（仅用于读档后重播开场前的清理）。
+     * 已开战的存档（levelIDStatus>=1）不会调用本方法。
+     */
+    private void removeIntroSpawnedMobs() {
+        if (mobs == null) {
+            return;
+        }
+        for (Mob m : mobs.toArray(new Mob[0])) {
+            if (m instanceof TowerGods || m instanceof TowerTime || m instanceof TowerMachine
+                    || m instanceof TowerMind || m instanceof TowerMind.MindCore) {
+                mobs.remove(m);
+            }
+        }
+        for (int i = 0; i < introTowers.length; i++) {
+            introTowers[i] = null;
+        }
     }
 
     @Override
@@ -182,17 +217,18 @@ public class MorpheusBossLevel extends Level {
     public void occupyCell( Char ch ) {
         super.occupyCell(ch);
 
-        // 首次踏入即进入 Boss 战：先播一次墨菲斯的梦魇开场，开场结束再封门/刷塔
+        // 首次踏入即进入 Boss 战：先播一次墨菲斯的宇宙剧场开幕式，开场结束再封门/刷塔
         if (levelIDStatus == 0 && ch == Dungeon.hero) {
             startBattle();
         }
     }
 
-    // ==================== 梦魇开场（MorphsIntroFx） ====================
+    // ==================== 宇宙剧场开场（MorphsIntroFx） ====================
 
     /**
      * 由 {@code GameScene.create} 在场景与 UI 全部构建完成后调用：
-     * 本层尚未开战且开场未播过时，<b>立即自动播放</b>墨菲斯梦魇开场（梦雾 → 古堡升起/群眼与血月 → 巨眼睁开/梦神降临 → 梦醒），无需玩家先移动。
+     * 本层尚未开战且开场未播过时，<b>立即自动播放</b>墨菲斯开场（宇宙剧场开幕式：
+     * 星海舞台/金紫帷幕拉开/巨眼与乱转瞳孔/四塔依次登台/梦神降临/谢幕），无需玩家先移动。
      * 这样进入楼层、重置楼层（InterlevelScene.Mode.RESET）与读档重进都能稳定看到开场；
      * 已开战的存档（introPlayed/levelIDStatus）仍会跳过。
      */
@@ -210,9 +246,9 @@ public class MorpheusBossLevel extends Level {
     }
 
     /**
-     * 触发 Boss 战：进入楼层（{@link #ensureIntroForScene()}）或首次移动时先播一次墨菲斯梦魇开场
-     * （“梦魇入梦 → 古堡苏醒/群眼与血月 → 巨眼睁开/梦神降临 → 梦醒”，与 BZMDR 的出场不同），
-     * 开场结束后在 {@link #finishIntro()} 中封门、刷出四塔并正式开战。
+     * 触发 Boss 战：进入楼层（{@link #ensureIntroForScene()}）或首次移动时先播一次墨菲斯开场
+     * （宇宙剧场开幕式：星海舞台/金紫帷幕/巨眼乱转瞳孔/四塔依次登台/梦神降临/谢幕，与 BZMDR 的出场不同），
+     * 开场结束后在 {@link #finishIntro()} 中封门、补齐四塔并正式开战。
      * 异常/场景未就绪时回退到直接开战的旧流程。
      */
     private void startBattle() {
@@ -241,9 +277,9 @@ public class MorpheusBossLevel extends Level {
     }
 
     /**
-     * 开战开场：锁定英雄 → 播放 {@link MorphsIntroFx}（约 7.6 秒：“梦魇入梦 → 古堡苏醒/群眼与血月 →
-     * 巨眼睁开/梦神降临 → 梦醒”）→ 结束后由 finishIntro 开战。
-     * 镜头交给特效控制：先保留玩家视角看梦雾与古堡升起，噩梦成形后再移向墨菲斯。
+     * 开战开场：锁定英雄 → 播放 {@link MorphsIntroFx}（约 9.6 秒：“宇宙剧场开幕式 → 巨眼乱转瞳孔 →
+     * 四塔依次登台 → 梦神降临 → 谢幕”）→ 结束后由 finishIntro 开战。
+     * 镜头交给特效控制：开场阶段保留玩家视角，四塔登台时逐一推近，最后推到墨菲斯。
      */
     private void startIntro(Morphs boss) {
         introPlaying = true;
@@ -255,7 +291,7 @@ public class MorpheusBossLevel extends Level {
         playBossMusic();
 
         try {
-            introFx = MorphsIntroFx.play(this::finishIntro, boss);
+            introFx = MorphsIntroFx.play(this::finishIntro, boss, this);
         } catch (Throwable t) {
             // 开场创建异常（字体/UI 资源等）：输出堆栈便于排查，同时不卡流程，直接走结束流程进入普通开战
             t.printStackTrace();
@@ -276,8 +312,8 @@ public class MorpheusBossLevel extends Level {
     }
 
     /**
-     * 开场结束（或被打断）：墨菲斯喊出台词、封门并刷出四塔/给英雄隐身，
-     * 镜头还给玩家并解锁操作。正常路径下四塔在开场结束后才生成。
+     * 开场结束（或被打断）：墨菲斯喊出台词、封门，补齐开场中尚未登场的塔、分配血条并给英雄隐身，
+     * 镜头还给玩家并解锁操作。正常路径下四塔已在开场中依次登台，此处只做收尾。
      */
     private void finishIntro() {
         if (!introPlaying) {
@@ -367,7 +403,7 @@ public class MorpheusBossLevel extends Level {
         }
     }
 
-    /** 查找场上存活的墨菲斯（供关卡逻辑与梦魇开场使用）。 */
+    /** 查找场上存活的墨菲斯（供关卡逻辑与开场使用）。 */
     public Morphs findMorphs() {
         if (mobs == null) {
             return null;
@@ -380,11 +416,81 @@ public class MorpheusBossLevel extends Level {
         return null;
     }
 
+    // ==================== 开场四塔（按序登场） ====================
+
+    /** 开场按序登场所需的塔数量。 */
+    public int introTowerCount() {
+        return TOWER_COUNT;
+    }
+
+    /**
+     * 开场中按序生成一座塔：只加入楼层 mobs 并创建精灵，<b>暂不加入 Actor</b>
+     * （开场期间不会行动、不分配血条；由 seal() 在开场结束后统一分配血条并加入行动队列）。
+     * 重复调用安全；返回对应的塔，失败返回 null。
+     */
+    public Mob spawnIntroTower(int index) {
+        if (index < 0 || index >= TOWER_COUNT) {
+            return null;
+        }
+        Mob existing = introTowers[index];
+        if (existing != null && existing.isAlive() && mobs.contains(existing)) {
+            return existing;
+        }
+        existing = findIntroTower(index);
+        if (existing != null) {
+            introTowers[index] = existing;
+            return existing;
+        }
+        Mob tower = createIntroTower(index);
+        if (tower == null) {
+            return null;
+        }
+        tower.pos = TOWER_CELLS[index];
+        Buff.affect(tower, Barrier.class).setShield(100);
+        if (mobs != null) {
+            mobs.add(tower);
+        }
+        if (GameScene.scene != null) {
+            GameScene.addSprite(tower);
+        }
+        introTowers[index] = tower;
+        return tower;
+    }
+
+    private Mob createIntroTower(int index) {
+        switch (index) {
+            case 0: return new TowerGods();
+            case 1: return new TowerTime();
+            case 2: return new TowerMachine();
+            case 3: return new TowerMind();
+            default: return null;
+        }
+    }
+
+    private Mob findIntroTower(int index) {
+        if (mobs == null) {
+            return null;
+        }
+        for (Mob m : mobs.toArray(new Mob[0])) {
+            if (!m.isAlive()) {
+                continue;
+            }
+            if ((index == 0 && m instanceof TowerGods)
+                    || (index == 1 && m instanceof TowerTime)
+                    || (index == 2 && m instanceof TowerMachine)
+                    || (index == 3 && m instanceof TowerMind)) {
+                return m;
+            }
+        }
+        return null;
+    }
+
     // ==================== 封门 / 四塔 ====================
 
     @Override
     public void seal() {
-        // 开场期间不提前封门/刷塔：由 finishIntro 统一收尾，避免梦魇开场中途被外部 seal() 打断开局。
+        // 开场期间不提前封门/分配血条：由 finishIntro 统一收尾，避免开场中途被外部 seal() 打断开局。
+        // （四塔本体由开场按序生成，但此时不会加入 Actor、也不会分配血条。）
         if (introPlaying) {
             return;
         }
@@ -395,7 +501,7 @@ public class MorpheusBossLevel extends Level {
      * 封门并生成四座塔/核心/警报陷阱。
      *
      * @param showBanner 是否调用 {@link GameScene#bossReady()} 显示顶部 Boss 标题横幅；
-     *                   梦魇开场内已展示过标题时传 false，避免重复显示。
+     *                   开场内已展示过标题时传 false，避免重复显示。
      */
     private void seal(boolean showBanner) {
         super.seal();
@@ -405,29 +511,15 @@ public class MorpheusBossLevel extends Level {
         }
         towersSpawned = true;
 
-        TowerGods towerGods = new TowerGods();
-        towerGods.pos = 304;
-        Buff.affect(towerGods, Barrier.class).setShield(100);
-        BossHealthBar.assignBoss(towerGods);
-        GameScene.add(towerGods);
-
-        TowerTime towerTime = new TowerTime();
-        towerTime.pos = 512;
-        Buff.affect(towerTime, Barrier.class).setShield(100);
-        BossHealthBar.assignBoss(towerTime);
-        GameScene.add(towerTime);
-
-        TowerMachine towerMachine = new TowerMachine();
-        towerMachine.pos = 112;
-        Buff.affect(towerMachine, Barrier.class).setShield(100);
-        BossHealthBar.assignBoss(towerMachine);
-        GameScene.add(towerMachine);
-
-        TowerMind towerMind = new TowerMind();
-        towerMind.pos = 320;
-        Buff.affect(towerMind, Barrier.class).setShield(100);
-        BossHealthBar.assignBoss(towerMind);
-        GameScene.add(towerMind);
+        // 四塔：开场中可能已按序登场；此处补齐缺失的塔、分配血条并正式加入行动队列。
+        // 血条分配顺序仍照旧（Gods → Time → Machine → Mind），最终绑定到心灵塔。
+        for (int i = 0; i < TOWER_COUNT; i++) {
+            Mob tower = spawnIntroTower(i);
+            if (tower != null) {
+                BossHealthBar.assignBoss(tower);
+                Actor.add(tower);
+            }
+        }
 
         TowerMind.MindCore mindCore = new TowerMind.MindCore();
         mindCore.pos = 272;
