@@ -2303,8 +2303,8 @@ if (!demoMode) Dungeon.level.playLevelMusic();
 			}
 		}
 
-		// 墨菲斯 Boss 层：场景与 UI 全部就绪后自动播放梦境剧场开场演出
-		// （梦雾 → 梦幕拉开 → 星海舞台/梦神显形 → 谢幕；无需玩家先移动，已开战存档会自动跳过）
+		// 墨菲斯 Boss 层：场景与 UI 全部就绪后自动播放梦魇开场
+		// （梦雾 → 古堡苏醒/群眼与血月 → 巨眼睁开/梦神降临 → 梦醒；无需玩家先移动，已开战存档会自动跳过）
 		if (Dungeon.level instanceof MorpheusBossLevel) {
 			((MorpheusBossLevel) Dungeon.level).ensureIntroForScene();
 		}
