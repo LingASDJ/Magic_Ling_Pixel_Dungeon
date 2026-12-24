@@ -38,6 +38,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.extra.PinkFox;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.zero.Gudazi;
 import com.shatteredpixel.shatteredpixeldungeon.items.Amulet;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass;
+import com.shatteredpixel.shatteredpixeldungeon.items.quest.ChrisGiftItem;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfUpgrade;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfAnmy;
 import com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition;
@@ -230,7 +231,7 @@ public class SewerLevel extends RegularLevel {
 				}
 			});
 		} else if(transition.type == LevelTransition.Type.SURFACE) {
-			if (hero.belongings.getItem(Amulet.class) == null) {
+			if (hero.belongings.getItem(Amulet.class) == null && hero.belongings.getItem(ChrisGiftItem.class) == null) {
 				Game.runOnRenderThread(new Callback() {
 					@Override
 					public void call() {

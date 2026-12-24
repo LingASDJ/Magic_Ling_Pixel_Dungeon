@@ -69,6 +69,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.PrismaticImage;
 import com.shatteredpixel.shatteredpixeldungeon.effects.FloatingText;
 import com.shatteredpixel.shatteredpixeldungeon.effects.IconFloatingText;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
+import com.shatteredpixel.shatteredpixeldungeon.effects.ChristmasBurst;
 import com.shatteredpixel.shatteredpixeldungeon.effects.StarAscension;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Transmuting;
 import com.shatteredpixel.shatteredpixeldungeon.effects.particles.ShadowParticle;
@@ -1593,6 +1594,13 @@ public abstract class Char extends Actor {
 			buff(StellarKill.class).detach();
 		}
 
+		// 雪夜猎礼：被 SpiritBow 击杀时彩纸爆炸
+		boolean christmasBurst = buff(ChristmasKill.class) != null
+				&& HeroSkins.hasSnowTrailFx(Dungeon.hero);
+		if (christmasBurst) {
+			buff(ChristmasKill.class).detach();
+		}
+
 		if (Dungeon.hero != null) {
 			RedBloodMoon.onUnitDeath(Dungeon.hero);
 		}
@@ -1617,9 +1625,11 @@ public abstract class Char extends Actor {
 				}
 			}
 
-			// 飞升特效叠加在死亡动画上：尸体在星空光柱里淡出消散
+			// 飞升/击杀特效叠加在死亡动画上
 			if (stellarAscension) {
 				StarAscension.play( sprite );
+			} else if (christmasBurst) {
+				ChristmasBurst.play( sprite );
 			}
 		}
 	}

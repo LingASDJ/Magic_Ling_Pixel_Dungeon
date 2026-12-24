@@ -33,7 +33,7 @@ public class PumkingBomber extends Mob {
         loot = Pasty.class;
         lootChance = 0.15f;
 
-        defenseSkill = Random.NormalIntRange(25,30);
+        defenseSkill = 35;
 
         EXP = 19;
 
@@ -59,7 +59,7 @@ public class PumkingBomber extends Mob {
 
     @Override
     public int attackSkill( Char target ) {
-        return 50;
+        return 35;
     }
 
     @Override

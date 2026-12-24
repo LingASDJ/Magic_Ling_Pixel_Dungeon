@@ -51,17 +51,20 @@ public class StarAscension extends Group {
 	 */
 	public static void play( CharSprite target ) {
 		if (target == null || target.parent == null) return;
-
-		StarAscension effect = new StarAscension( target );
-		target.parent.add( effect );
+		PointF center = target.center();
+		play( target.parent, center.x, center.y );
 	}
 
-	private StarAscension( CharSprite target ) {
-		this.target = target;
+	/** 在没有真实敌人的场景（如皮肤预览的模拟地牢）中按位置播放。 */
+	public static void play( Group parent, float x, float y ) {
+		if (parent == null) return;
+		parent.add( new StarAscension( null, x, y ) );
+	}
 
-		PointF center = target.center();
-		centerX = center.x;
-		centerY = center.y;
+	private StarAscension( CharSprite target, float x, float y ) {
+		this.target = target;
+		centerX = x;
+		centerY = y;
 
 		// 贴身星光：先围绕敌人，稍后向它汇聚
 		for (int i = 0; i < PARTICLE_COUNT; i++) {
