@@ -56,6 +56,7 @@ public class NimbleThief extends Mob {
 
         WANDERING = new Wandering();
         FLEEING = new Fleeing();
+        properties.add(Property.STORY);
     }
 
     /** 当前偷到的物品（投降时会掉出来） */

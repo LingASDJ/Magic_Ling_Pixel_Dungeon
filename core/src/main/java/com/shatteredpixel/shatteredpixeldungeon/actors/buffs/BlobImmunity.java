@@ -47,26 +47,27 @@ public class BlobImmunity extends FlavourBuff {
 
 	{
 		//all harmful blobs
+		immunities.add( AlcoholGas.class);
 		immunities.add( Blizzard.class );
 		immunities.add( ConfusionGas.class );
 		immunities.add( CorrosiveGas.class );
+		immunities.add( CrivusFruits.DiedBlobs.class );
 		immunities.add( Electricity.class );
+		immunities.add( ElectricalSmokeBlob.class );
 		immunities.add( Fire.class );
-		immunities.add( MagicalFireRoom.EternalFire.class );
 		immunities.add( Freezing.class );
 		immunities.add( Inferno.class );
+		immunities.add( MagicalFireRoom.EternalFire.class );
 		immunities.add( ParalyticGas.class );
 		immunities.add( Regrowth.class );
+		immunities.add( RotGas.class );
 		immunities.add( SmokeScreen.class );
 		immunities.add( StenchGas.class );
-		immunities.add( ElectricalSmokeBlob.class );
 		immunities.add( StormCloud.class );
+		immunities.add( Tengu.FireAbility.FireBlob.class);
 		immunities.add( ToxicGas.class );
 		immunities.add( VenomGas.class);
 		immunities.add( Web.class );
-		immunities.add( CrivusFruits.DiedBlobs.class );
-		immunities.add(Tengu.FireAbility.FireBlob.class);
-		immunities.add(AlcoholGas.class);
 	}
 
 }
