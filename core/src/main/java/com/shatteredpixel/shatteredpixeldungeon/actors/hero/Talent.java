@@ -1725,9 +1725,7 @@ public enum Talent {
 		if (magicPower != null) {
 			magicPower.getCountMagic(2 * recycle, false);
 		} else {
-			for (Artifact artifact : hero.belongings.getAllItems(Artifact.class)) {
-				artifact.charge(hero, recycle);
-			}
+			Buff.affect(hero, ArtifactRecharge.class).prolong(recycle);
 		}
 	}
 	/**

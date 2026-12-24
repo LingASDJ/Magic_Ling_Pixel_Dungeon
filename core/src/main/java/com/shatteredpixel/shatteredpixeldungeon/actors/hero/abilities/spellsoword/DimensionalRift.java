@@ -100,17 +100,17 @@ public class DimensionalRift extends ArmorAbility {
 
         Splash.at(hero.pos, 0x8A6BFF, 10);
 
+        Invisibility.dispel();
+        armor.charge -= chargeUse(hero);
+        armor.updateQuickslot();
+        hero.spendAndNext(Actor.TICK);
+
         int bubble = 1 + hero.pointsInTalent(Talent.CURVED_RIFT);
         //已有更长的气泡时不要把它覆盖成更短
         Swiftthistle.TimeBubble existing = hero.buff(Swiftthistle.TimeBubble.class);
         if (existing == null || existing.left() < bubble) {
             Buff.affect(hero, Swiftthistle.TimeBubble.class).reset(bubble);
         }
-
-        Invisibility.dispel();
-        armor.charge -= chargeUse(hero);
-        armor.updateQuickslot();
-        hero.spendAndNext(Actor.TICK);
     }
 
     private static boolean canRiftKnockBack(Char ch) {
