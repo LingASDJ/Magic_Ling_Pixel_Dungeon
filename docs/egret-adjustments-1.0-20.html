@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>1.0-20：白鹭调整 · 20测计划</title>
+<style>
+  :root {
+    --bg: #090d12;
+    --panel: #121a21;
+    --panel2: #0e141a;
+    --line: #22313d;
+    --text: #e9f2f5;
+    --muted: #93a8b5;
+    --teal: #37e3d0;
+    --teal-soft: rgba(55, 227, 208, .12);
+    --violet: #c8a8ff;
+    --red: #ff7b7b;
+    --gold: #ffd166;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background:
+      radial-gradient(1100px 520px at 85% -10%, rgba(55, 227, 208, .13), transparent 60%),
+      radial-gradient(800px 420px at -10% 15%, rgba(200, 168, 255, .10), transparent 65%),
+      var(--bg);
+    color: var(--text);
+    font-family: "Microsoft YaHei", "PingFang SC", "Noto Sans SC", system-ui, -apple-system, sans-serif;
+    line-height: 1.75;
+  }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 22px 72px; }
+  .hero { padding: 64px 0 28px; }
+  .eyebrow {
+    margin: 0 0 10px;
+    color: var(--teal);
+    letter-spacing: .16em;
+    font-size: 13px;
+    font-weight: 700;
+  }
+  h1 {
+    margin: 0;
+    font-size: clamp(34px, 6vw, 58px);
+    line-height: 1.1;
+    letter-spacing: .02em;
+  }
+  .subtitle { margin: 12px 0 0; color: var(--muted); font-size: 18px; }
+  .tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 22px; }
+  .tags span {
+    border: 1px solid rgba(55, 227, 208, .35);
+    background: var(--teal-soft);
+    color: #a9f4ec;
+    border-radius: 999px;
+    padding: 4px 12px;
+    font-size: 13px;
+  }
+
+  nav {
+    display: flex; flex-wrap: wrap; gap: 8px;
+    padding: 14px 0 6px;
+    border-top: 1px solid var(--line);
+    border-bottom: 1px solid var(--line);
+    margin: 8px 0 30px;
+  }
+  nav a {
+    color: var(--muted);
+    text-decoration: none;
+    font-size: 13px;
+    padding: 4px 10px;
+    border-radius: 7px;
+    border: 1px solid transparent;
+  }
+  nav a:hover { color: var(--teal); border-color: var(--line); background: var(--panel2); }
+
+  h2 {
+    margin: 44px 0 16px;
+    font-size: 23px;
+    display: flex; align-items: center; gap: 10px;
+  }
+  h2::before {
+    content: "";
+    width: 5px; height: 22px;
+    border-radius: 3px;
+    background: linear-gradient(180deg, var(--teal), var(--violet));
+    display: inline-block;
+  }
+  h3 { margin: 0 0 10px; font-size: 17px; }
+  p { margin: 8px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 6px 0; }
+  code {
+    font-family: Consolas, "SFMono-Regular", Menlo, monospace;
+    font-size: .9em;
+    color: #b5f2ec;
+    background: rgba(55, 227, 208, .08);
+    border: 1px solid rgba(55, 227, 208, .14);
+    border-radius: 5px;
+    padding: 1px 5px;
+  }
+  .lead {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 18px 20px;
+    color: #c8d8df;
+  }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(310px, 1fr)); gap: 14px; }
+  .card {
+    position: relative;
+    background: linear-gradient(180deg, var(--panel), var(--panel2));
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 18px 18px 16px;
+    overflow: hidden;
+  }
+  .card::before {
+    content: ""; position: absolute; inset: 0 0 auto 0; height: 2px;
+    background: linear-gradient(90deg, var(--teal), transparent 72%);
+  }
+  .num {
+    display: inline-block;
+    color: var(--teal);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: .12em;
+    margin-bottom: 8px;
+  }
+  .card ul { padding-left: 18px; color: #c2d2da; }
+  .card.highlight::before { background: linear-gradient(90deg, var(--violet), transparent 72%); }
+  .card.highlight .num { color: var(--violet); }
+
+  .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 14px; }
+  table { width: 100%; border-collapse: collapse; min-width: 640px; background: var(--panel2); }
+  th, td { padding: 12px 15px; text-align: left; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--teal); font-size: 13px; letter-spacing: .05em; background: rgba(55, 227, 208, .06); }
+  tr:last-child td { border-bottom: 0; }
+  td { color: #c6d6de; font-size: 14px; }
+  .chip {
+    display: inline-block; padding: 1px 8px; border-radius: 6px;
+    font-size: 12px; white-space: nowrap;
+    border: 1px solid var(--line); color: var(--muted);
+  }
+  .chip.teal { color: var(--teal); border-color: rgba(55, 227, 208, .35); }
+  .chip.violet { color: var(--violet); border-color: rgba(200, 168, 255, .35); }
+  .chip.red { color: var(--red); border-color: rgba(255, 123, 123, .35); }
+
+  .note {
+    border-left: 3px solid var(--gold);
+    background: rgba(255, 209, 102, .06);
+    padding: 12px 16px;
+    border-radius: 0 10px 10px 0;
+    color: #d9d3bd;
+    margin: 16px 0;
+  }
+  .checklist { list-style: none; padding: 0; }
+  .checklist li {
+    display: flex; gap: 12px; align-items: flex-start;
+    background: var(--panel2);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    padding: 11px 14px;
+    margin: 8px 0;
+    color: #c7d7df;
+  }
+  .checklist input {
+    margin-top: 5px; width: 17px; height: 17px;
+    accent-color: var(--teal); flex: 0 0 auto; cursor: pointer;
+  }
+  .checklist label { cursor: pointer; }
+  .files { columns: 2; column-gap: 28px; color: var(--muted); font-size: 13.5px; }
+  .files li { break-inside: avoid; }
+  footer {
+    margin-top: 48px; padding-top: 18px;
+    border-top: 1px solid var(--line);
+    color: #6f838f; font-size: 13px;
+    display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  }
+  a { color: var(--teal); }
+  @media (max-width: 640px) {
+    .hero { padding-top: 36px; }
+    .files { columns: 1; }
+  }
+  @media print {
+    body { background: #fff; color: #111; }
+    .card, .lead, .table-wrap, .checklist li { background: #fff; border-color: #bbb; color: #111; }
+    h1, h2, .eyebrow, th { color: #000; }
+    nav { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="hero">
+    <p class="eyebrow">MAGIC LING PIXEL DUNGEON · 1.0-20</p>
+    <h1>白鹭调整</h1>
+    <p class="subtitle">20测计划 · 改动汇总与测试要点</p>
+    <div class="tags">
+      <span>三圣祝福之礼</span>
+      <span>黎明颠倒之辉</span>
+      <span>额外麻痹韧性</span>
+      <span>Buff 显示</span>
+      <span>换位修复</span>
+      <span>读档稳定性</span>
+    </div>
+  </header>
+
+  <nav>
+    <a href="#overview">总览</a>
+    <a href="#mechanics">机制调整</a>
+    <a href="#buffs">Buff 显示</a>
+    <a href="#position">位置与换位</a>
+    <a href="#fixes">稳定性修复</a>
+    <a href="#checklist">20测清单</a>
+    <a href="#notes">设计口径</a>
+  </nav>
+
+  <main>
+    <section id="overview">
+      <h2>本轮改动总览</h2>
+      <div class="lead">
+        本轮围绕白鹭的<strong>三圣祝福之礼</strong>、<strong>黎明颠倒之辉</strong>、麻痹与禁疗状态、
+        主动技能随机顺序以及换位/读档稳定性进行了调整。目标是在不改变基础数值框架的前提下，
+        让三圣球机制更有反馈、连续控制不再过于稳定，并修复白鹭与玩家叠在同一格的问题。
+      </div>
+    </section>
+
+    <section id="mechanics">
+      <h2>机制调整</h2>
+      <div class="grid">
+        <article class="card">
+          <span class="num">01 / 三圣全破</span>
+          <h3>禁疗、打断与反抗</h3>
+          <ul>
+            <li>三个圣光球都被对应方式击破后，白鹭进入 <strong>6 回合禁疗</strong>，期间所有回血手段失效（包括被动回血与黎明吸血）。</li>
+            <li>立即<strong>打断当前所有施法</strong>，清除三圣球。</li>
+            <li>进入 <strong>三圣麻痹 3 回合</strong>，期间无法行动、不会触发主动技能。</li>
+            <li>原有的 5% 真实伤害保留。</li>
+          </ul>
+        </article>
+
+        <article class="card">
+          <span class="num">02 / 击破反馈</span>
+          <h3>每个球延长 2 回合</h3>
+          <ul>
+            <li>击破任意一个圣光球，当前施法延长 <strong>2 回合</strong>。</li>
+            <li>非施法召出路径则把圣光球存续时间延长 <strong>2 回合</strong>。</li>
+            <li>降低了击破节奏的要求，给玩家更稳定的拆球窗口。</li>
+          </ul>
+        </article>
+
+        <article class="card highlight">
+          <span class="num">03 / 麻痹反击边界</span>
+          <h3>三圣麻痹不触发反击</h3>
+          <ul>
+            <li>由三圣全破导致的麻痹，即使玩家在麻痹期间攻击，也不会触发“麻痹反击”。</li>
+            <li>普通麻痹来源仍保留原有麻痹反击逻辑，使用独立冷却。</li>
+          </ul>
+        </article>
+
+        <article class="card highlight">
+          <span class="num">04 / 麻痹控制</span>
+          <h3>不触发技能与额外麻痹韧性</h3>
+          <ul>
+            <li>被麻痹时不会触发任何主动技能，也不会触发“决绝告死之嫁”的施法；麻痹施加瞬间打断当前施法。</li>
+            <li>连续受到或刷新麻痹时叠加 1 层<strong>额外麻痹韧性</strong>，每层使后续麻痹持续时间缩短 10%。</li>
+            <li>累计 10 层后完全抵抗新的麻痹；不处于麻痹状态时每 3 回合衰减 1 层。</li>
+            <li>只影响麻痹，不影响白鹭原有的 <strong>50% 基础韧性（受伤减半）</strong>。</li>
+          </ul>
+        </article>
+
+        <article class="card">
+          <span class="num">05 / 实验功能</span>
+          <h3>主动技能 Shuffle</h3>
+          <ul>
+            <li>每回合打乱主动技能的尝试顺序：抵抗敌厄之拒、纯白擢升之赐、黎明颠倒之辉。</li>
+            <li>避免技能释放顺序过于固定和公式化。</li>
+            <li>纯白擢升之赐目前仍处于关闭状态（<code>ASCEND_ENABLED = false</code>）。</li>
+          </ul>
+        </article>
+
+        <article class="card">
+          <span class="num">06 / 三圣导航</span>
+          <h3>玩家始终位于红球附近</h3>
+          <ul>
+            <li>三圣球生成时，会以实际生成的<strong>红球</strong>（需要近战击破）为中心，确保玩家位于半径 2 内。</li>
+            <li>优先选择与红球相邻的安全空格；不足时再选距离 2 的格子。</li>
+            <li>传送前会取消玩家身上待处理的击退，避免随后被“抵抗敌厄之拒”推离。</li>
+            <li>如果玩家已经在红球半径 2 内，则不再额外挪动。</li>
+          </ul>
+        </article>
+      </div>
+    </section>
+
+    <section id="buffs">
+      <h2>Buff 显示</h2>
+      <p>白鹭血条下方现在会显示以下新增状态，便于玩家实时判断机制状态：</p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Buff</th><th>显示</th><th>说明</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><span class="chip teal">额外麻痹韧性</span></td>
+              <td>百分比层数，例如 <code>10%</code>、<code>30%</code></td>
+              <td>每层缩短后续麻痹持续时间 10%；连续麻痹叠加，10 层后免疫新的麻痹；不处于麻痹时每 3 回合衰减 10%。不影响基础韧性。</td>
+            </tr>
+            <tr>
+              <td><span class="chip red">禁疗</span></td>
+              <td>剩余回合数</td>
+              <td>由三圣全破触发，期间无法回复生命。</td>
+            </tr>
+            <tr>
+              <td><span class="chip violet">三圣麻痹</span></td>
+              <td>剩余回合数</td>
+              <td>由三圣全破引发的内部麻痹，无法行动且不会触发麻痹反击。</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="note">Buff 图标会随层数/剩余回合自动刷新，状态结束后自动移除。</p>
+    </section>
+
+    <section id="position">
+      <h2>位置与换位规则</h2>
+      <ul>
+        <li><strong>开场回王座：</strong>白鹭回王座只移动自己，不与玩家换位；王座被玩家占住时就近选择安全空格，不会叠到玩家所在格。</li>
+        <li><strong>第一次三圣：</strong>第一次成功召出三圣球时，白鹭不执行与玩家的换位，只原地施法；之后的三圣恢复原有换位逻辑。</li>
+        <li><strong>三圣生成后：</strong>无论是否换位，玩家都会被定位到红球为中心的半径 2 内（若原本已在范围内则只取消待处理击退）。</li>
+        <li><strong>换位本身：</strong>改为原子换位，先同时写入双方坐标，再刷新精灵与格子效果，避免分步传送留下重叠或半换位状态。</li>
+      </ul>
+    </section>
+
+    <section id="fixes">
+      <h2>稳定性修复</h2>
+      <div class="grid">
+        <article class="card">
+          <span class="num">FIX 01</span>
+          <h3>换位与击退冲突</h3>
+          <ul>
+            <li>白鹭换位前会取消双方尚未播放的 <code>Pushing</code>。</li>
+            <li>修复“抵抗敌厄之拒先推玩家、随后立刻换位”时，玩家精灵从旧格飞出再弹回的问题。</li>
+            <li>换位后增加重叠兜底：若极端情况下仍在同一格，会立即把白鹭移到附近空格并放弃本次施法。</li>
+          </ul>
+        </article>
+        <article class="card">
+          <span class="num">FIX 02</span>
+          <h3>读档空指针</h3>
+          <ul>
+            <li>白鹭 Boss 层读档时，等待 <code>GameScene</code> 与英雄精灵创建完成后再恢复 Boss 战流程。</li>
+            <li>修复读档瞬间调用 <code>Dungeon.hero.ready()</code> 时 <code>sprite</code> 为空导致的崩溃。</li>
+            <li>开场生成、回王座、直接开战和对话恢复路径均增加了场景就绪检查。</li>
+          </ul>
+        </article>
+      </div>
+    </section>
+
+    <section id="checklist">
+      <h2>20测测试清单</h2>
+      <ol class="checklist">
+        <li><input id="c1" type="checkbox"><label for="c1">开场白鹭回王座时，玩家站在王座格：白鹭落到附近空格，不换位、不重叠，随后战斗正常开始。</label></li>
+        <li><input id="c2" type="checkbox"><label for="c2">第一次三圣：白鹭不换位，三圣生成后玩家位于红球半径 2 内。</label></li>
+        <li><input id="c3" type="checkbox"><label for="c3">第二次及之后的三圣：白鹭仍会换位，且生成后玩家同样位于红球半径 2 内。</label></li>
+        <li><input id="c4" type="checkbox"><label for="c4">击破单个圣光球后，当前施法或圣光球存续时间延长 2 回合。</label></li>
+        <li><input id="c5" type="checkbox"><label for="c5">三球全破后：6 回合禁疗生效，被动回血与黎明吸血都不能回血；施法被打断；进入 3 回合三圣麻痹。</label></li>
+        <li><input id="c6" type="checkbox"><label for="c6">三圣麻痹期间受击不触发麻痹反击；普通麻痹来源仍能触发麻痹反击。</label></li>
+        <li><input id="c7" type="checkbox"><label for="c7">被麻痹期间不触发主动技能与告死之嫁施法；麻痹施加时当前施法立即中断。</label></li>
+        <li><input id="c8" type="checkbox"><label for="c8">连续麻痹时额外麻痹韧性逐层叠加并显示百分比；10 层后新的麻痹被抵抗；不麻痹每 3 回合下降 10%。</label></li>
+        <li><input id="c9" type="checkbox"><label for="c9">血条下方能看到“额外麻痹韧性”“禁疗”“三圣麻痹”Buff，状态结束后自动消失。</label></li>
+        <li><input id="c10" type="checkbox"><label for="c10">主动技能顺序会随机变化，“抵抗敌厄之拒”与“黎明颠倒之辉”的先后不再固定。</label></li>
+        <li><input id="c11" type="checkbox"><label for="c11">抵抗敌厄之拒后立刻进入三圣：玩家不会从白鹭所在格飞出又弹回，也不会与白鹭重叠。</label></li>
+        <li><input id="c12" type="checkbox"><label for="c12">在白鹭战斗中退出菜单读档：不崩溃、Boss 战正常恢复、玩家可以行动。</label></li>
+        <li><input id="c13" type="checkbox"><label for="c13">红/绿/蓝球仍分别只能由近战/投掷/法杖击破，其他来源无效。</label></li>
+      </ol>
+    </section>
+
+    <section id="notes">
+      <h2>设计口径</h2>
+      <ul>
+        <li>基础韧性（受伤减免 50%）与额外麻痹韧性相互独立；额外麻痹韧性的叠加与衰减不会改动基础减伤。</li>
+        <li>三圣自身的麻痹不会直接叠加额外麻痹韧性，但会暂停其“不麻痹时每 3 回合衰减”的计时。</li>
+        <li>第一次三圣的“不换位”标记会随存档保存，读档后不会重新变成第一次。</li>
+        <li>红球定位以实际生成的红球位置为准，兼容绝命头目模式下的颜色随机。</li>
+        <li>玩家已在红球半径 2 内时不额外传送，只取消待处理的击退。</li>
+        <li>主动技能 Shuffle 为实验功能；纯白擢升之赐仍关闭。</li>
+      </ul>
+    </section>
+
+    <section id="files">
+      <h2>涉及文件</h2>
+      <ul class="files">
+        <li><code>core/src/main/java/com/shatteredpixel/shatteredpixeldungeon/actors/mobs/bosses/tumulus/Egret.java</code></li>
+        <li><code>core/src/main/java/com/shatteredpixel/shatteredpixeldungeon/effects/Pushing.java</code></li>
+        <li><code>core/src/main/java/com/shatteredpixel/shatteredpixeldungeon/levels/tomb/PalePalaceBossLevel.java</code></li>
+        <li><code>core/src/main/assets/messages/actors/actors.properties</code></li>
+      </ul>
+    </section>
+  </main>
+
+  <footer>
+    <span>Magic Ling Pixel Dungeon · 1.0-20</span>
+    <span>白鹭调整 · 20测计划</span>
+  </footer>
+</div>
+</body>
+</html>
