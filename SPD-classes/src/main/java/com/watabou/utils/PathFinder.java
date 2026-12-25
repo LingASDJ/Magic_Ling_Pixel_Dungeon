@@ -65,7 +65,20 @@ public class PathFinder {
 
     public static int[] NEIGHBOURS49;
 
-    public static void setMapSize( int width, int height ) {
+    /**
+     * 全局数组是否与本次寻路使用的 passable 尺寸一致。
+     * 联机中后台读取离层层档会调用 Level.setSize；若它改动了全局 PathFinder，
+     * 正在活动层寻路的角色就会拿到“别的层”的数组尺寸并越界。
+     */
+    private static boolean validMap( boolean[] passable ) {
+        return passable != null && size > 0
+                && passable.length == size
+                && distance != null && distance.length == size
+                && queue != null && queue.length == size
+                && maxVal != null && maxVal.length == size;
+    }
+
+    public static synchronized void setMapSize( int width, int height ) {
 
         PathFinder.width = width;
         PathFinder.size = width * height;
@@ -79,6 +92,8 @@ public class PathFinder {
         Arrays.fill(maxVal, Integer.MAX_VALUE);
 
         dir = new int[]{-1, +1, -width, +width, -width-1, -width+1, +width-1, +width+1};
+
+        // 以下列表存储了在这一层中各个方位的偏置值，以下方位分别是：左上、左、左下、上、下、右上、右、右下
         dirLR = new int[]{-1-width, -1, -1+width, -width, +width, +1-width, +1, +1+width};
 
         NEIGHBOURS1 = new int[]{-width};
@@ -147,7 +162,58 @@ public class PathFinder {
         };
     }
 
-    public static Path find( int from, int to, boolean[] passable ) {
+    /**
+     * 执行 body 期间保留调用前的 PathFinder 全局状态，结束后恢复。
+     * 反序列化层档会调用 Level.setSize → PathFinder.setMapSize；若该层只是
+     * 离层/后台层档，不能把活动层的寻路尺寸改掉（否则正在寻路的角色会越界）。
+     * 整个区间持有 PathFinder 锁，其他线程的寻路调用会等待。
+     */
+    public static synchronized <T> T preserveMapState( java.util.function.Supplier<T> body ) {
+        int oldWidth = width;
+        int oldSize = size;
+        int[] oldDistance = distance;
+        int[] oldMaxVal = maxVal;
+        boolean[] oldGoals = goals;
+        int[] oldQueue = queue;
+        boolean[] oldQueued = queued;
+        int[] oldDir = dir;
+        int[] oldDirLR = dirLR;
+        int[] oldN1 = NEIGHBOURS1, oldN4 = NEIGHBOURS4, oldN8 = NEIGHBOURS8,
+                oldN9 = NEIGHBOURS9, oldN13 = NEIGHBOURS13, oldN13_4 = NEIGHBOURS13_4,
+                oldN5 = NEIGHBOURS5, oldCross = CROSS, oldCross7 = CROSS_7x7,
+                oldC4 = CIRCLE4, oldC8 = CIRCLE8, oldC7 = CIRCLE7, oldN49 = NEIGHBOURS49;
+
+        try {
+            return body.get();
+        } finally {
+            if (oldSize > 0) {
+                width = oldWidth;
+                size = oldSize;
+                distance = oldDistance;
+                maxVal = oldMaxVal;
+                goals = oldGoals;
+                queue = oldQueue;
+                queued = oldQueued;
+                dir = oldDir;
+                dirLR = oldDirLR;
+                NEIGHBOURS1 = oldN1;
+                NEIGHBOURS4 = oldN4;
+                NEIGHBOURS8 = oldN8;
+                NEIGHBOURS9 = oldN9;
+                NEIGHBOURS13 = oldN13;
+                NEIGHBOURS13_4 = oldN13_4;
+                NEIGHBOURS5 = oldN5;
+                CROSS = oldCross;
+                CROSS_7x7 = oldCross7;
+                CIRCLE4 = oldC4;
+                CIRCLE8 = oldC8;
+                CIRCLE7 = oldC7;
+                NEIGHBOURS49 = oldN49;
+            }
+        }
+    }
+
+    public static synchronized Path find( int from, int to, boolean[] passable ) {
 
         if (!buildDistanceMap( from, to, passable )) {
             return null;
@@ -182,7 +248,7 @@ public class PathFinder {
         return result;
     }
 
-    public static int getStep( int from, int to, boolean[] passable ) {
+    public static synchronized int getStep( int from, int to, boolean[] passable ) {
 
         if (!buildDistanceMap( from, to, passable )) {
             return -1;
@@ -205,7 +271,7 @@ public class PathFinder {
         return best;
     }
 
-    public static int getStepBack( int cur, int from, int lookahead, boolean[] passable, boolean canApproachFromPos ) {
+    public static synchronized int getStepBack( int cur, int from, int lookahead, boolean[] passable, boolean canApproachFromPos ) {
 
         int d = buildEscapeDistanceMap( cur, from, lookahead, passable );
         if (d == 0) return -1;
@@ -277,7 +343,11 @@ public class PathFinder {
         return mins;
     }
 
-    private static boolean buildDistanceMap( int from, int to, boolean[] passable ) {
+    private static synchronized boolean buildDistanceMap( int from, int to, boolean[] passable ) {
+
+        if (!validMap( passable ) || from < 0 || from >= size || to < 0 || to >= size ) {
+            return false;
+        }
 
         if (from == to) {
             return false;
@@ -321,7 +391,11 @@ public class PathFinder {
         return pathFound;
     }
 
-    public static void buildDistanceMap( int to, boolean[] passable, int limit ) {
+    public static synchronized void buildDistanceMap( int to, boolean[] passable, int limit ) {
+
+        if (!validMap( passable ) || to < 0 || to >= size ) {
+            return;
+        }
 
         System.arraycopy(maxVal, 0, distance, 0, maxVal.length);
 
@@ -357,7 +431,12 @@ public class PathFinder {
         }
     }
 
-    private static boolean buildDistanceMap( int from, boolean[] to, boolean[] passable ) {
+    private static synchronized boolean buildDistanceMap( int from, boolean[] to, boolean[] passable ) {
+
+        if (to == null || !validMap( passable ) || from < 0 || from >= size
+                || to.length != size ) {
+            return false;
+        }
 
         if (to[from]) {
             return false;
@@ -407,7 +486,11 @@ public class PathFinder {
 
     //the lookahead is the target number of cells to retreat toward from our current position's
     // distance from the position we are escaping from. Returns the highest found distance, up to the lookahead
-    private static int buildEscapeDistanceMap( int cur, int from, int lookAhead, boolean[] passable ) {
+    private static synchronized int buildEscapeDistanceMap( int cur, int from, int lookAhead, boolean[] passable ) {
+
+        if (!validMap( passable ) || cur < 0 || cur >= size || from < 0 || from >= size ) {
+            return 0;
+        }
 
         System.arraycopy(maxVal, 0, distance, 0, maxVal.length);
 
@@ -455,34 +538,50 @@ public class PathFinder {
         return dist;
     }
 
-    public static void buildDistanceMap( int to, boolean[] passable ) {
+    // 牢的地图在代码里不是二维的而是一维的，地图本质上是一个大的矩形，矩形的横边长记为宽度，牢是将二维地图映射到一维上然后利用一维数组进行计算的
+    public static synchronized void buildDistanceMap( int to, boolean[] passable ) {
+
+        if (!validMap( passable ) || to < 0 || to >= size ) {
+            return;
+        }
 
         System.arraycopy(maxVal, 0, distance, 0, maxVal.length);
 
+        // head表示队列首的索引、tail表示队列尾的索引
         int head = 0;
         int tail = 0;
-
-        // Add to queue
+        // 加入目标位置到队列尾
         queue[tail++] = to;
+        // 先设置到目标位置的距离为0，这也就意味着目标位置是我们的出发位置，distance是记录到每点的距离的距离表
         distance[to] = 0;
-
         while (head < tail) {
-
-            // Remove from queue
+            // 从搜索队列里取一个待搜索位点（该位点本身的距离是已知的，但是它的毗邻可能是未知的），
+            // head++也就意味着该点（队列里第head个）不会再被选择了，也就是弹出了
             int step = queue[head++];
+            // 把当前位点的距离再加1，这就是毗邻未搜索位点的距离了
             int nextDistance = distance[step] + 1;
-
+            // 对地图宽度取模得到的就是列序或者说纵坐标（最左上记为（0，0））
+            // 如果当前纵坐标为0，则start置3，否则为0，
+            // 从后文可以看到置3也就是不检索以当前格为中心的左边一列毗邻（当前格的左上一格、正左一格、左下一格）
+            // 注：这里的毗邻指的是周围一圈，而不是曼哈顿距离最小格
+            // 曼哈顿距离最小格指的是直接相连的格子，曼哈顿距离描述的是离散点阵间的距离，比如正左一格的曼哈顿距离为1，左上一格则为2
             int start = (step % width == 0 ? 3 : 0);
+            // 如果当前纵坐标为地图宽度-1，则end置3，否则为0，
+            // 从后文可以看到置3也就是不检索以当前格为中心的右边一列毗邻（当前格的右上一格、正右一格、右下一格）
             int end   = ((step+1) % width == 0 ? 3 : 0);
+            // 遍历周围8格，dirLR的定义见PathFinder.java的public static void setMapSize( int width, int height )开头处
             for (int i = start; i < dirLR.length - end; i++) {
-
+                // n代表当前格某个方向上的毗邻一格
                 int n = step + dirLR[i];
+                // 0一般是最左上格，size一般是最右下格，两者一般是超出可达范围地图的，这里同时也是为了防数组越界
+                // passable一般是记录地格是否是可达地格的布尔值表，其索引对应映射到地图上
+                // 这里的意思是地图内上一点n，若n可达且既有距离表中记录的到达n的距离大于目前累计的距离，则更新距离表
                 if (n >= 0 && n < size && passable[n] && (distance[n] > nextDistance)) {
-                    // Add to queue
+                    // 将该点记录进搜索队列，这意味着它已经被记录过距离了，之后要检查它的毗邻
                     queue[tail++] = n;
+                    // 该点的距离就是nextDistance
                     distance[n] = nextDistance;
                 }
-
             }
         }
     }

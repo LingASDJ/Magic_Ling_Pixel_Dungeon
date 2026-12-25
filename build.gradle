@@ -24,8 +24,8 @@ allprojects {
         appName = 'Magic Ling Pixel Dungeon'
         appPackageName = 'com.ansdomagiclingpixeldungeon.ling'
 
-        appVersionCode = 2026121300
-        appVersionName = '0.9.9.5'
+        appVersionCode = 2026122500
+        appVersionName = '0.9.9.6'
 
         appJavaCompatibility = JavaVersion.VERSION_11
 
