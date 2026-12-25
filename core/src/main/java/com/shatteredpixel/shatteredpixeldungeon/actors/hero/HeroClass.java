@@ -289,8 +289,6 @@ public enum HeroClass {
 
 			new ScrollOfGolems().collect();
 
-			new Amulet().collect();
-
 			new PotionBandolier().collect();
 			Dungeon.LimitedDrops.POTION_BANDOLIER.dropped();
 			new ScrollHolder().collect();
@@ -337,7 +335,7 @@ public enum HeroClass {
 			Dungeon.gold = 600000000;
 			hero.STR = 30;
 			hero.lvl = 30;
-			hero.HP= hero.HT = 325114514;
+			hero.HP= hero.HT = 120;
 			hero.exp=-1;
 			if(DeviceCompat.isMidTest() || DeviceCompat.isMDP() || DeviceCompat.isDesktop_Dev()){
 				//SPDSettings.iceTestCoin(20260000);
