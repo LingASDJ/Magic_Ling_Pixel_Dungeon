@@ -53,7 +53,9 @@ import com.shatteredpixel.shatteredpixeldungeon.sprites.ATRISprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.AoReadyDragonSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ArchettoSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.BloodsSwarmSprite;
+import com.shatteredpixel.shatteredpixeldungeon.sprites.ButcherSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.CharSprite;
+import com.shatteredpixel.shatteredpixeldungeon.sprites.ChocoSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ClearElemtGuardGirlSprites;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.CrabSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.CrivusStarFruitsSprite;
@@ -106,6 +108,7 @@ import java.util.ArrayList;
 public class vm0_9_X_Changes {
 
     public static void addAllChanges(ArrayList<ChangeInfo> changeInfos) {
+        add_V0996_Changes(changeInfos);
         add_V0990_Changes(changeInfos);
         add_V0980_Changes(changeInfos);
         add_V0970_Changes(changeInfos);
@@ -124,8 +127,9 @@ public class vm0_9_X_Changes {
         add_V0900_Changes(changeInfos);
     }
 
-    public static void add_V0990_Changes(ArrayList<ChangeInfo> changeInfos ) {
-        ChangeInfo changes = new ChangeInfo("12.25-失落古墓-V1.0.0", true,"");
+    public static void add_V0996_Changes(ArrayList<ChangeInfo> changeInfos ) {
+
+        ChangeInfo changes = new ChangeInfo("敬请期待-失落古墓-V1.0.0", true,"");
         changes.hardlight(0xCCCCCC);
         changeInfos.add(changes);
 
@@ -149,7 +153,60 @@ public class vm0_9_X_Changes {
         changes.addButton(new ChangeButton(Icons.get(Icons.AUDIO), "全新配乐",
                 "整个失落古墓篇章拥有全新音乐，烘托地底古墓孤寂阴森的探索氛围。"));
 
-        changes = new ChangeInfo("v0.9.9.0", true, "");
+        changes = new ChangeInfo("v0.9.9.6", true, "");
+        changes.hardlight(Window.TITLE_COLOR);
+        changeInfos.add(changes);
+
+        changes = new ChangeInfo(Messages.get(ChangesScene.class, "new"), false, null);
+        changes.hardlight(Window.TITLE_COLOR);
+        changeInfos.add(changes);
+
+        Image img = new Image(Assets.Sprites.XMAS);
+        img.frame(0, 0, 26, 21);
+        img.scale.set(0.8f);
+        changes.addButton(new ChangeButton(img, "新皮肤：雪夜猎礼",
+                "圣诞夜的密林落了雪，松枝间亮着暖灯，远处有铃音轻轻响。精灵女猎手换上绯红冬装，戴上鹿角头饰，金发蓝眸映着雪光与灯火。今晚她收起猎手的警觉，只在星光和雪色里，安静地过自己的圣诞夜。\n\n" +
+                        "获得方式：完成Choco的特定任务，限时活动，活动结束后将在下个版本以_1225_钴币常驻"));
+
+        changes.addButton(new ChangeButton(new ChocoSprite(), "Choco 限时委托",
+                "完成Choco的限时任务，获得特殊服装。"));
+
+        MorpheusSprite mp = new MorpheusSprite();
+        mp.scale.set(PixelScene.align(0.6f));
+        changes.addButton(new ChangeButton(mp, "墨菲斯登场演出",
+                "重做古堡二结局墨菲斯登场,台本与标题演出。\n\n" +
+                        "优化 Boss 战开场与流程的稳定性。"));
+
+        changes = new ChangeInfo(Messages.get(ChangesScene.class, "changes"), false, null);
+        changes.hardlight(CharSprite.WARNING);
+        changeInfos.add(changes);
+
+        changes.addButton(new ChangeButton(Icons.get(Icons.DISPLAY), "对话与界面优化",
+                "_-_ 多分支对话统一接口：选择项直接在对话框内显示，选择期间不会误关对话\n" +
+                        "_-_ 查种器退出按钮与返回逻辑修复\n" +
+                        "_-_ 新增双形态皮肤控制器"));
+
+        changes.addButton(new ChangeButton(new ButcherSprite(), "古堡怪物数据优化",
+                "之前的古堡怪物闪避和命中数值有点异常，现在全部修正：\n" +
+                        "- 见习魔女-命中： 40，闪避： 20\n" +
+                        "- 电锯狂人-命中： 35，闪避： 25\n" +
+                        "- 姜饼人-命中： 30，闪避： 30\n" +
+                        "- 残梦魔偶-命中： 32，闪避： 28\n" +
+                        "- 南瓜姜饼人-命中： 35，闪避： 35\n" +
+                        "- 吸血鬼-命中： 29，闪避： 36"));
+
+        changes.addButton(new ChangeButton(new Image(Assets.Sprites.SPINNER, 144, 0, 16, 16), Messages.get(ChangesScene.class, "bugfixes"),
+                "V0.9.9.6：\n\n" +
+                        "_-_ 修复背包循环引用导致的无限卡死问题\n" +
+                        "_-_ 修复拟态王被牧笛重击等高额伤害跳过阶段直接击杀的问题\n" +
+                        "_-_ 修复污泥浸染 效果 叠加后图标过长的问题\n" +
+                        "_-_ 修复查种器退出按钮被上层窗口遮挡及种子分析弹窗关闭后的空指针崩溃\n" +
+                        "_-_ 修复墨菲厄斯 Boss 战斗/开场/NPC 交互的多处空指针与状态防护缺失\n" +
+                        "_-_ 修复墨菲厄斯 开场在场景切换后可能结束的异常"));
+    }
+
+    public static void add_V0990_Changes(ArrayList<ChangeInfo> changeInfos ) {
+        ChangeInfo changes = new ChangeInfo("v0.9.9.0-5", true, "");
         changes.hardlight(Window.TITLE_COLOR);
         changeInfos.add(changes);
 
@@ -226,11 +283,6 @@ public class vm0_9_X_Changes {
                 "武技：蓄势。\n" +
                         "消耗1点充能立刻获取33层蓄力，并且下一次攻击可以额外跳跃至多（1+0.2*等级）格。")));
 
-        Image img = new Image(Assets.Sprites.GALAXYLINK);
-        img.frame(0, 0, 26, 17);
-        img.scale.set(0.8f);
-        changes.addButton(new ChangeButton(img, ("新皮肤：群星契约"),
-                ("万千位面，时序分支无数。其中一线，她卜观群星。星宇间迷途之人茫茫，她以圣女祝福，引渡灵魂，指引归处。\n\n获得方式：在0层皮肤商人处购买，售价5000钴币，之前购买过 颐莲梅錵 三皮的，也会自动免费升级。")));
 
         changes.addButton(new ChangeButton(Icons.get(Icons.LIBGDX), ("LibGDX Shader 着色器"),
                 ("现在魔绫支持 Shader 渲染，这代表今后将会有更多的效果可以制作，例如画面扭曲，画面撕裂等高级渲染效果。")));
@@ -238,6 +290,12 @@ public class vm0_9_X_Changes {
         changes = new ChangeInfo(Messages.get(ChangesScene.class, "changes"), false, null);
         changes.hardlight(CharSprite.WARNING);
         changeInfos.add(changes);
+
+        Image img = new Image(Assets.Sprites.GALAXYLINK);
+        img.frame(0, 0, 26, 17);
+        img.scale.set(0.8f);
+        changes.addButton(new ChangeButton(img, ("新皮肤：群星契约"),
+                ("万千位面，时序分支无数。其中一线，她卜观群星。星宇间迷途之人茫茫，她以圣女祝福，引渡灵魂，指引归处。\n\n获得方式：在0层皮肤商人处购买，售价5000钴币，之前购买过 颐莲梅錵 三皮的，也会自动免费升级。")));
 
         changes.addButton(new ChangeButton(Icons.get(Icons.PREFS), ("杂项优化"),
                 ("_-_ 物品界面现在在超出高度后可以滚动\n" +

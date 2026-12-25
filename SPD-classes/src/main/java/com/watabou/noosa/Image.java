@@ -73,20 +73,12 @@ public class Image extends Visual {
 	
 	public void frame( RectF frame ) {
 		this.frame = frame;
-
-		float newWidth = frame.width() * texture.width;
-		float newHeight = frame.height() * texture.height;
-		// 同一尺寸的逐帧动画只更新 UV，不重复写顶点位置；
-		// 避免 UV 浮点误差在同一尺寸帧之间制造亚像素级宽高抖动。
-		boolean sizeChanged = Math.abs( width - newWidth ) > 0.0001f
-				|| Math.abs( height - newHeight ) > 0.0001f;
-		width = newWidth;
-		height = newHeight;
+		
+		width = frame.width() * texture.width;
+		height = frame.height() * texture.height;
 		
 		updateFrame();
-		if (sizeChanged) {
-			updateVertices();
-		}
+		updateVertices();
 	}
 	
 	public void frame( int left, int top, int width, int height ) {
