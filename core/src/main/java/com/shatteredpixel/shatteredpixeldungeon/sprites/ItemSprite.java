@@ -28,6 +28,7 @@ import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
 import com.shatteredpixel.shatteredpixeldungeon.items.Gold;
 import com.shatteredpixel.shatteredpixeldungeon.items.Heap;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.darts.Bullet;
 import com.shatteredpixel.shatteredpixeldungeon.levels.NormalZeroFiveLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
 import com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp;
@@ -566,7 +567,8 @@ public class ItemSprite extends MovieClip {
 
 		// 快捷栏/背包/世界上的物品图标也要显示物品自带的粒子（如法杖、书籍）。
 		// 投掷物精灵在 reset() 中自行挂载，这里通过 emitter != null 跳过。
-		if (item != null && emitter == null && parent != null && alive) {
+		// Bullet 的粒子是飞行尾焰，只由 MissileSprite 挂载，不能在图标上常驻。
+		if (item != null && emitter == null && parent != null && alive && !(item instanceof Bullet)) {
 			Emitter e = item.emitter();
 			if (e != null) {
 				e.pos(this);

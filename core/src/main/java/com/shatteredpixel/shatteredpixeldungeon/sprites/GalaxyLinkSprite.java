@@ -53,7 +53,7 @@ public class GalaxyLinkSprite extends HeroSprite implements HeroSkins.FormAwareS
             new int[]{0, 1, 2, 3, 4, 0, 1, 2, 3, 4, 0, 1, 2, 3, 4, 0, 1, 2, 3, 4, 5, 5, 6, 7, 7, 7},
             new int[]{8, 9, 10, 11, 12, 13},
             new int[]{14, 15, 16, 17, 18, 19},
-            new int[]{20, 21, 22, 23, 24},
+            new int[]{20, 21, 22, 23, 24, 0},
             new int[]{25, 26},
             27,
             new int[]{28, 29});
@@ -63,7 +63,7 @@ public class GalaxyLinkSprite extends HeroSprite implements HeroSkins.FormAwareS
             new int[]{30, 31, 32, 33, 34, 30, 31, 32, 33, 34, 30, 31, 32, 33, 34, 30, 31, 32, 33, 34, 35, 35, 36, 37, 37, 37},
             new int[]{38, 39, 40, 41, 42, 43},
             new int[]{44, 45, 46, 47, 48, 49},
-            new int[]{50, 51, 52, 53},
+            new int[]{50, 51, 52, 53, 30},
             new int[]{54, 55},
             56,
             new int[]{57, 58});
@@ -242,8 +242,11 @@ public class GalaxyLinkSprite extends HeroSprite implements HeroSkins.FormAwareS
 
         if (wasDie) {
             play(die);
-        } else if (wasAttack || wasZap) {
+        } else if (wasAttack) {
             play(attack);
+        } else if (wasZap) {
+            // 投掷/远程射击保持 zap 动作，不能替换成 attack（近战）
+            play(zap);
         } else if (wasOperate) {
             play(operate);
         } else if (wasRead) {
@@ -350,8 +353,11 @@ public class GalaxyLinkSprite extends HeroSprite implements HeroSkins.FormAwareS
 
         if (wasDie) {
             play(die);
-        } else if (wasAttack || wasZap) {
+        } else if (wasAttack) {
             play(attack);
+        } else if (wasZap) {
+            // 投掷/远程射击保持 zap 动作，不能替换成 attack（近战）
+            play(zap);
         } else if (wasOperate) {
             play(operate);
         } else if (wasRead) {

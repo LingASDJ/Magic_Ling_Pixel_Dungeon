@@ -201,18 +201,8 @@ public class AscensionChallenge extends Buff {
 			return;
 		}
 
-		boolean found = false;
-		for (Class<?extends Mob> cls : modifiers.keySet()){
-			if (cls.isAssignableFrom(enemy.getClass())){
-				found = true;
-				break;
-			}
-		}
-		// 孤城挑战（CS）中，古墓、二区等大量怪物是本模组自定义 Mob，不在原版 modifiers 表里；
-		// 它们同样受孤城/返程难度影响，击杀应削减水晶之心诅咒。非孤城仍只统计被飞升强化的原版怪。
-		boolean aloneCity = Dungeon.isChallenged(Challenges.CS);
-		if (!found && !aloneCity) return;
-
+		// 孤城/返程中的自定义 Mob（古墓、1 区、2 区等）同样受飞升诅咒影响，
+		// 击杀它们也应削减诅咒；只需排除被 AscensionBuffBlocker 标记（未强化）的敌人。
 		float oldStacks = chal.stacks;
 		if (enemy instanceof Ghoul || enemy instanceof RipperDemon){
 			chal.stacks -= 0.5f;
@@ -308,6 +298,8 @@ public class AscensionChallenge extends Buff {
 		} else {
 			if (Dungeon.depth == 1){
 				GLog.n(Messages.get(this, "almost"));
+				// 到达第 1 层后水晶之心的诅咒解除
+				Buff.detach(hero, AscensionChallenge.class);
 			} else if (stacks >= 8f){
 				GLog.n(Messages.get(this, "damage"));
 			} else if (stacks >= 6f){

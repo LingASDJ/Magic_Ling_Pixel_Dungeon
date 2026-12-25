@@ -315,10 +315,6 @@ public class NecroArcher extends Mob {
     public static class NecroAuraBuff extends Buff {
 
         private static final int RANGE = 2; // 正方形范围半径
-        // 原先是 0.04，5×5 边界同时存在多个发射器时粒子过于密集；
-        // 适当放慢发射频率，保留轮廓感的同时降低开销。
-        private static final float EMIT_INTERVAL = 0.075f;
-
         private HashSet<Integer> previousBorder = new HashSet<>();
         private boolean lastHasAllies = false;
         private int lastPos = -1;
@@ -328,14 +324,14 @@ public class NecroArcher extends Mob {
         }
 
         private static class AuraManager {
-            private static final HashMap<Integer, Emitter> emitters = new HashMap<>();
-            private static final HashMap<Integer, Integer> counts = new HashMap<>();
+            private static HashMap<Integer, Emitter> emitters = new HashMap<>();
+            private static HashMap<Integer, Integer> counts = new HashMap<>();
 
             public static void addCell(int cell) {
                 int count = counts.getOrDefault(cell, 0);
                 if (count == 0) {
                     Emitter e = CellEmitter.get(cell);
-                    e.pour(AuraParticle.FACTORY, EMIT_INTERVAL);
+                    e.pour(AuraParticle.FACTORY, 0.09f);
                     emitters.put(cell, e);
                 }
                 counts.put(cell, count + 1);
@@ -353,11 +349,19 @@ public class NecroArcher extends Mob {
                     counts.put(cell, count - 1);
                 }
             }
+
+            public static void clearAll() {
+                for (Emitter e : emitters.values()) {
+                    e.on = false;
+                }
+                emitters.clear();
+                counts.clear();
+            }
         }
 
         @Override
         public boolean act() {
-            if (!(target instanceof NecroArcher) || !target.isAlive()) {
+            if (!(target instanceof NecroArcher)) {
                 detach();
                 return true;
             }
@@ -414,12 +418,14 @@ public class NecroArcher extends Mob {
             }
 
             // 3. 对比新旧边界，更新全局管理器
+            // 新增的格子
             HashSet<Integer> added = new HashSet<>(newBorder);
             added.removeAll(previousBorder);
             for (int cell : added) {
                 AuraManager.addCell(cell);
             }
 
+            // 移除的格子
             HashSet<Integer> removed = new HashSet<>(previousBorder);
             removed.removeAll(newBorder);
             for (int cell : removed) {
