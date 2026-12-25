@@ -55,8 +55,9 @@ public class MorphsNPC extends GodNPC {
     @Override
     public boolean act() {
 
-        StarCrystal starCrystal = Dungeon.hero.belongings.getItem(StarCrystal.class);
-        if(starCrystal != null){
+        StarCrystal starCrystal = (Dungeon.hero == null || Dungeon.hero.belongings == null)
+                ? null : Dungeon.hero.belongings.getItem(StarCrystal.class);
+        if (starCrystal != null) {
             die(true);
             InterlevelScene.mode = InterlevelScene.Mode.DESCEND;
             TimekeepersHourglass.timeFreeze timeFreeze = Dungeon.hero.buff(TimekeepersHourglass.timeFreeze.class);
@@ -80,6 +81,9 @@ public class MorphsNPC extends GodNPC {
     @Override
     public boolean interact(Char c) {
 
+        if (sprite == null || Dungeon.hero == null) {
+            return false;
+        }
         sprite.turnTo(pos, Dungeon.hero.pos);
 
         if(Dungeon.depth == 31 && Statistics.deepestFloor == 31){
@@ -122,7 +126,9 @@ public class MorphsNPC extends GodNPC {
         } else {
 
             if(Statistics.miniGamesTotalLevel > 13  ){
-                ((MorpheusSprite) sprite).SelectActivate();
+                if (sprite instanceof MorpheusSprite) {
+                    ((MorpheusSprite) sprite).SelectActivate();
+                }
                 MorphsGodEndTheaterPlot plot = new MorphsGodEndTheaterPlot();
                 Game.runOnRenderThread(new Callback() {
                     @Override

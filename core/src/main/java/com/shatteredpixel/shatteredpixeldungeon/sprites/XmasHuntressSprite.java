@@ -229,8 +229,11 @@ public class XmasHuntressSprite extends HeroSprite implements HeroSkins.FormAwar
 
         if (wasDie) {
             play(die);
-        } else if (wasAttack || wasZap) {
+        } else if (wasAttack) {
             play(attack);
+        } else if (wasZap) {
+            // 投掷/远程射击保持 zap 动作，不能替换成 attack（近战）
+            play(zap);
         } else if (wasOperate) {
             play(operate);
         } else if (wasRead) {

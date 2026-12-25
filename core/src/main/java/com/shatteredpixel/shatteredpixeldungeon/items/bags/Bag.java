@@ -34,6 +34,7 @@ import com.watabou.utils.Bundlable;
 import com.watabou.utils.Bundle;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.Iterator;
 
 public class Bag extends Item implements Iterable<Item> {
@@ -78,6 +79,14 @@ public class Bag extends Item implements Iterable<Item> {
 	@Override
 	public boolean collect( Bag container ) {
 
+		// 防止把袋子收进自己/形成循环引用
+		if (container == this) {
+			return false;
+		}
+		if (container != null && container.contains( this )) {
+			return false;
+		}
+
 		grabItems(container);
 
 		//if there are any quickslot placeholders that match items in this bag, assign them
@@ -118,7 +127,13 @@ public class Bag extends Item implements Iterable<Item> {
 	}
 
 	public void grabItems( Bag container ){
+		if (container == null || container == this) {
+			return;
+		}
 		for (Item item : container.items.toArray( new Item[0] )) {
+			if (item == this) {
+				continue;
+			}
 			if (canHold( item )) {
 				// 在 detach 之前记录全部快捷栏位置
 				ArrayList<Integer> slots =
@@ -183,10 +198,17 @@ public class Bag extends Item implements Iterable<Item> {
 	}
 	
 	public boolean contains( Item item ) {
+		return contains( item, new HashSet<Bag>() );
+	}
+
+	private boolean contains( Item item, HashSet<Bag> visited ) {
+		if (!visited.add( this )) {
+			return false;
+		}
 		for (Item i : items) {
 			if (i == item) {
 				return true;
-			} else if (i instanceof Bag && ((Bag)i).contains( item )) {
+			} else if (i instanceof Bag && ((Bag)i).contains( item, visited )) {
 				return true;
 			}
 		}
@@ -215,47 +237,41 @@ public class Bag extends Item implements Iterable<Item> {
 	public Iterator<Item> iterator() {
 		return new ItemIterator();
 	}
-	
+
+	// 扁平化遍历（防止循环引用的袋子导致无限迭代）
+	private ArrayList<Item> flatten( HashSet<Bag> visited ) {
+		ArrayList<Item> result = new ArrayList<>();
+		for (Item item : items) {
+			result.add( item );
+			if (item instanceof Bag) {
+				Bag bag = (Bag)item;
+				if (visited.add( bag )) {
+					result.addAll( bag.flatten( visited ) );
+				}
+			}
+		}
+		return result;
+	}
+
 	private class ItemIterator implements Iterator<Item> {
 
-		private int index = 0;
-		private Iterator<Item> nested = null;
-		
+		private final Iterator<Item> delegate = flatten( new HashSet<Bag>() ).iterator();
+
 		@Override
 		public boolean hasNext() {
-			if (nested != null) {
-				return nested.hasNext() || index < items.size();
-			} else {
-				return index < items.size();
-			}
+			return delegate.hasNext();
 		}
 
 		@Override
 		public Item next() {
-			if (nested != null && nested.hasNext()) {
-				
-				return nested.next();
-				
-			} else {
-				
-				nested = null;
-				
-				Item item = items.get( index++ );
-				if (item instanceof Bag) {
-					nested = ((Bag)item).iterator();
-				}
-				
-				return item;
-			}
+			return delegate.next();
 		}
 
 		@Override
 		public void remove() {
-			if (nested != null) {
-				nested.remove();
-			} else {
-				items.remove( index );
-			}
+			delegate.remove();
 		}
 	}
+	
+
 }

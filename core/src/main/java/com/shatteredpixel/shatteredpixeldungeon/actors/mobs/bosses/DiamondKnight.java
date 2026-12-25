@@ -268,11 +268,20 @@ public class DiamondKnight extends Boss implements Hero.Doom {
 
         dmg = Math.min(hpBracket, dmg);
 
+        ColdChestBossLevel.State level = ((ColdChestBossLevel)Dungeon.level).pro();
+        // 防止高额/多段伤害跨过阶段锁血阈值，直接击杀 Boss 跳过阶段
+        if (level == ColdChestBossLevel.State.START && phase == 0) {
+            dmg = Math.max(0, Math.min(dmg, HP - 360));
+        } else if (level == ColdChestBossLevel.State.VSBOSS_START && phase == 2) {
+            dmg = Math.max(0, Math.min(dmg, HP - 200));
+        } else if (level == ColdChestBossLevel.State.VSLINK_START && phase == 3) {
+            dmg = Math.max(0, Math.min(dmg, HP - 100));
+        }
+
         super.damage(dmg, src, type);
         LockedFloor lock = hero.buff(LockedFloor.class);
         if (lock != null) lock.addTime(dmg*2);
 
-        ColdChestBossLevel.State level = ((ColdChestBossLevel)Dungeon.level).pro();
          //血量低于360后追加phase并加载楼层的进度方法,加载迷宫
         if (level == ColdChestBossLevel.State.START && this.HP <= 360 && phase == 0) {
             HP = 360;

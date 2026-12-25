@@ -49,6 +49,7 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.nosync.CrabKingBossLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.nosync.DeepShadowLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.nosync.ForestHardBossLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.nosync.SkyGooBossLevel;
+import com.shatteredpixel.shatteredpixeldungeon.levels.spical.ChocoXmasLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.tomb.AbyssBzmdrBossLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.tomb.PalePalaceBossLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.tomb.RogerBossLevel;
@@ -373,6 +374,8 @@ public class LevelRules {
 
             case 3:
                 switch (depth) {
+                    case 1:
+                        return new ChocoXmasLevel();
                     case 5:
                         return new LaveCavesBossLevel();
                     case 17:
