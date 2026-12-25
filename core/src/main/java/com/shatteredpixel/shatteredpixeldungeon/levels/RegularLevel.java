@@ -127,6 +127,7 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.traps.WornDartTrap;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.watabou.utils.Bundle;
+import com.watabou.utils.DeviceCompat;
 import com.watabou.utils.Point;
 import com.watabou.utils.Random;
 
@@ -623,7 +624,10 @@ public abstract class RegularLevel extends Level {
 		}
 
 		// 第8/9层特殊怪物：飞贼
-		spawnNimbleThiefIfNeeded();
+		if(DeviceCompat.isDebug()){
+			spawnNimbleThiefIfNeeded();
+		}
+
 
 		for (Mob m : mobs){
 			if (map[m.pos] == Terrain.HIGH_GRASS || map[m.pos] == Terrain.FURROWED_GRASS) {
