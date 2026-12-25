@@ -186,7 +186,7 @@ public class SeedFindScene extends PixelScene {
             }
         };
         exitBtn.setPos((float) Camera.main.width - exitBtn.width(), 0);
-        add(exitBtn);
+        addToFront(exitBtn);
     }
     // 挑战文本
     private static String challengeText() {

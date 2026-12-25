@@ -331,7 +331,7 @@ public class SeedFindLogScene extends PixelScene {
             }
         };
         btnExit.setPos(Camera.main.width - btnExit.width(), 0);
-        add(btnExit);
+        addToFront(btnExit);
 
         fadeIn();
     }

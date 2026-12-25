@@ -105,7 +105,7 @@ public class SeedALRLogScene extends PixelScene {
                                 list.setRect( 0, 0, w, h );
                                 list.scrollTo(0, 0);
                             }
-                            if (btnCopy != null) bringToFront(btnCopy);
+                            if (btnCopy != null && members != null) bringToFront(btnCopy);
 
                         });
                     });
@@ -128,7 +128,7 @@ public class SeedALRLogScene extends PixelScene {
             }
         };
         btnExit.setPos(Camera.main.width - btnExit.width(), 0);
-        add(btnExit);
+        addToFront(btnExit);
 
         fadeIn();
     }
