@@ -367,7 +367,8 @@ public class MorpheusBossLevel extends Level {
         }
         MorphsIntroFx fx = introFx;
         introFx = null;
-        if (fx != null) {
+        // 场景已销毁/切走时不再操作已销毁的特效，直接走收尾（finishIntro 内部有场景检查）
+        if (fx != null && GameScene.scene != null && Dungeon.level == this) {
             fx.killAndErase();
         }
         finishIntro();
@@ -398,7 +399,9 @@ public class MorpheusBossLevel extends Level {
     }
 
     private void unlockHeroOnce() {
-        if (Dungeon.hero != null && Dungeon.hero.isAlive()) {
+        // 已切场景/离开本层时不再唤醒英雄，避免影响新场景/新楼层的行动队列
+        if (Dungeon.hero != null && Dungeon.hero.isAlive()
+                && Dungeon.level == this && GameScene.scene != null) {
             Dungeon.hero.ready();
         }
     }
@@ -539,7 +542,9 @@ public class MorpheusBossLevel extends Level {
         if (showBanner) {
             GameScene.bossReady();
         }
-        Buff.affect(Dungeon.hero, Invisibility.class, 10f);
+        if (Dungeon.hero != null) {
+            Buff.affect(Dungeon.hero, Invisibility.class, 10f);
+        }
     }
 
     public static class GalaxyBackGround extends CustomTilemap {
