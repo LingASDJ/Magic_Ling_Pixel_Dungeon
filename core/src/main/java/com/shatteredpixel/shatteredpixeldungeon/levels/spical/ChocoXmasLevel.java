@@ -29,7 +29,7 @@ public class ChocoXmasLevel extends Level {
 
     @Override
     public String tilesTex() {
-        return Assets.Environment.TILES_CITY_CS;
+        return Assets.Environment.TILES_ZERO;
     }
 
     @Override
