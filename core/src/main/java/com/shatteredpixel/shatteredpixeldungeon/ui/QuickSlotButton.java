@@ -26,6 +26,7 @@ import com.shatteredpixel.shatteredpixeldungeon.QuickSlot;
 import com.shatteredpixel.shatteredpixeldungeon.SPDAction;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.DailyTracker;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
@@ -296,6 +297,7 @@ public class QuickSlotButton extends Button {
 				|| GameScene.cancel()) {
 			return;
 		}
+		DailyTracker.onItemUse(Dungeon.hero, item, "quickslot");
 		// “使用时选择”模式下，某些物品跳过技能菜单，直接执行默认动作。例如提灯和老魔杖
 		if (SPDSettings.quickslotSkillMode() == 1
 				&& item.useDefaultQuickslotAction(Dungeon.hero)
