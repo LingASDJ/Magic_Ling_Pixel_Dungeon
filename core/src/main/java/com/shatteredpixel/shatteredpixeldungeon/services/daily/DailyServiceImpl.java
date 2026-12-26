@@ -7,12 +7,11 @@ import com.badlogic.gdx.utils.JsonValue;
 import com.badlogic.gdx.utils.JsonWriter;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
-import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp;
-import com.shatteredpixel.shatteredpixeldungeon.scenes.HeroSelectScene;
 import com.shatteredpixel.shatteredpixeldungeon.utils.DungeonSeed;
 import com.watabou.noosa.Game;
 import com.watabou.utils.Bundle;
+import com.watabou.utils.DeviceCompat;
 import com.watabou.utils.FileUtils;
 
 import java.io.StringWriter;
@@ -20,6 +19,9 @@ import java.net.URLEncoder;
 import java.security.cert.X509Certificate;
 import java.util.ArrayList;
 import java.util.Locale;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 import javax.net.ssl.HttpsURLConnection;
 import javax.net.ssl.SSLContext;
@@ -136,17 +138,22 @@ public class DailyServiceImpl extends DailyService {
                     if (code != 0) {
                         if (code == 1003) {
                             String reason = "";
+                            long expiresAt = 0;
+                            boolean permanent = false;
                             JsonValue banData = root.get("data");
-                            if (banData != null && !banData.isNull() && banData.has("reason")) {
-                                reason = banData.getString("reason", "").trim();
+                            if (banData != null && !banData.isNull()) {
+                                if (banData.has("reason")) {
+                                    reason = banData.getString("reason", "").trim();
+                                }
+                                if (banData.has("expiresAt")) {
+                                    expiresAt = banData.getLong("expiresAt", 0);
+                                }
+                                if (banData.has("permanent")) {
+                                    permanent = banData.getBoolean("permanent", false);
+                                }
                             }
-                            if (!reason.isEmpty()) {
-                                callback.onFailure(Messages.get(
-                                        HeroSelectScene.class, "daily_banned_reason", reason));
-                            } else {
-                                callback.onFailure(Messages.get(
-                                        "scenes.heroselectscene.daily_banned"));
-                            }
+                            callback.onFailure(DailyUtils.bannedMessage(
+                                    reason, expiresAt, permanent));
                         } else {
                             callback.onFailure("服务器错误: " + code);
                         }
@@ -268,8 +275,11 @@ public class DailyServiceImpl extends DailyService {
                         if (root.has("data") && !root.get("data").isNull()) {
                             JsonValue data = root.get("data");
                             SubmitResultData.Data d = new SubmitResultData.Data();
-                            d.rank = data.getInt("rank");
-                            d.totalPlayers = data.getInt("totalPlayers");
+                            d.rank = data.getInt("rank", 0);
+                            d.totalPlayers = data.getInt("totalPlayers", 0);
+                            d.reason = data.getString("reason", "");
+                            d.expiresAt = data.getLong("expiresAt", 0);
+                            d.permanent = data.getBoolean("permanent", false);
                             result.data = d;
                         }
                         if (result.code == 1001) {
@@ -355,6 +365,86 @@ public class DailyServiceImpl extends DailyService {
     }
 
     @Override
+    public void reportPlayer(String targetPlayerId, int entryId, String source,
+                             String date, String reason,
+                             DailyResultCallback<SubmitResultData> callback) {
+        try {
+            JSONObject body = new JSONObject();
+            body.put("targetPlayerId", targetPlayerId == null ? "" : targetPlayerId);
+            body.put("entryId", entryId);
+            body.put("source", source == null ? "daily" : source);
+            body.put("date", date == null ? "" : date);
+            body.put("reason", reason == null ? "" : reason);
+            body.put("reporterId", DailyIdentity.getPlayerId());
+            // 桌面开发环境允许举报自己，方便测试举报/审核流程
+            body.put("selfReportTest", DeviceCompat.isDesktop_Dev());
+            try {
+                String name = Mp.get().getMyName();
+                if (name != null && !name.trim().isEmpty()) {
+                    body.put("reporterName", name.trim());
+                }
+            } catch (Throwable ignored) {
+            }
+            postResult(apiBase() + "/report", body, callback);
+        } catch (Exception e) {
+            callback.onFailure("序列化失败: " + e.getMessage());
+        }
+    }
+
+    @Override
+    public void trackEvents(String playerId, String date, boolean replay, String sessionId,
+                            String eventsJson,
+                            DailyResultCallback<SubmitResultData> callback) {
+        try {
+            JSONObject body = new JSONObject();
+            body.put("playerId", playerId == null ? "" : playerId);
+            body.put("date", date == null ? "" : date);
+            body.put("replay", replay);
+            body.put("sessionId", sessionId == null ? "" : sessionId);
+            body.put("events", new JSONArray(eventsJson == null ? "[]" : eventsJson));
+            postResult(apiBase() + "/track", body, callback);
+        } catch (Exception e) {
+            callback.onFailure("序列化失败: " + e.getMessage());
+        }
+    }
+
+    /** POST a JSON body and parse the standard {code, message, data} response. */
+    private void postResult(String url, JSONObject body,
+                            DailyResultCallback<SubmitResultData> callback) {
+        httpPost(url, body.toString(), new Net.HttpResponseListener() {
+            @Override
+            public void handleHttpResponse(Net.HttpResponse httpResponse) {
+                try {
+                    JsonValue root = jsonReader.parse(httpResponse.getResultAsString());
+                    SubmitResultData result = new SubmitResultData();
+                    result.code = root.getInt("code", -1);
+                    result.message = root.getString("message", "");
+                    if (root.has("data") && !root.get("data").isNull()) {
+                        JsonValue data = root.get("data");
+                        SubmitResultData.Data d = new SubmitResultData.Data();
+                        d.rank = data.getInt("rank", 0);
+                        d.totalPlayers = data.getInt("totalPlayers", 0);
+                        d.reason = data.getString("reason", "");
+                        d.expiresAt = data.getLong("expiresAt", 0);
+                        d.permanent = data.getBoolean("permanent", false);
+                        result.data = d;
+                    }
+                    callback.onSuccess(result);
+                } catch (Exception e) {
+                    callback.onFailure("解析失败: " + e.getMessage());
+                }
+            }
+
+            @Override public void failed(Throwable t) {
+                callback.onFailure(t == null ? "网络错误" : t.getMessage());
+            }
+            @Override public void cancelled() {
+                callback.onFailure("已取消");
+            }
+        });
+    }
+
+    @Override
     public void fetchLeaderboardEntry(int id, boolean replay,
                                       DailyResultCallback<LeaderboardData.Entry> callback) {
         if (id <= 0) {
@@ -402,6 +492,7 @@ public class DailyServiceImpl extends DailyService {
         }
         e.heroLevel = entry.getInt("heroLevel", 1);
         e.armorTier = entry.getInt("armorTier", 0);
+        e.skin = entry.getInt("skin", 0);
         e.score = entry.getInt("score", 0);
         e.won = entry.getBoolean("won", false);
         e.depth = entry.getInt("depth", 0);

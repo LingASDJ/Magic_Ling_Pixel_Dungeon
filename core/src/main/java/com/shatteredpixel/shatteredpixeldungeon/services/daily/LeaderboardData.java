@@ -31,6 +31,8 @@ public class LeaderboardData {
         public HeroClass heroClass;
         public int heroLevel;
         public int armorTier;
+        /** 结算时的皮肤索引；0 表示默认皮肤或旧记录未提供。 */
+        public int skin;
         public int score;
         public boolean won;
         public int depth;

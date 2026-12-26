@@ -546,6 +546,33 @@ public final class HeroSkins {
      */
     public static final float AVATAR_SLOT_SIZE = 16f;
 
+    /** 职业护甲（ClassArmor）在英雄精灵图中的外观 tier。 */
+    public static final int CLASS_ARMOR_TIER = 7;
+
+    /**
+     * 每日挑战 / 每日排行榜使用的英雄头像。
+     *
+     * <p>结算时带有皮肤则优先显示皮肤（自定义立绘或皮肤外观），
+     * 其次显示结算时的护甲外观；两者都没有时回退到职业的 ClassArmor 外观，
+     * 避免出现未穿护甲的光身英雄。</p>
+     *
+     * @param cls       英雄职业；null 时按战士处理。
+     * @param armorTier 结算时的护甲外观 tier；0 表示无数据。
+     * @param skin      结算时的皮肤索引；0 表示默认皮肤。
+     * @return 对应的英雄头像。
+     */
+    public static Image dailyAvatar(HeroClass cls, int armorTier, int skin) {
+        if (cls == null) cls = HeroClass.WARRIOR;
+        if (skin > 0) {
+            Image custom = avatarFor(cls, skin);
+            if (custom != null) return custom;
+            int skinTier = listSkinTier(skin);
+            if (skinTier > 0) return HeroSprite.avatar(cls, skinTier);
+        }
+        if (armorTier > 0) return HeroSprite.avatar(cls, armorTier);
+        return HeroSprite.avatar(cls, CLASS_ARMOR_TIER);
+    }
+
     /**
      * 将头像等比缩放到指定尺寸范围内。
      *

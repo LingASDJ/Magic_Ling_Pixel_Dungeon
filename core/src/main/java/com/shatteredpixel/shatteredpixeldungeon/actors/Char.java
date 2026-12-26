@@ -1269,7 +1269,11 @@ public abstract class Char extends Actor {
 		if (!exactTrue && dmg > 0) {
 			EternalFrost.onDamage(this);
 		}
+		int hpBeforeTracker = HP;
 		HP -= dmg;
+		if (dmg > 0) {
+			DailyTracker.onDamage(this, src, dmg, hpBeforeTracker, HP, type);
+		}
 
 		// 异界同战：共享 Boss 的实际扣血上报给房主，由共享血量统一结算。
 		if (dmg > 0 && this instanceof Mob && ((Mob) this).mpCrossBoss) {

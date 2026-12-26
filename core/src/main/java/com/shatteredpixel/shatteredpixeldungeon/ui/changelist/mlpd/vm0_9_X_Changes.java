@@ -62,6 +62,7 @@ import com.shatteredpixel.shatteredpixeldungeon.sprites.CrivusStarFruitsSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.DM111Sprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.DeadEyeSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.DogDogMusicSprite;
+import com.shatteredpixel.shatteredpixeldungeon.sprites.DwarfSoliderSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ElementalSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.FireCrystalSprites;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.FodderSprite;
@@ -161,6 +162,18 @@ public class vm0_9_X_Changes {
         changes.hardlight(Window.TITLE_COLOR);
         changeInfos.add(changes);
 
+        changes.addButton(new ChangeButton(Icons.get(Icons.LANGS), ("语言更新：英文"),
+                ("英文翻译更新，目前覆盖率为100%，感谢英文翻译组团队。")));
+
+        changes.addButton(new ChangeButton(new Image(new PinkLingSprite()), ("每日狩猎v0.2"),
+                ("每日挑战调整优化，鉴于近期挂哥在每日挑战上满天飞，经过评估，对每日挑战进行以下调整。\n\n" +
+                        "1.每日挑战现在实时追查玩家的各种行为\n" +
+                        "2.每日挑战现在新增举报按钮\n" +
+                        "3.每日挑战新增封禁效果，举报板")));
+
+        changes.addButton(new ChangeButton(new ItemSprite(ItemSpriteSheet.CHALLANEESICON_17), ("挑战改进:孤城迷境"),
+                ("现在孤城也可返程，拒绝奈亚的返程邀请即可。")));
+
         Image img = new Image(Assets.Sprites.XMAS);
         img.frame(0, 0, 26, 21);
         img.scale.set(0.8f);
@@ -184,7 +197,8 @@ public class vm0_9_X_Changes {
         changes.addButton(new ChangeButton(Icons.get(Icons.DISPLAY), "对话与界面优化",
                 "_-_ 多分支对话统一接口：选择项直接在对话框内显示，选择期间不会误关对话\n" +
                         "_-_ 查种器退出按钮与返回逻辑修复\n" +
-                        "_-_ 新增双形态皮肤控制器"));
+                        "_-_ 新增双形态皮肤控制器\n" +
+                        "_-_ 部分界面迭代优化"));
 
         changes.addButton(new ChangeButton(new ButcherSprite(), "古堡怪物数据优化",
                 "之前的古堡怪物闪避和命中数值有点异常，现在全部修正：\n" +
@@ -203,7 +217,21 @@ public class vm0_9_X_Changes {
                         "_-_ 修复查种器退出按钮被上层窗口遮挡及种子分析弹窗关闭后的空指针崩溃\n" +
                         "_-_ 修复墨菲厄斯 Boss 战斗/开场/NPC 交互的多处空指针与状态防护缺失\n" +
                         "_-_ 修复墨菲厄斯 开场在场景切换后可能结束的异常\n" +
-                        "_-_ 修复终焉燃烧回合减半的异常 之前实际是7.5回合 现在是15回合了"));
+                        "_-_ 修复终焉燃烧回合减半的异常 之前实际是7.5回合 现在是15回合了\n" +
+                        "_-_ 修复悲情法典，晨星的文本错误\n" +
+                        "_-_ 修复流逝附魔生效异常的问题\n" +
+                        "_-_ 修正掣君无刃图标显示异常\n" +
+                        "_-_ 修复连击选择目标时空指针崩溃\n" +
+                        "_-_ 修复回合盘退出重进被清零"));
+
+        changes = new ChangeInfo(Messages.get(ChangesScene.class, "buffs"), false, null);
+        changes.hardlight(Window.G_COLOR);
+        changeInfos.add(changes);
+
+        Image s =new Image(new DwarfSoliderSprite());
+        s.scale.set(PixelScene.align(0.8f));
+        changes.addButton(new ChangeButton(s, ("矮人将军调整"),
+                "矮人将军的无用之盾 改为 破甲"));
     }
 
     public static void add_V0990_Changes(ArrayList<ChangeInfo> changeInfos ) {

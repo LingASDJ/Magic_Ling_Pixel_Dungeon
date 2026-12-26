@@ -31,6 +31,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Blindness;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.DailyTracker;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Degrade;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.status.ScoreBuff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
@@ -252,6 +253,7 @@ public class Item implements Bundlable {
 	}
 
 	public boolean doPickUp(Hero hero, int pos) {
+		DailyTracker.onPickup(hero, this, pos);
 		//全面搜查
 		if(hero.buff(ScoreBuff.class)!=null && Dungeon.hero != null && OnlyAllSearch){
 			GameScene.pickUp( this, pos );
@@ -274,6 +276,7 @@ public class Item implements Bundlable {
     }
 	
 	public void doDrop( Hero hero ) {
+		DailyTracker.onDrop(hero, this, false);
 		hero.spendAndNext(TIME_TO_DROP);
 		int pos = hero.pos;
 		Item dropped = detachAll(hero.belongings.backpack);
@@ -314,6 +317,7 @@ public class Item implements Bundlable {
 	}
 
 	public void doThrow( Hero hero ) {
+		DailyTracker.onDrop(hero, this, true);
 		GameScene.selectCell(thrower);
 	}
 	
