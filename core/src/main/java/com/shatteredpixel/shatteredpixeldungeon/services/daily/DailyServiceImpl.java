@@ -11,6 +11,7 @@ import com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp;
 import com.shatteredpixel.shatteredpixeldungeon.utils.DungeonSeed;
 import com.watabou.noosa.Game;
 import com.watabou.utils.Bundle;
+import com.watabou.utils.DeviceCompat;
 import com.watabou.utils.FileUtils;
 
 import java.io.StringWriter;
@@ -375,6 +376,8 @@ public class DailyServiceImpl extends DailyService {
             body.put("date", date == null ? "" : date);
             body.put("reason", reason == null ? "" : reason);
             body.put("reporterId", DailyIdentity.getPlayerId());
+            // 桌面开发环境允许举报自己，方便测试举报/审核流程
+            body.put("selfReportTest", DeviceCompat.isDesktop_Dev());
             try {
                 String name = Mp.get().getMyName();
                 if (name != null && !name.trim().isEmpty()) {

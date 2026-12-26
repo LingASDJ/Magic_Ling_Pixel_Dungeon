@@ -262,7 +262,9 @@ PORT=28773 node app.js     # 默认端口 28773，默认 HTTPS
 
 - `reason` 必填，按字符（码点）计数，至多 72 字。
 - 如果传了 `entryId`，服务端会按榜单记录校正被举报玩家 UUID、日期与榜单类型，
-  防止伪造目标；不能举报自己。
+  防止伪造目标；默认不能举报自己。
+- 桌面开发环境（`DeviceCompat.isDesktop_Dev()`）客户端会附带
+  `"selfReportTest": true`，此时服务端允许举报自己，仅用于测试举报/审核流程。
 - 举报写入 `reports` 表，状态为 `pending`，管理页会显示“某某 UUID 被举报”的提醒。
 
 ### 实时追踪

@@ -455,7 +455,10 @@ router.post('/report', (req, res) => {
     }
     const reporterId = String(body.reporterId == null ? '' : body.reporterId)
         .trim().toLowerCase();
-    if (reporterId && reporterId === targetPlayerId) {
+    // 桌面开发环境客户端会带 selfReportTest=true，允许举报自己以便测试流程；
+    // 正式环境客户端不会带该标记，仍然禁止举报自己。
+    const allowSelfReport = body.selfReportTest === true;
+    if (reporterId && reporterId === targetPlayerId && !allowSelfReport) {
       return fail(res, -1, '不能举报自己');
     }
     if (reporterId.length > 128 || /\s/.test(reporterId)) {

@@ -82,6 +82,19 @@ function waitForServer() {
     assert.strictEqual(r.status, 200);
     assert.strictEqual(r.body.code, 0, 'unbanned can fetch daily config');
 
+    r = await request('POST', '/report', {
+      targetPlayerId: 'uuid-route-1', entryId: 0, source: 'daily',
+      date: '2026-12-05', reason: 'self report test', reporterId: 'uuid-route-1'
+    });
+    assert.notStrictEqual(r.body.code, 0, 'self report is blocked without dev flag');
+
+    r = await request('POST', '/report', {
+      targetPlayerId: 'uuid-route-1', entryId: 0, source: 'daily',
+      date: '2026-12-05', reason: 'self report test', reporterId: 'uuid-route-1',
+      selfReportTest: true
+    });
+    assert.strictEqual(r.body.code, 0, 'self report is allowed in desktop dev test mode');
+
     r = await request('POST', '/admin/ban',
         { uuid: 'UUID-Route-1', reason: 'test reason 123', durationHours: 24 }, TOKEN);
     assert.strictEqual(r.body.code, 0, 'ban succeeds');
