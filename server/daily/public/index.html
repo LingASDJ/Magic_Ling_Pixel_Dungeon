@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>魔绫地牢 · 每日挑战玩家数据</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="./index.html">
+      <span class="brand-mark">ML</span>
+      <span class="brand-text">
+        魔绫地牢
+        <small>DAILY CHALLENGE</small>
+      </span>
+    </a>
+    <nav class="nav">
+      <a class="nav-link active" href="./index.html">玩家查询</a>
+      <a class="nav-link" href="./admin.html">管理后台</a>
+    </nav>
+  </div>
+</header>
+
+<main class="shell">
+  <section class="card hero">
+    <div class="eyebrow">DAILY CHALLENGE · PLAYER DATA</div>
+    <h1>每日挑战玩家数据</h1>
+    <p class="lead">输入玩家 UUID 或名字，查询每日挑战与重玩榜的结算记录，并查看完整结算快照。</p>
+    <form id="searchForm" class="search-row" style="margin-top:18px;">
+      <input id="query" class="field" type="text" maxlength="128"
+             placeholder="输入玩家 UUID 或名字，例如：冒险者" autocomplete="off">
+      <button class="btn" type="submit">查询玩家</button>
+    </form>
+    <div id="searchMsg" class="message"></div>
+  </section>
+
+  <div id="playerResult"></div>
+
+  <footer>
+    结算数据由服务端记录；举报核实与完整行为追踪请前往管理后台。
+  </footer>
+</main>
+
+<div id="toastHost" class="toast-host"></div>
+
+<script>
+(function () {
+  'use strict';
+  const API = '/MLPD/api/v1/daily';
+  const HERO_NAMES = {
+    WARRIOR: '战士', MAGE: '法师', ROGUE: '盗贼',
+    HUNTRESS: '女猎手', DUELIST: '决斗家', SPELLSWORD: '魔剑士'
+  };
+  const ARMOR_NAMES = {
+    0: '无护甲', 1: '布甲', 2: '皮甲', 3: '锁甲', 4: '鳞甲',
+    5: '板甲', 6: '札甲', 7: '职业护甲', 8: '远古护甲'
+  };
+
+  function esc(value) {
+    return String(value == null ? '' : value)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function heroName(cls) {
+    return HERO_NAMES[String(cls || '').toUpperCase()] || cls || '未知';
+  }
+
+  function armorName(tier) {
+    return ARMOR_NAMES[Number(tier) || 0] || ('护甲#' + tier);
+  }
+
+  function sourceName(source) {
+    return source === 'replay' ? '重玩榜' : '每日榜';
+  }
+
+  function formatDuration(seconds) {
+    const s = Math.max(0, Math.floor(Number(seconds) || 0));
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const sec = s % 60;
+    const pad = n => String(n).padStart(2, '0');
+    return (h > 0 ? h + ':' : '') + pad(m) + ':' + pad(sec);
+  }
+
+  function message(text, type) {
+    const el = document.getElementById('searchMsg');
+    el.textContent = text || '';
+    el.className = 'message' + (type ? ' ' + type : '');
+  }
+
+  function toast(text, type) {
+    const host = document.getElementById('toastHost');
+    const el = document.createElement('div');
+    el.className = 'toast' + (type ? ' ' + type : '');
+    el.textContent = text;
+    host.appendChild(el);
+    setTimeout(() => el.remove(), 2600);
+  }
+
+  async function getJson(url) {
+    const res = await fetch(url);
+    let body;
+    try { body = await res.json(); }
+    catch (e) { throw new Error('服务器返回了无法解析的数据（HTTP ' + res.status + '）'); }
+    return body;
+  }
+
+  function renderRecords(records) {
+    if (!records || records.length === 0) {
+      return '<div class="empty-state"><div class="big">◇</div><div>暂无成绩记录</div></div>';
+    }
+    let html = '<div class="table-wrap"><table><thead><tr>' +
+      '<th>日期</th><th>榜单</th><th>英雄</th><th>等级</th><th>护甲外观</th><th>皮肤</th>' +
+      '<th>最高层数</th><th>得分</th><th>用时</th><th>版本</th><th>操作</th>' +
+      '</tr></thead><tbody>';
+    for (const r of records) {
+      const source = r.source || (r.replay ? 'replay' : 'daily');
+      html += '<tr>' +
+        '<td>' + esc(r.date || '—') + '</td>' +
+        '<td><span class="badge ' + (source === 'replay' ? 'verified' : '') + '">' +
+        esc(sourceName(source)) + '</span></td>' +
+        '<td>' + esc(heroName(r.heroClass)) + '</td>' +
+        '<td>' + esc(r.heroLevel || '—') + '</td>' +
+        '<td>' + esc(armorName(r.armorTier)) + '</td>' +
+        '<td>' + esc(Number(r.skin) > 0 ? '皮肤 ' + r.skin : '默认') + '</td>' +
+        '<td>' + esc(r.depth || 0) + '</td>' +
+        '<td><b>' + esc(r.score || 0) + '</b></td>' +
+        '<td>' + esc(formatDuration(r.duration)) + '</td>' +
+        '<td>' + esc(r.version || '—') + '</td>' +
+        '<td class="actions"><button class="btn secondary small" data-action="snapshot" ' +
+        'data-id="' + esc(r.id || 0) + '" data-source="' + esc(source) +
+        '">结算快照</button></td>' +
+        '</tr>';
+    }
+    html += '</tbody></table></div>';
+    return html;
+  }
+
+  function renderPlayers(players) {
+    const root = document.getElementById('playerResult');
+    if (!players || players.length === 0) {
+      root.innerHTML = '<div class="card"><div class="empty-state">' +
+        '<div class="big">⌕</div><div>没有找到匹配的玩家，请检查 UUID 或名字。</div></div></div>';
+      return;
+    }
+    let html = '';
+    for (const p of players) {
+      const initial = (p.playerName || p.playerId || '?').trim().charAt(0).toUpperCase();
+      html += '<section class="card player-card">' +
+        '<div class="player-head">' +
+        '<div class="avatar-letter">' + esc(initial) + '</div>' +
+        '<div style="flex:1 1 220px;min-width:0;">' +
+        '<div class="player-name">' + esc(p.playerName || '未命名玩家') + ' ' +
+        (p.banned ? '<span class="badge banned">已封禁</span>' : '<span class="badge ok">正常</span>') +
+        '</div>' +
+        '<div class="player-uuid">UUID：' + esc(p.playerId) + '</div>' +
+        (p.ban && p.ban.reason ? '<div class="muted" style="margin-top:4px;">封禁原因：' +
+          esc(p.ban.reason) + (p.ban.expiresAt ? ' · 至 ' +
+          new Date(p.ban.expiresAt).toLocaleString('zh-CN') : ' · 永久') + '</div>' : '') +
+        '</div>' +
+        '<button class="btn secondary small" data-action="copy-uuid" data-uuid="' +
+        esc(p.playerId) + '">复制 UUID</button>' +
+        '</div>' +
+        '<div class="row between" style="margin-bottom:8px;">' +
+        '<span class="muted">成绩记录（' + (p.records ? p.records.length : 0) + '）</span>' +
+        '</div>' +
+        renderRecords(p.records) +
+        '<div class="snapshotBox"></div>' +
+        '</section>';
+    }
+    root.innerHTML = html;
+  }
+
+  async function showSnapshot(button) {
+    const id = button.getAttribute('data-id');
+    const source = button.getAttribute('data-source') || 'daily';
+    const box = button.closest('.card').querySelector('.snapshotBox');
+    if (!box) return;
+    box.innerHTML = '<div class="muted" style="margin-top:12px;">正在加载结算快照…</div>';
+    try {
+      const body = await getJson(API + '/entry?id=' + encodeURIComponent(id) +
+        '&source=' + encodeURIComponent(source));
+      if (!body || body.code !== 0) {
+        throw new Error(body && body.message ? body.message : '加载失败');
+      }
+      let pretty = '';
+      try { pretty = JSON.stringify(body.data, null, 2); }
+      catch (e) { pretty = String(body.data); }
+      box.innerHTML = '<div class="card" style="margin:14px 0 0;background:rgba(4,9,17,.55);">' +
+        '<div class="card-head" style="margin-bottom:6px;"><h3>结算快照</h3></div>' +
+        '<pre>' + esc(pretty) + '</pre></div>';
+      box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    } catch (e) {
+      box.innerHTML = '<div class="message error">加载失败：' + esc(e.message) + '</div>';
+    }
+  }
+
+  async function copyText(text) {
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch (e) { /* fallback below */ }
+    try {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand('copy');
+      ta.remove();
+      return ok;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  document.getElementById('searchForm').addEventListener('submit', async function (ev) {
+    ev.preventDefault();
+    const query = document.getElementById('query').value.trim();
+    if (!query) {
+      message('请输入玩家 UUID 或名字。', 'error');
+      document.getElementById('playerResult').innerHTML = '';
+      return;
+    }
+    message('正在查询…');
+    try {
+      const body = await getJson(API + '/player?query=' + encodeURIComponent(query));
+      if (!body || body.code !== 0) {
+        throw new Error(body && body.message ? body.message : '查询失败');
+      }
+      renderPlayers(body.data && body.data.players);
+      message(body.data && body.data.players && body.data.players.length
+        ? '查询完成。' : '没有找到匹配的玩家。', 'ok');
+    } catch (e) {
+      message('查询失败：' + e.message, 'error');
+      document.getElementById('playerResult').innerHTML = '';
+    }
+  });
+
+  document.getElementById('playerResult').addEventListener('click', function (ev) {
+    const btn = ev.target.closest('button[data-action]');
+    if (!btn) return;
+    const action = btn.getAttribute('data-action');
+    if (action === 'snapshot') {
+      showSnapshot(btn);
+    } else if (action === 'copy-uuid') {
+      const uuid = btn.getAttribute('data-uuid') || '';
+      copyText(uuid).then(ok => {
+        toast(ok ? 'UUID 已复制' : '复制失败，请手动复制', ok ? 'ok' : 'error');
+      });
+    }
+  });
+})();
+</script>
+</body>
+</html>
