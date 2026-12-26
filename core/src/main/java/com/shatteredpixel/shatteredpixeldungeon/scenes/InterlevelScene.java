@@ -521,6 +521,7 @@ public class InterlevelScene extends PixelScene {
 			Dungeon.depth = curTransition.destDepth;
 			Dungeon.branch = curTransition.destBranch;
 
+			// 换层（新层/已访问层）一律保留英雄携带的行动时间：回合盘小数相位跨层不变（见 Dungeon.HERO_TIME_KEEP）。
 			if (Dungeon.levelHasBeenGenerated(Dungeon.depth, Dungeon.branch)) {
 				level = Dungeon.loadLevel( GamesInProgress.curSlot );
 			} else {
@@ -532,9 +533,9 @@ public class InterlevelScene extends PixelScene {
 			LevelTransition destTransition = level.getTransition(curTransition.destType);
 			curTransition = null;
 			if(Dungeon.depth == 17 && branch == 0 && Statistics.difficultyDLCEXLevel>1 || Statistics.RandMode && level instanceof DeepShadowLevel ){
-				Dungeon.switchLevel( level, 847 );
+				Dungeon.switchLevel( level, 847, Dungeon.HERO_TIME_KEEP );
 			} else {
-				Dungeon.switchLevel( level, destTransition.cell() );
+				Dungeon.switchLevel( level, destTransition.cell(), Dungeon.HERO_TIME_KEEP );
 			}
 		}
 
@@ -566,8 +567,10 @@ public class InterlevelScene extends PixelScene {
 
 		LevelDownSpawn(level);
 		YanStudyingPaperOne.onDescend();
-		
-		Dungeon.switchLevel( level, level.fallCell( fallIntoPit ));
+
+		// 保留英雄携带的行动时间：Chasm.Falling 会被刷新到 now 且优先级更高，落地立即结算坠落伤害；
+		// 回合盘小数相位也不被清零（见 Dungeon.HERO_TIME_KEEP）。
+		Dungeon.switchLevel( level, level.fallCell( fallIntoPit ), Dungeon.HERO_TIME_KEEP );
 	}
 
 	private void ascend() throws IOException {
@@ -601,9 +604,9 @@ public class InterlevelScene extends PixelScene {
 		LevelTransition destTransition = level.getTransition(curTransition.destType);
 		curTransition = null;
 		if(Dungeon.depth == 14 && branch == 0 && Statistics.difficultyDLCEXLevel>1 || Statistics.RandMode && level instanceof DeepShadowLevel){
-			Dungeon.switchLevel( level, 495 );
+			Dungeon.switchLevel( level, 495, Dungeon.HERO_TIME_KEEP );
 		} else {
-			Dungeon.switchLevel( level, destTransition.cell() );
+			Dungeon.switchLevel( level, destTransition.cell(), Dungeon.HERO_TIME_KEEP );
 		}
 
 	}
@@ -626,7 +629,7 @@ public class InterlevelScene extends PixelScene {
 			level = Dungeon.newLevel();
 		}
 
-		Dungeon.switchLevel( level, returnPos );
+		Dungeon.switchLevel( level, returnPos, Dungeon.HERO_TIME_KEEP );
 	}
 
 	private void restore() throws IOException {
@@ -636,12 +639,14 @@ public class InterlevelScene extends PixelScene {
 		GameLog.wipe();
 
 		Dungeon.loadGame( GamesInProgress.curSlot );
+		// 读档恢复：英雄和层档来自退出前同一次 saveAll 快照，必须原样保留英雄的行动时间（含小数回合进度）。
+		// 若在这里刷新到 now(=0)，退出重进会把回合盘清零，玩家就能反复白赚小数回合（卡回合盘打怪）。
 		if (Dungeon.depth == -1) {
 			Dungeon.depth = Statistics.deepestFloor;
-			Dungeon.switchLevel( Dungeon.loadLevel( GamesInProgress.curSlot ), -1 );
+			Dungeon.switchLevel( Dungeon.loadLevel( GamesInProgress.curSlot ), -1, Dungeon.HERO_TIME_KEEP );
 		} else {
 			Level level = Dungeon.loadLevel( GamesInProgress.curSlot );
-			Dungeon.switchLevel( level, hero.pos );
+			Dungeon.switchLevel( level, hero.pos, Dungeon.HERO_TIME_KEEP );
 		}
 		if(Statistics.bossRushMode){
 			if(!Dungeon.noLEvelsLeft()){
