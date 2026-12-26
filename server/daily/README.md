@@ -307,8 +307,8 @@ PORT=28773 node app.js     # 默认端口 28773，默认 HTTPS
 该原因会保存在封禁记录中；新客户端进入每日挑战时会显示「封禁原因：<原因>」。
 
 - `GET /today?playerId=<uuid>`：新客户端会带 `playerId`。如果该 UUID 在封禁名单中，返回
-  `{code:1003, message:"该玩家已被禁止参加每日挑战。封禁原因：<原因>",
-  data:{reason:"<原因>"}}`；新客户端显示「封禁原因：...」，旧客户端不带 `playerId`，
+  `{code:1003, message:"...", data:{reason:"<原因>", expiresAt:<到期毫秒时间戳，0=永久>, permanent:<是否永久>}}`；
+  新客户端显示封禁原因和本地时区的封禁到期时间，旧客户端不带 `playerId` 时
   仍可获取种子，但 `POST /submit` 会被拒绝。
 - `POST /submit`：`playerId` 在封禁名单中时返回 `code:1003`（首次挑战和重玩都拒绝），
   `message` / `data.reason` 同样带封禁原因。这一步与客户端版本无关，因此即使绕过

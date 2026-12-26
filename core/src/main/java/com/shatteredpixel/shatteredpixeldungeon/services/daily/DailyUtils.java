@@ -3,6 +3,7 @@ package com.shatteredpixel.shatteredpixeldungeon.services.daily;
 import com.shatteredpixel.shatteredpixeldungeon.Challenges;
 import com.shatteredpixel.shatteredpixeldungeon.Conducts;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
+import com.shatteredpixel.shatteredpixeldungeon.scenes.HeroSelectScene;
 
 import java.text.SimpleDateFormat;
 import java.util.Calendar;
@@ -26,6 +27,41 @@ public class DailyUtils {
         } catch (Throwable ignored) {
             return Messages.get(Conducts.class, Conducts.Conduct.NORMAL.name());
         }
+    }
+
+    /** Formats a timestamp in the device's local time zone for ban notices. */
+    public static String formatLocalDateTime(long millis) {
+        SimpleDateFormat format = new SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault());
+        format.setTimeZone(TimeZone.getDefault());
+        return format.format(new Date(millis));
+    }
+
+    /**
+     * 构造游戏内封禁提示。旧服务端没有 expiresAt/permanent 字段时，
+     * 自动回退为原来的“只有封禁原因”提示。
+     */
+    public static String bannedMessage(String reason, long expiresAt, boolean permanent) {
+        String cleanReason = reason == null ? "" : reason.trim();
+        boolean timed = permanent || expiresAt > 0;
+        if (!cleanReason.isEmpty()) {
+            if (!timed) {
+                return Messages.get(HeroSelectScene.class, "daily_banned_reason", cleanReason);
+            }
+            if (permanent) {
+                return Messages.get(HeroSelectScene.class,
+                        "daily_banned_reason_permanent", cleanReason);
+            }
+            return Messages.get(HeroSelectScene.class, "daily_banned_reason_time",
+                    cleanReason, formatLocalDateTime(expiresAt));
+        }
+        if (!timed) {
+            return Messages.get(HeroSelectScene.class, "daily_banned");
+        }
+        if (permanent) {
+            return Messages.get(HeroSelectScene.class, "daily_banned_permanent");
+        }
+        return Messages.get(HeroSelectScene.class, "daily_banned_time",
+                formatLocalDateTime(expiresAt));
     }
 
     /**

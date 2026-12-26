@@ -7,9 +7,7 @@ import com.badlogic.gdx.utils.JsonValue;
 import com.badlogic.gdx.utils.JsonWriter;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
-import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp;
-import com.shatteredpixel.shatteredpixeldungeon.scenes.HeroSelectScene;
 import com.shatteredpixel.shatteredpixeldungeon.utils.DungeonSeed;
 import com.watabou.noosa.Game;
 import com.watabou.utils.Bundle;
@@ -139,17 +137,22 @@ public class DailyServiceImpl extends DailyService {
                     if (code != 0) {
                         if (code == 1003) {
                             String reason = "";
+                            long expiresAt = 0;
+                            boolean permanent = false;
                             JsonValue banData = root.get("data");
-                            if (banData != null && !banData.isNull() && banData.has("reason")) {
-                                reason = banData.getString("reason", "").trim();
+                            if (banData != null && !banData.isNull()) {
+                                if (banData.has("reason")) {
+                                    reason = banData.getString("reason", "").trim();
+                                }
+                                if (banData.has("expiresAt")) {
+                                    expiresAt = banData.getLong("expiresAt", 0);
+                                }
+                                if (banData.has("permanent")) {
+                                    permanent = banData.getBoolean("permanent", false);
+                                }
                             }
-                            if (!reason.isEmpty()) {
-                                callback.onFailure(Messages.get(
-                                        HeroSelectScene.class, "daily_banned_reason", reason));
-                            } else {
-                                callback.onFailure(Messages.get(
-                                        "scenes.heroselectscene.daily_banned"));
-                            }
+                            callback.onFailure(DailyUtils.bannedMessage(
+                                    reason, expiresAt, permanent));
                         } else {
                             callback.onFailure("服务器错误: " + code);
                         }
@@ -271,8 +274,11 @@ public class DailyServiceImpl extends DailyService {
                         if (root.has("data") && !root.get("data").isNull()) {
                             JsonValue data = root.get("data");
                             SubmitResultData.Data d = new SubmitResultData.Data();
-                            d.rank = data.getInt("rank");
-                            d.totalPlayers = data.getInt("totalPlayers");
+                            d.rank = data.getInt("rank", 0);
+                            d.totalPlayers = data.getInt("totalPlayers", 0);
+                            d.reason = data.getString("reason", "");
+                            d.expiresAt = data.getLong("expiresAt", 0);
+                            d.permanent = data.getBoolean("permanent", false);
                             result.data = d;
                         }
                         if (result.code == 1001) {
@@ -410,6 +416,16 @@ public class DailyServiceImpl extends DailyService {
                     SubmitResultData result = new SubmitResultData();
                     result.code = root.getInt("code", -1);
                     result.message = root.getString("message", "");
+                    if (root.has("data") && !root.get("data").isNull()) {
+                        JsonValue data = root.get("data");
+                        SubmitResultData.Data d = new SubmitResultData.Data();
+                        d.rank = data.getInt("rank", 0);
+                        d.totalPlayers = data.getInt("totalPlayers", 0);
+                        d.reason = data.getString("reason", "");
+                        d.expiresAt = data.getLong("expiresAt", 0);
+                        d.permanent = data.getBoolean("permanent", false);
+                        result.data = d;
+                    }
                     callback.onSuccess(result);
                 } catch (Exception e) {
                     callback.onFailure("解析失败: " + e.getMessage());

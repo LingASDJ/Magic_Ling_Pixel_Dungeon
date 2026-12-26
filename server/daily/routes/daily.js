@@ -36,14 +36,24 @@ function fail(res, code, message) {
 /**
  * 被封禁的 UUID 无法进入每日挑战。
  * 1003 沿用客户端已有的“成绩异常/作弊”错误分类；data.reason 供新客户端
- * 显示「封禁原因：...」，message 也带上原因以兼容旧客户端。
+ * 显示「封禁原因」，data.expiresAt / permanent 供显示封禁时间；
+ * message 同时带上原因和到期时间以兼容旧客户端。
  */
-function banned(res, reason) {
-  const cleanReason = String(reason == null ? '' : reason).trim();
-  const message = cleanReason
-      ? '该玩家已被禁止参加每日挑战。封禁原因：' + cleanReason
-      : '该玩家已被禁止参加每日挑战';
-  return res.json({ code: 1003, message, data: { reason: cleanReason } });
+function banned(res, ban) {
+  const cleanReason = String(ban && ban.reason != null ? ban.reason : '').trim();
+  const expiresAt = ban && Number(ban.expiresAt) > 0 ? Number(ban.expiresAt) : 0;
+  const permanent = expiresAt <= 0;
+  const timeText = permanent
+      ? '永久封禁'
+      : '封禁至 ' + new Date(expiresAt).toISOString().replace('T', ' ').slice(0, 16) + ' UTC';
+  let message = '该玩家已被禁止参加每日挑战。';
+  if (cleanReason) message += '封禁原因：' + cleanReason + '。';
+  message += timeText;
+  return res.json({
+    code: 1003,
+    message,
+    data: { reason: cleanReason, expiresAt, permanent }
+  });
 }
 
 /**
@@ -70,7 +80,7 @@ router.get('/today', (req, res) => {
     const playerId = req.query.playerId ? String(req.query.playerId) : '';
     const ban = playerId ? getPlayerBan(playerId) : null;
     if (ban) {
-      return banned(res, ban.reason);
+      return banned(res, ban);
     }
     const date = req.query.date ? String(req.query.date) : getTodayString();
     const day = parseUtcDay(date);
@@ -113,7 +123,7 @@ router.post('/submit', (req, res) => {
     }
     const submitBan = getPlayerBan(playerId);
     if (submitBan) {
-      return banned(res, submitBan.reason);
+      return banned(res, submitBan);
     }
 
     date = date ? String(date) : getTodayString();

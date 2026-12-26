@@ -1239,7 +1239,7 @@ public class Dungeon {
 						}else {
 							image = Icons.get(Icons.WARNING);
 							title = Messages.get( WndLeaderboard.class,"submit_failed" );
-							message = result.message;
+							message = result.getDisplayMessage();
 						}
 
 						ShatteredPixelDungeon.scene().addToFront( new WndTitledMessage( image, title, message ){

@@ -99,6 +99,8 @@ function waitForServer() {
     r = await request('GET', '/today?playerId=uuid-route-1');
     assert.strictEqual(r.body.code, 1003, 'banned is blocked at /today');
     assert.strictEqual(r.body.data.reason, 'test reason 123', 'reason is returned');
+    assert.ok(r.body.data.expiresAt > Date.now(), 'ban expiry time is returned');
+    assert.strictEqual(r.body.data.permanent, false, 'permanent flag is returned');
     assert.ok(r.body.message.includes('封禁原因：test reason 123'), 'message includes reason');
 
     // /submit must reject the same UUID even if /today was bypassed.
