@@ -114,6 +114,9 @@ public class Combo extends Buff implements ActionIndicator.Action {
 	}
 
 	public void hit(Char enemy) {
+		// 未成功附着到英雄的连击 buff（例如时停期间 Hero.add 拒绝新 buff，attachTo 失败后 target 被置空）
+		// 不在英雄的 buff 列表里：不计连击，也不挂到行动指示器上，避免留下 target 为 null 的僵尸按钮
+		if (target == null) return;
 		if(count <50) count++;
 		if(count%2==1)couldUseTime++;
 
@@ -145,9 +148,28 @@ public class Combo extends Buff implements ActionIndicator.Action {
 
 	@Override
 	public void detach() {
+		if (target == null) {
+			ActionIndicator.clearAction(this);
+			return;
+		}
 		applyFinalStrikeEffects();
 		super.detach();
 		ActionIndicator.clearAction(this);
+	}
+
+	@Override
+	public boolean attachTo(Char target) {
+		if (super.attachTo(target)) {
+			// 读档恢复：restoreFromBundle 先于 attachTo 执行（count 已还原），只有成功附着到英雄之后
+			// 才把连击按钮挂到行动指示器上。不能在 restoreFromBundle 里挂：联机 keepSafeBuffs 等
+			// 只解析英雄 bundle、从不 attachTo 的路径也会触发 restoreFromBundle，会留下 target 为 null
+			// 的僵尸按钮，点选目标时 hero.isCharmedBy 空指针崩溃。
+			if (count >= 2) {
+				ActionIndicator.setAction(this);
+			}
+			return true;
+		}
+		return false;
 	}
 
 	@Override
@@ -215,7 +237,8 @@ public class Combo extends Buff implements ActionIndicator.Action {
 		cleaveUsed= bundle.getBoolean(CLEAVE_USED);
 		furyUsed = bundle.getBoolean(FURY_USED);
 		spurtUsed = bundle.getBoolean(SPURT_USED);
-		if (count >= 2) ActionIndicator.setAction(this);
+		// 行动指示器按钮改在 attachTo() 成功附着后设置（见 attachTo），这里不能设置：
+		// 只读解析 bundle 的路径不会 attachTo，会留下 target 为 null 的僵尸按钮。
 	}
 
 	@Override
@@ -249,6 +272,11 @@ public class Combo extends Buff implements ActionIndicator.Action {
 
 	@Override
 	public void doAction() {
+		if (target == null) {
+			// 已脱离英雄的僵尸连击 buff：清掉按钮，不打开连击窗口
+			ActionIndicator.clearAction(this);
+			return;
+		}
 		GameScene.show(new WndCombo(this));
 	}
 
@@ -303,6 +331,11 @@ public class Combo extends Buff implements ActionIndicator.Action {
 		return true;
 	}
 	public void useMove(ComboMove move , Char enemy){
+		if (target == null) {
+			// 已脱离英雄的僵尸连击 buff：清掉按钮，不进入选目标
+			ActionIndicator.clearAction(this);
+			return;
+		}
 		Hero hero = (Hero) target;
 		boolean usedFinisher = isFinish;
 		if (move == ComboMove.PARRY){
@@ -578,8 +611,19 @@ public class Combo extends Buff implements ActionIndicator.Action {
 		@Override
 		public void onSelect(Integer cell) {
 			if (cell == null||cell==-1) return;
-			final Char enemy = Actor.findChar( cell );
+			// 防御：target 为 null 的僵尸连击 buff（联机 keepSafeBuffs 解析 bundle、或时停期间
+			// Buff.affect 被拒绝后残留）不能响应目标选择，否则 hero.isCharmedBy 会空指针崩溃
+			if (!(target instanceof Hero)) {
+				ActionIndicator.clearAction(Combo.this);
+				return;
+			}
 			final Hero hero=(Hero) target;
+			if (hero.buff(Combo.class) != Combo.this) {
+				// 连击已经结束/被移除：丢弃过期的目标选择，不要用已脱离的连击 buff 继续结算
+				ActionIndicator.clearAction(Combo.this);
+				return;
+			}
+			final Char enemy = Actor.findChar( cell );
 			boolean usedFinisher = isFinish;
 			boolean couldAttak=(enemy != null && enemy != hero
 					&&Dungeon.level.heroFOV[cell] &&!hero.isCharmedBy( enemy ));
