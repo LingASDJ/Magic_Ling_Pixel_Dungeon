@@ -17765,14 +17765,22 @@ public class Mp {
         ArrayList<Bundlable> keep = new ArrayList<>();
         boolean hasHunger = false;
         boolean hasRegen = false;
-        for (Bundlable b : heroBundle.getCollection("buffs")) {
-            if (b instanceof Hunger) {
-                hasHunger = true;
-                keep.add(b);
-            } else if (b instanceof Regeneration) {
-                hasRegen = true;
-                keep.add(b);
+        // getCollection("buffs") 会把每个 buff 反序列化并执行 restoreFromBundle，但这里不会 attachTo：
+        // 必须用 PreviewMode 屏蔽还原副作用（如 Combo.restoreFromBundle 设置行动指示器），
+        // 否则会留下 target 为 null 的僵尸技能按钮，点选目标时崩溃。
+        PreviewMode.begin();
+        try {
+            for (Bundlable b : heroBundle.getCollection("buffs")) {
+                if (b instanceof Hunger) {
+                    hasHunger = true;
+                    keep.add(b);
+                } else if (b instanceof Regeneration) {
+                    hasRegen = true;
+                    keep.add(b);
+                }
             }
+        } finally {
+            PreviewMode.end();
         }
         if (!hasHunger) keep.add(new Hunger());
         if (!hasRegen) keep.add(new Regeneration());
