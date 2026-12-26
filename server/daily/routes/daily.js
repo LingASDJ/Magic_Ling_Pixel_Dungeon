@@ -21,7 +21,12 @@ const {
   getReplayLeaderboard,
   getReplayPlayerRank,
   getReplayTotalPlayers,
-  getPlayerBan
+  getPlayerBan,
+  createReport,
+  getEntryOwner,
+  findPlayerName,
+  findPlayerRecords,
+  appendTrackEvents
 } = require('../db');
 
 function fail(res, code, message) {
@@ -400,6 +405,156 @@ router.get('/entry', (req, res) => {
     res.json({ code: 0, message: 'ok', data: entry });
   } catch (e) {
     console.error('获取排行榜详情失败:', e);
+    fail(res, -1, '服务器错误');
+  }
+});
+
+/**
+ * POST /report
+ * body: { targetPlayerId, entryId, source, date, reason, reporterId, reporterName? }
+ * 玩家自定义举报理由，最多 72 字；服务端会优先按 entryId 校正被举报玩家。
+ */
+router.post('/report', (req, res) => {
+  try {
+    const body = req.body || {};
+    const reason = String(body.reason == null ? '' : body.reason).trim();
+    const chars = Array.from(reason);
+    if (chars.length < 1) return fail(res, -1, '举报理由不能为空');
+    if (chars.length > 72) return fail(res, -1, '举报理由最多 72 字');
+
+    let source = String(body.source || '').toLowerCase() === 'replay' ? 'replay' : 'daily';
+    let entryId = Number.parseInt(String(body.entryId == null ? '' : body.entryId), 10);
+    if (!Number.isFinite(entryId) || entryId < 0) entryId = 0;
+    let targetPlayerId = String(body.targetPlayerId == null ? '' : body.targetPlayerId)
+        .trim().toLowerCase();
+    let targetName = '';
+    let date = String(body.date == null ? '' : body.date).trim();
+
+    if (entryId > 0) {
+      const owner = getEntryOwner(entryId, source);
+      if (!owner) return fail(res, -1, '排行榜记录不存在');
+      if (owner.playerId) targetPlayerId = owner.playerId.trim().toLowerCase();
+      targetName = owner.playerName || '';
+      date = owner.date || date;
+      source = owner.source;
+    }
+
+    if (!targetPlayerId) return fail(res, -1, '缺少被举报玩家 UUID');
+    if (targetPlayerId.length > 128 || /\s/.test(targetPlayerId)) {
+      return fail(res, -1, '被举报玩家 UUID 无效');
+    }
+    const reporterId = String(body.reporterId == null ? '' : body.reporterId)
+        .trim().toLowerCase();
+    if (reporterId && reporterId === targetPlayerId) {
+      return fail(res, -1, '不能举报自己');
+    }
+    if (reporterId.length > 128 || /\s/.test(reporterId)) {
+      return fail(res, -1, '举报人 UUID 无效');
+    }
+    if (!date) date = getTodayString();
+    const report = createReport({
+      targetPlayerId,
+      targetPlayerName: targetName || findPlayerName(targetPlayerId),
+      reporterId,
+      reporterName: body.reporterName,
+      entryId,
+      source,
+      date,
+      reason
+    });
+    console.log(`[REPORT] ${targetPlayerId} reported by ${reporterId || 'unknown'}: ${reason}`);
+    res.json({
+      code: 0,
+      message: '举报已提交',
+      data: { id: report.id, targetPlayerId: report.targetPlayerId, status: report.status }
+    });
+  } catch (e) {
+    console.error('提交举报失败:', e);
+    fail(res, -1, '服务器错误');
+  }
+});
+
+/**
+ * POST /track
+ * body: { playerId, date, replay, sessionId, events: [...] }
+ * 每日挑战实时追踪事件批次。按 seq 去重，可安全重试。
+ */
+router.post('/track', (req, res) => {
+  try {
+    const body = req.body || {};
+    const playerId = String(body.playerId == null ? '' : body.playerId).trim().toLowerCase();
+    const sessionId = String(body.sessionId == null ? '' : body.sessionId).trim();
+    let date = String(body.date == null ? '' : body.date).trim();
+    if (!date) date = getTodayString();
+    if (parseUtcDay(date) == null) return fail(res, -1, '日期格式错误');
+    if (!playerId || playerId.length > 128 || /\s/.test(playerId)) {
+      return fail(res, -1, 'playerId 无效');
+    }
+    if (!sessionId || sessionId.length > 128) return fail(res, -1, 'sessionId 无效');
+    const events = body.events;
+    if (!Array.isArray(events) || events.length === 0) {
+      return fail(res, -1, 'events 不能为空');
+    }
+    if (events.length > 200) return fail(res, -1, '单批事件过多，最多 200 条');
+    const size = JSON.stringify(events).length;
+    if (size > 2 * 1024 * 1024) return fail(res, -1, '单批事件数据过大');
+    const replay = body.replay === true || body.replay === 1
+        || body.replay === '1' || body.replay === 'true';
+    const result = appendTrackEvents(playerId, date, replay, sessionId, events);
+    res.json({ code: 0, message: 'ok', data: result });
+  } catch (e) {
+    console.error('写入追踪事件失败:', e);
+    fail(res, -1, '服务器错误');
+  }
+});
+
+/**
+ * GET /player?uuid=...（也支持 q/query=玩家名或 UUID）
+ * 返回玩家数据：基础信息、封禁状态、每日榜/重玩榜记录（不含完整快照）。
+ */
+router.get('/player', (req, res) => {
+  try {
+    const query = String(req.query.uuid || req.query.q || req.query.query || '').trim();
+    if (!query) return fail(res, -1, '请提供玩家 UUID 或名字');
+    if (query.length > 128) return fail(res, -1, '查询内容过长');
+
+    const records = findPlayerRecords(query, 200);
+    const players = new Map();
+    for (const rec of records) {
+      const pid = String(rec.playerId || '').toLowerCase();
+      if (!pid) continue;
+      let player = players.get(pid);
+      if (!player) {
+        const ban = getPlayerBan(pid);
+        player = {
+          playerId: pid,
+          playerName: rec.playerName || '',
+          banned: ban != null,
+          ban: ban || null,
+          records: []
+        };
+        players.set(pid, player);
+      }
+      player.records.push(rec);
+    }
+    for (const player of players.values()) {
+      player.playerName = findPlayerName(player.playerId) || player.playerName;
+    }
+    // 即使没有成绩记录，输入完整 UUID 也能查看封禁状态/玩家名。
+    const lower = query.toLowerCase();
+    if (players.size === 0 && /^[0-9a-f-]{8,128}$/i.test(query)) {
+      const ban = getPlayerBan(lower);
+      players.set(lower, {
+        playerId: lower,
+        playerName: findPlayerName(lower),
+        banned: ban != null,
+        ban: ban || null,
+        records: []
+      });
+    }
+    res.json({ code: 0, message: 'ok', data: { query, players: Array.from(players.values()) } });
+  } catch (e) {
+    console.error('查询玩家数据失败:', e);
     fail(res, -1, '服务器错误');
   }
 });

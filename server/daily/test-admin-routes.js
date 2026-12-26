@@ -83,8 +83,18 @@ function waitForServer() {
     assert.strictEqual(r.body.code, 0, 'unbanned can fetch daily config');
 
     r = await request('POST', '/admin/ban',
-        { uuid: 'UUID-Route-1', reason: 'test reason 123' }, TOKEN);
+        { uuid: 'UUID-Route-1', reason: 'test reason 123', durationHours: 24 }, TOKEN);
     assert.strictEqual(r.body.code, 0, 'ban succeeds');
+    assert.ok(r.body.data.expiresAt > Date.now(), 'ban has an expiry time');
+    assert.strictEqual(r.body.data.permanent, false, 'ban is temporary');
+
+    r = await request('POST', '/admin/ban',
+        { uuid: 'uuid-route-1', reason: '', durationHours: 24 }, TOKEN);
+    assert.notStrictEqual(r.body.code, 0, 'ban requires a reason');
+
+    r = await request('POST', '/admin/ban',
+        { uuid: 'uuid-route-1', reason: '缺少时长' }, TOKEN);
+    assert.notStrictEqual(r.body.code, 0, 'ban requires a duration');
 
     r = await request('GET', '/today?playerId=uuid-route-1');
     assert.strictEqual(r.body.code, 1003, 'banned is blocked at /today');

@@ -57,6 +57,46 @@ function normalizeSubClass(value) {
   return sub.toUpperCase();
 }
 
+// 普通护甲类名 -> 英雄外观 tier（与 Hero.tier() / 护甲构造参数保持一致）
+const ARMOR_CLASS_TIERS = {
+  ClothArmor: 1,
+  LeatherArmor: 2,
+  MailArmor: 3,
+  ScaleArmor: 4,
+  PlateArmor: 5,
+  LamellarArmor: 6,
+  AncityArmor: 8
+};
+
+function simpleClassName(value) {
+  const s = str(value, '');
+  return s.includes('.') ? s.split('.').pop() : s;
+}
+
+/**
+ * 解析最终结算的护甲外观 tier。
+ * 英雄快照不会直接保存 Hero.tier()，需要读取 hero.belongings.armor：
+ * ClassArmor 会写入 armortier，外观统一为 7；普通护甲按具体类型映射。
+ */
+function armorTierFromHero(hero) {
+  const directTier = int(hero.tier, 0);
+  if (directTier > 0) return directTier;
+  if (hero.armor && typeof hero.armor === 'object') {
+    const legacyTier = int(hero.armor.tier, 0);
+    if (legacyTier > 0) return legacyTier;
+  }
+
+  const belongings = (hero.belongings && typeof hero.belongings === 'object')
+    ? hero.belongings : {};
+  const armor = (belongings.armor && typeof belongings.armor === 'object') ? belongings.armor
+    : ((hero.armor && typeof hero.armor === 'object') ? hero.armor : null);
+  if (!armor) return 0;
+
+  if (armor.armortier != null) return 7; // ClassArmor
+  const name = simpleClassName(armor.__className != null ? armor.__className : armor.class);
+  return ARMOR_CLASS_TIERS[name] || 0;
+}
+
 function popcount(mask) {
   let n = 0;
   let v = mask | 0;
@@ -84,10 +124,8 @@ function extractGameInfo(gameData) {
     : (conduct.includes('NORMAL') ? 'NORMAL' : 'NORMAL');
 
   const challenges = Math.max(0, int(bundle.challenges, 0));
-  let armorTier = int(hero.tier, 0);
-  if (!armorTier && hero.armor && typeof hero.armor === 'object') {
-    armorTier = int(hero.armor.tier, 0);
-  }
+  const armorTier = armorTierFromHero(hero);
+  const skin = Math.max(0, int(hero.skin, 0));
 
   const result = {
     heroClass: normalizeHeroClass(hero.class),
@@ -95,6 +133,7 @@ function extractGameInfo(gameData) {
     heroLevel: Math.max(1, int(hero.lvl, 1)),
     heroName: str(hero.name, ''),
     armorTier: Math.max(0, armorTier),
+    skin,
     // Statistics.storeInBundle puts total_score at the top level.
     score: Math.max(0, int(bundle.total_score != null ? bundle.total_score : 0, 0)),
     won: bool(bundle.won, false),
@@ -222,6 +261,7 @@ function reconcileDailyScore(storedScore, gameData, difficulty) {
 module.exports = {
   parseBundle,
   extractGameInfo,
+  armorTierFromHero,
   expectedDailyScore,
   reconcileDailyScore,
   popcount

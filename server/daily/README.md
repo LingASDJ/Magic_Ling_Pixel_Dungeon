@@ -244,6 +244,62 @@ PORT=28773 node app.js     # 默认端口 28773，默认 HTTPS
 - 新服务端对 `/leaderboard`、`/weekly`、`/replay` 支持 `summary=1`；
   不带该参数的旧客户端仍返回完整 `gameData`。
 
+### 玩家举报
+
+`POST /report`（无需令牌）
+
+```json
+{
+  "targetPlayerId": "被举报玩家 UUID",
+  "entryId": 123,
+  "source": "daily",
+  "date": "2026-12-26",
+  "reason": "玩家自定义举报理由，最多 72 字",
+  "reporterId": "举报人 UUID",
+  "reporterName": "举报人名字（可选）"
+}
+```
+
+- `reason` 必填，按字符（码点）计数，至多 72 字。
+- 如果传了 `entryId`，服务端会按榜单记录校正被举报玩家 UUID、日期与榜单类型，
+  防止伪造目标；不能举报自己。
+- 举报写入 `reports` 表，状态为 `pending`，管理页会显示“某某 UUID 被举报”的提醒。
+
+### 实时追踪
+
+`POST /track`（无需令牌）
+
+```json
+{
+  "playerId": "玩家 UUID",
+  "date": "2026-12-26",
+  "replay": false,
+  "sessionId": "本次运行 UUID",
+  "events": [
+    { "seq": 1, "type": "run_start", "time": 1766736000000, "turn": 0, "depth": 1, "data": {} }
+  ]
+}
+```
+
+- 客户端每日挑战追踪 buff 会实时上传回合状态、英雄动作、物品使用、拾取/丢弃、
+  伤害、换层与结算等事件；单批最多 200 条、2MB。
+- 事件按 `(player_id, date, replay, session_id, seq)` 去重，客户端重试安全。
+
+### 玩家数据查询
+
+`GET /player?query=<UUID 或名字>`
+
+返回匹配玩家的 UUID、最新名字、封禁状态，以及每日榜/重玩榜成绩记录（不含完整快照；
+点击“查看结算快照”会调用 `/entry`）。
+
+### 网页
+
+- `/` 或 `/index.html`：中文玩家数据查询页，可查看玩家成绩与结算快照。
+- `/admin.html`：中文管理后台，管理员令牌登录后可查看举报提醒、玩家数据与实时追踪时间线。
+  - 举报默认只显示“待核实”卡片，已处理（已核实/已驳回）的卡片默认隐藏，可通过开关显示。
+  - 封禁操作会弹出表单，必须填写封禁理由和封禁时间（预设时长 / 永久 / 自定义小时数）。
+  - 管理页“封禁名单”以及查询到的封禁玩家卡片都提供“解除封禁”按钮，可直接调用 `/admin/remove` 解禁。
+
 ## 封禁（安全）
 
 被封禁的 UUID 无法进入/提交每日挑战；历史成绩保留，不自动删除。
@@ -257,8 +313,9 @@ PORT=28773 node app.js     # 默认端口 28773，默认 HTTPS
 - `POST /submit`：`playerId` 在封禁名单中时返回 `code:1003`（首次挑战和重玩都拒绝），
   `message` / `data.reason` 同样带封禁原因。这一步与客户端版本无关，因此即使绕过
   `/today`，被封禁 UUID 的成绩也无法进入榜单。
-- 封禁名单保存在 `daily.db` 的 `banned_players` 表（`player_id` 主键、原因、时间），
-  服务端启动时自动建表，不需要手动迁移。
+- 封禁名单保存在 `daily.db` 的 `banned_players` 表（`player_id` 主键、封禁理由、
+  封禁时间 `created_at`、到期时间 `expires_at`）。`expires_at` 为空表示永久封禁；
+  到期后自动视为未封禁，无需人工解除。服务端启动时自动建表并补齐旧表缺失字段。
 
 ### 管理接口（需要令牌）
 
@@ -266,17 +323,24 @@ PORT=28773 node app.js     # 默认端口 28773，默认 HTTPS
 `admin-token.txt`（不会被 `public/` 静态目录暴露）。所有管理接口都需要
 `Authorization: Bearer <token>` 或 `X-Admin-Token` 请求头。
 
-- `POST /MLPD/api/v1/daily/admin/ban` body `{ "uuid": "...", "reason": "..." }`
+- `POST /MLPD/api/v1/daily/admin/login` body `{ "token": "..." }`（网页登录接口，无需先带请求头）
+- `POST /MLPD/api/v1/daily/admin/ban` body `{ "uuid": "...", "reason": "...", "durationHours": 24 }`
+  - `reason` 必填；`durationHours` 必填，单位小时，`0` 表示永久封禁。
+  - 管理页的“举报并封禁”弹窗会强制填写封禁理由与封禁时间（预设时长或自定义小时数）。
 - `POST /MLPD/api/v1/daily/admin/remove` body `{ "uuid": "..." }`
 - `GET  /MLPD/api/v1/daily/admin/list`
 - `GET  /MLPD/api/v1/daily/admin/check?uuid=...`
+- `GET  /MLPD/api/v1/daily/admin/reports?status=pending|verified|dismissed|all&uuid=...`
+- `POST /MLPD/api/v1/daily/admin/report/resolve` body `{ "id": 1, "status": "verified|dismissed|pending", "note": "..." }`
+- `GET  /MLPD/api/v1/daily/admin/tracks?uuid=...&date=...&replay=0|1`
+- `GET  /MLPD/api/v1/daily/admin/track?sessionId=...`
 
 UUID 会统一去空格并转小写后保存/查询。
 
 ### 命令行客户端
 
 ```bash
-node admin.js ban <uuid> [原因]
+node admin.js ban <uuid> <原因> [--hours=<小时，0=永久>]
 node admin.js remove <uuid>
 node admin.js list
 node admin.js check <uuid>
@@ -290,7 +354,7 @@ node admin.js check <uuid>
 
 直接运行 `node app.js` 且 stdin 是终端时，可以在窗口输入：
 
-- `/ban <uuid> [原因]`
+- `/ban <uuid> <原因>`（控制台封禁默认永久）
 - `/remove <uuid>`
 - `/bans`（或 `/list`）
 - `/help`
@@ -344,3 +408,7 @@ node admin.js check <uuid>
 唯一索引 `(date, player_id)` 保证每名玩家每天只有一条，提交更高分时原地更新。
 
 `meta` 表记录一次性迁移标记（`daily_score_repair_v1` / `daily_score_repair_v2` / `daily_score_repair_v3`）。
+
+`reports` 表保存玩家举报（目标 UUID、举报人、榜单记录、理由、处理状态与备注、时间）。
+`track_events` 表保存每日挑战实时追踪事件，按 `(player_id, date, replay, session_id, seq)`
+唯一索引去重。

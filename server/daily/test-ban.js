@@ -19,8 +19,12 @@ const db = require('./db');
   assert.strictEqual(db.isPlayerBanned(''), false, 'empty id is not banned');
   assert.strictEqual(db.isPlayerBanned('uuid-test-1'), false, 'new id is not banned');
 
-  db.banPlayer('UUID-Test-1', '  修改存档  ');
+  db.banPlayer('UUID-Test-1', '  修改存档  ', 24);
   assert.strictEqual(db.isPlayerBanned('uuid-test-1'), true, 'case-insensitive lookup');
+  const timedBan = db.getPlayerBan('uuid-test-1');
+  assert.ok(timedBan.expiresAt > Date.now(), 'duration is stored as expiry time');
+  assert.strictEqual(timedBan.permanent, false, 'timed ban is not permanent');
+  assert.throws(() => db.banPlayer('uuid-test-x', '   '), 'reason is required');
   assert.strictEqual(db.isPlayerBanned('  UUID-TEST-1  '), true, 'trim + case-insensitive lookup');
   assert.strictEqual(db.isPlayerBanned('uuid-test-2'), false, 'other id is unaffected');
   assert.strictEqual(db.getPlayerBan('UUID-TEST-1').reason, '修改存档', 'reason lookup');

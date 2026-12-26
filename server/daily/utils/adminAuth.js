@@ -71,6 +71,11 @@ function tokenMatches(provided, expected) {
   }
 }
 
+/** 校验明文管理令牌，供网页登录接口使用。 */
+function verifyAdminToken(provided) {
+  return tokenMatches(provided, getAdminToken());
+}
+
 /** Express 中间件：校验 Bearer / X-Admin-Token。 */
 function requireAdmin(req, res, next) {
   const expected = getAdminToken();
@@ -86,5 +91,6 @@ function requireAdmin(req, res, next) {
 module.exports = {
   TOKEN_FILE,
   getAdminToken,
+  verifyAdminToken,
   requireAdmin
 };

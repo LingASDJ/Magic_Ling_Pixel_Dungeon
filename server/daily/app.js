@@ -36,7 +36,7 @@ app.get('/', (req, res) => {
 });
 
 function printAdminHelp() {
-  console.log('[ADMIN] 命令：/ban <uuid> [原因] | /remove <uuid> | /bans | /help');
+  console.log('[ADMIN] 命令：/ban <uuid> <原因> | /remove <uuid> | /bans | /help（控制台封禁默认永久）');
 }
 
 /** 在直接运行 node app.js 的终端里提供本地封禁命令。 */
@@ -53,13 +53,13 @@ function initAdminConsole() {
     try {
       if (cmd === '/ban') {
         const uuid = parts[1] || '';
-        if (!uuid) {
-          console.log('[ADMIN] 用法：/ban <uuid> [原因]');
+        const reason = parts.slice(2).join(' ').trim();
+        if (!uuid || !reason) {
+          console.log('[ADMIN] 用法：/ban <uuid> <原因>');
           return;
         }
-        const result = banPlayer(uuid, parts.slice(2).join(' '));
-        console.log(`[ADMIN] 已封禁 ${result.playerId}`
-            + (result.reason ? `（${result.reason}）` : ''));
+        const result = banPlayer(uuid, reason, 0);
+        console.log(`[ADMIN] 已封禁 ${result.playerId}（${result.reason}）`);
       } else if (cmd === '/remove') {
         const uuid = parts[1] || '';
         if (!uuid) {

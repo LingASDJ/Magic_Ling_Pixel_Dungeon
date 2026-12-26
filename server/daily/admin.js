@@ -3,7 +3,7 @@
  * MLPD 每日挑战管理客户端
  *
  * 用法：
- *   node admin.js ban <uuid> [原因]
+ *   node admin.js ban <uuid> <原因> [--hours=<小时，0=永久>]
  *   node admin.js remove <uuid>
  *   node admin.js list
  *   node admin.js check <uuid>
@@ -12,6 +12,7 @@
  *   --url=<baseUrl>   默认 https://dailymlpd.spldream.com:28773/MLPD/api/v1/daily
  *   --token=<token>   默认读取 MLPD_ADMIN_TOKEN 或同目录 admin-token.txt
  *   --insecure        跳过 TLS 证书校验（用 IP/自签证书访问时使用）
+ *   --hours=<小时>    封禁时长，默认 0（永久）
  */
 
 const fs = require('fs');
@@ -26,7 +27,7 @@ const REQUEST_TIMEOUT = 15000;
 
 function usage() {
   console.log(`用法：
-  node admin.js ban <uuid> [原因]   封禁指定 UUID
+  node admin.js ban <uuid> <原因> [--hours=<小时，0=永久>]   封禁指定 UUID
   node admin.js remove <uuid>       解除封禁
   node admin.js list                查看封禁名单
   node admin.js check <uuid>        查询封禁状态
@@ -34,13 +35,15 @@ function usage() {
 选项：
   --url=<baseUrl>   默认 ${DEFAULT_URL}
   --token=<token>   默认 MLPD_ADMIN_TOKEN 或同目录 admin-token.txt
-  --insecure        跳过 TLS 证书校验`);
+  --insecure        跳过 TLS 证书校验
+  --hours=<小时>    封禁时长，默认 0（永久）`);
 }
 
 function parseArgs(argv) {
   let baseUrl = process.env.MLPD_ADMIN_URL || DEFAULT_URL;
   let token = process.env.MLPD_ADMIN_TOKEN || '';
   let insecure = false;
+  let hours = 0;
   const positional = [];
 
   for (let i = 0; i < argv.length; i++) {
@@ -55,6 +58,10 @@ function parseArgs(argv) {
       token = arg.substring('--token='.length);
     } else if (arg === '--token') {
       token = argv[++i] || '';
+    } else if (arg.startsWith('--hours=')) {
+      hours = Number(arg.substring('--hours='.length));
+    } else if (arg === '--hours') {
+      hours = Number(argv[++i] || 0);
     } else if (arg === '-h' || arg === '--help') {
       usage();
       process.exit(0);
@@ -73,7 +80,7 @@ function parseArgs(argv) {
     }
   }
 
-  return { baseUrl, token, insecure, positional };
+  return { baseUrl, token, insecure, hours, positional };
 }
 
 function request(method, pathname, body, options) {
@@ -151,11 +158,23 @@ async function main() {
       usage();
       process.exit(1);
     }
-    const reason = reasonParts.join(' ');
-    const result = await request('POST', '/admin/ban', { uuid, reason }, options);
+    const reason = reasonParts.join(' ').trim();
+    if (!reason) {
+      console.error('错误：缺少封禁理由');
+      usage();
+      process.exit(1);
+    }
+    if (!Number.isFinite(args.hours) || args.hours < 0) {
+      console.error('错误：--hours 必须是大于等于 0 的小时数');
+      process.exit(1);
+    }
+    const result = await request('POST', '/admin/ban',
+        { uuid, reason, durationHours: args.hours }, options);
     if (result.code !== 0) throw new Error(result.message || '封禁失败');
-    console.log(`已封禁 ${result.data.playerId}`
-        + (result.data.reason ? `（${result.data.reason}）` : ''));
+    console.log(`已封禁 ${result.data.playerId}（${result.data.reason}）`
+        + (result.data.permanent
+          ? '，永久'
+          : `，至 ${new Date(result.data.expiresAt).toLocaleString('zh-CN')}`));
     return;
   }
 
