@@ -541,6 +541,33 @@ public final class HeroSkins {
     }
 
     /**
+     * 界面中头像占用的统一槽位尺寸。默认头像为 12×15，居中放在该槽位内；
+     * 自定义头像等比缩放到槽位内，避免因尺寸差异撑乱布局，也避免压得过小。
+     */
+    public static final float AVATAR_SLOT_SIZE = 16f;
+
+    /**
+     * 将头像等比缩放到指定尺寸范围内。
+     *
+     * <p>自定义皮肤的小头像原始尺寸各不相同（如 20×22、28×19、26×17），
+     * 而界面布局默认按统一的头像槽位预留空间。所有需要对齐头像占位的界面
+     * 都应先调用本方法，避免自定义头像撑乱标题、名字和行内元素的位置。</p>
+     *
+     * @param avatar 要缩放的头像；null 时直接返回 null。
+     * @param maxW   允许的最大宽度。
+     * @param maxH   允许的最大高度。
+     * @return 传入的同一个 Image，便于链式调用。
+     */
+    public static Image fitAvatar(Image avatar, float maxW, float maxH) {
+        if (avatar == null) return null;
+        float width = avatar.width();
+        float height = avatar.height();
+        if (width <= 0 || height <= 0) return avatar;
+        avatar.scale.set(Math.min(maxW / width, maxH / height));
+        return avatar;
+    }
+
+    /**
      * 联机房间/玩家列表行用的小头像：特殊皮肤优先用注册头像，
      * 普通皮肤按 skinIndex 映射到职业精灵的对应 tier 帧。
      *
