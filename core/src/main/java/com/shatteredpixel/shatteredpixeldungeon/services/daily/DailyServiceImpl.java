@@ -21,6 +21,9 @@ import java.security.cert.X509Certificate;
 import java.util.ArrayList;
 import java.util.Locale;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
+
 import javax.net.ssl.HttpsURLConnection;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.TrustManager;
@@ -355,6 +358,74 @@ public class DailyServiceImpl extends DailyService {
     }
 
     @Override
+    public void reportPlayer(String targetPlayerId, int entryId, String source,
+                             String date, String reason,
+                             DailyResultCallback<SubmitResultData> callback) {
+        try {
+            JSONObject body = new JSONObject();
+            body.put("targetPlayerId", targetPlayerId == null ? "" : targetPlayerId);
+            body.put("entryId", entryId);
+            body.put("source", source == null ? "daily" : source);
+            body.put("date", date == null ? "" : date);
+            body.put("reason", reason == null ? "" : reason);
+            body.put("reporterId", DailyIdentity.getPlayerId());
+            try {
+                String name = Mp.get().getMyName();
+                if (name != null && !name.trim().isEmpty()) {
+                    body.put("reporterName", name.trim());
+                }
+            } catch (Throwable ignored) {
+            }
+            postResult(apiBase() + "/report", body, callback);
+        } catch (Exception e) {
+            callback.onFailure("序列化失败: " + e.getMessage());
+        }
+    }
+
+    @Override
+    public void trackEvents(String playerId, String date, boolean replay, String sessionId,
+                            String eventsJson,
+                            DailyResultCallback<SubmitResultData> callback) {
+        try {
+            JSONObject body = new JSONObject();
+            body.put("playerId", playerId == null ? "" : playerId);
+            body.put("date", date == null ? "" : date);
+            body.put("replay", replay);
+            body.put("sessionId", sessionId == null ? "" : sessionId);
+            body.put("events", new JSONArray(eventsJson == null ? "[]" : eventsJson));
+            postResult(apiBase() + "/track", body, callback);
+        } catch (Exception e) {
+            callback.onFailure("序列化失败: " + e.getMessage());
+        }
+    }
+
+    /** POST a JSON body and parse the standard {code, message, data} response. */
+    private void postResult(String url, JSONObject body,
+                            DailyResultCallback<SubmitResultData> callback) {
+        httpPost(url, body.toString(), new Net.HttpResponseListener() {
+            @Override
+            public void handleHttpResponse(Net.HttpResponse httpResponse) {
+                try {
+                    JsonValue root = jsonReader.parse(httpResponse.getResultAsString());
+                    SubmitResultData result = new SubmitResultData();
+                    result.code = root.getInt("code", -1);
+                    result.message = root.getString("message", "");
+                    callback.onSuccess(result);
+                } catch (Exception e) {
+                    callback.onFailure("解析失败: " + e.getMessage());
+                }
+            }
+
+            @Override public void failed(Throwable t) {
+                callback.onFailure(t == null ? "网络错误" : t.getMessage());
+            }
+            @Override public void cancelled() {
+                callback.onFailure("已取消");
+            }
+        });
+    }
+
+    @Override
     public void fetchLeaderboardEntry(int id, boolean replay,
                                       DailyResultCallback<LeaderboardData.Entry> callback) {
         if (id <= 0) {
@@ -402,6 +473,7 @@ public class DailyServiceImpl extends DailyService {
         }
         e.heroLevel = entry.getInt("heroLevel", 1);
         e.armorTier = entry.getInt("armorTier", 0);
+        e.skin = entry.getInt("skin", 0);
         e.score = entry.getInt("score", 0);
         e.won = entry.getBoolean("won", false);
         e.depth = entry.getInt("depth", 0);

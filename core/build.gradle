@@ -7,6 +7,10 @@ dependencies {
     api project(':SPD-classes')
     implementation project(':services')
 
+    // Same org.json version as SPD-classes (already shipped at runtime);
+    // exposed here for daily tracking/report JSON payloads.
+    implementation 'org.json:json:20170516'
+
     implementation 'cn.6tail:lunar:1.7.4'
     // https://mvnrepository.com/artifact/net.iharder/base64
     implementation 'net.iharder:base64:2.3.9'
