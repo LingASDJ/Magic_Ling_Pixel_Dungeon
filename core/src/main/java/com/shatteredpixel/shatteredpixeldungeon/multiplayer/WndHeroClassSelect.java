@@ -3,6 +3,8 @@ package com.shatteredpixel.shatteredpixeldungeon.multiplayer;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
+import com.shatteredpixel.shatteredpixeldungeon.sprites.HeroSkins;
+import com.shatteredpixel.shatteredpixeldungeon.sprites.HeroSprite;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RedButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RenderedTextBlock;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Window;
@@ -65,7 +67,8 @@ public class WndHeroClassSelect extends Window {
                     WndHeroClassSelect.this.onSelect.accept(cls);
                 }
             };
-            Image icon = new Image(cls.spritesheet(), 0, 0, 12, 15);
+            // 职业选择展示该职业的护甲外观，避免出现未穿护甲的光身英雄
+            Image icon = HeroSprite.avatar(cls, HeroSkins.CLASS_ARMOR_TIER);
             icon.scale.set(MpUi.scale());
             btn.icon(icon);
             add(btn);

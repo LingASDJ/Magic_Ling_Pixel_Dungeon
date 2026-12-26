@@ -33,6 +33,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Amok;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AscensionChallenge;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Awareness;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.DailyTracker;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Dread;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LighS;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Light;
@@ -1213,6 +1214,9 @@ public class Dungeon {
 		snapshot.put("cause", cause instanceof Class ? (Class) cause : cause.getClass());
 		snapshot.put("won", won);
 
+		// 每日结算：记录最终状态并上传追踪事件
+		DailyTracker.onRunEnd(won);
+
 		try {
 			FileUtils.bundleToFile(TEMP_FILE, snapshot);
 		} catch (IOException e) {
@@ -1235,7 +1239,7 @@ public class Dungeon {
 						}else {
 							image = Icons.get(Icons.WARNING);
 							title = Messages.get( WndLeaderboard.class,"submit_failed" );
-							message = result.message;
+							message = result.getDisplayMessage();
 						}
 
 						ShatteredPixelDungeon.scene().addToFront( new WndTitledMessage( image, title, message ){

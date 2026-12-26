@@ -47,6 +47,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AscensionChallenge;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChampionEnemy;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.DailyTracker;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ClearBleesdGoodBuff.BlessAnmy;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ClearBleesdGoodBuff.BlessGoRead;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ClearBleesdGoodBuff.BlessGoodSTR;
@@ -1508,6 +1509,9 @@ public class GameScene extends PixelScene {
 			ShatteredPixelDungeon.switchNoFade(TitleDemoScene.class);
 			return;
 		}
+
+		// 每日挑战：确保实时追踪 buff 已挂载（读档/换层后也能恢复）
+		DailyTracker.ensure(Dungeon.hero);
 
 		//全新音乐系统 2025.4.21
 		if(Dungeon.level.locked){
