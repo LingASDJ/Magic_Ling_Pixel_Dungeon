@@ -333,9 +333,8 @@ public class WndRanking extends WndTabbed {
 
             String name = Dungeon.hero == null ? "" : Dungeon.hero.className();
             IconTitle title = new IconTitle();
-            Image customAvatar =
-                    com.shatteredpixel.shatteredpixeldungeon.sprites.HeroSkins.avatarFor(
-                            record.heroClass, record.skin);
+            Image customAvatar = HeroSkins.avatarFor(record.heroClass, record.skin);
+            HeroSkins.fitAvatar(customAvatar, HeroSkins.AVATAR_SLOT_SIZE, HeroSkins.AVATAR_SLOT_SIZE);
             title.icon(
                     customAvatar != null
                             ? customAvatar
@@ -855,6 +854,7 @@ public class WndRanking extends WndTabbed {
 
             IconTitle title = new IconTitle();
             Image customAvatar = HeroSkins.avatarFor(record.heroClass, record.skin);
+            HeroSkins.fitAvatar(customAvatar, HeroSkins.AVATAR_SLOT_SIZE, HeroSkins.AVATAR_SLOT_SIZE);
             title.icon(
                     customAvatar != null
                             ? customAvatar

@@ -247,7 +247,9 @@ public class WndHero extends WndTabbed {
 
 
 			IconTitle title = new IconTitle();
-			title.icon( HeroSprite.avatar(hero) );
+			Image avatar = HeroSprite.avatar(hero);
+			HeroSkins.fitAvatar(avatar, HeroSkins.AVATAR_SLOT_SIZE, HeroSkins.AVATAR_SLOT_SIZE);
+			title.icon( avatar );
 			if (hero.name().equals(hero.className()))
 				title.label( Messages.get(this, "title", hero.lvl, hero.className() ).toUpperCase( Locale.ENGLISH ) );
 			else
