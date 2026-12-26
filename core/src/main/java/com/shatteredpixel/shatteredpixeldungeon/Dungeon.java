@@ -659,7 +659,18 @@ public class Dungeon {
                 && (Dungeon.hero == null || Dungeon.hero.belongings.getItem(Amulet.class) == null) && !(Dungeon.level instanceof ShopBossLevel) && !(Dungeon.level instanceof LinkLevel) && !(Dungeon.level instanceof SnowChasmLevel);
     }
 
+	// switchLevel 进入新层时，英雄行动时间（Actor.time）的处理方式。
+	/** 刷新到当前时间（Actor.init() 后 now=0）。默认值，用于复活、重置等非换层保留的程序性切层。 */
+	public static final int HERO_TIME_REFRESH = 0;
+	/** 原样保留英雄携带的行动时间（含小数回合进度）。用于 InterlevelScene 的所有换层/读档：
+	 *  回合盘相位随英雄保留，不因换层或退出重进被清零，也不会白赚时间。 */
+	public static final int HERO_TIME_KEEP = 1;
+
 	public static void switchLevel( final Level level, int pos ) {
+		switchLevel( level, pos, HERO_TIME_REFRESH );
+	}
+
+	public static void switchLevel( final Level level, int pos, int heroTimeMode ) {
 
 		//Position of -2 specifically means trying to place the hero the exit
 		if (pos == -2){
@@ -721,11 +732,19 @@ public class Dungeon {
 
 		Actor.init();
 
-		// 换层时英雄会带着上一层的剩余行动时间进入新层：若该值比新层怪物的行动时间大，
-		// 英雄就会被怪物连续行动若干回合，表现为“上下楼后跳过自己的下一个回合”。
-		// 按“回合盘直接刷新”的策略处理：把英雄的行动时间刷新到新层当前时间，而不是跳过回合。
+		// 换层/读档时英雄行动时间的处理：
+		//  - HERO_TIME_KEEP：原样保留英雄携带的行动时间（含小数回合进度）。换层（上下楼/坠落/传送返回）
+		//    之前 Level.beforeTransition() 已不再调用 hero.spendToWhole() 把小数向上取整，英雄在切换瞬间
+		//    是最早的 actor（time == now），经 Actor.fixTime() 按整数平移后到达新层时 time = 小数相位 f < 1：
+		//    - 新生成层的怪物在 time=0，最多先行动一次，随后英雄在 f（同一回合内）行动，不会跳过回合；
+		//    - 回合盘 (1f - Actor.now()%1f)%1f 的小数相位不变（不会因换层被清零，也不会白赚时间）；
+		//    - 坠落时 Chasm.Falling 被刷新到 now=0 且 VFX_PRIO 优先级更高，落地后立刻结算坠落伤害。
+		//    读档恢复（restore）同样必须保留存档里的行动时间，否则退出重进会把回合盘清零、白赚小数回合。
+		//  - HERO_TIME_REFRESH：刷新到 now（Actor.init() 后为 0）。仅保留给 2 参路径（复活、重置等程序性切层）。
 		if (hero != null) {
-			hero.timeToNow();
+			if (heroTimeMode != HERO_TIME_KEEP) {
+				hero.timeToNow();
+			}
 			// 坠楼落地伤害由 Chasm.Falling buff 结算：换层后重新登记并刷新到当前时间，
 			// 保证它按 VFX_PRIO 先于英雄行动处理，否则会延迟一回合才扣血
 			Chasm.Falling falling = hero.buff(Chasm.Falling.class);
