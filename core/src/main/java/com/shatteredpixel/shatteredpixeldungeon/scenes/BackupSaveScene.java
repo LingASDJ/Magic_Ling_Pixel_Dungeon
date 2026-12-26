@@ -15,6 +15,7 @@ import com.shatteredpixel.shatteredpixeldungeon.ShatteredPixelDungeon;
 import com.shatteredpixel.shatteredpixeldungeon.custom.CollectRankings;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Journal;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
+import com.shatteredpixel.shatteredpixeldungeon.sprites.HeroSkins;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.HeroSprite;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Archs;
 import com.shatteredpixel.shatteredpixeldungeon.ui.ExitButton;
@@ -1256,7 +1257,8 @@ public class BackupSaveScene extends PixelScene {
 
             // ---- 标题栏：职业头像 + 槽位号/职业名 ----
             IconTitle titlebar = new IconTitle();
-            Image customAvatar = com.shatteredpixel.shatteredpixeldungeon.sprites.HeroSkins.avatarFor(info.heroClass, info.skin);
+            Image customAvatar = HeroSkins.avatarFor(info.heroClass, info.skin);
+            HeroSkins.fitAvatar(customAvatar, HeroSkins.AVATAR_SLOT_SIZE, HeroSkins.AVATAR_SLOT_SIZE);
             titlebar.icon(customAvatar != null ? customAvatar : HeroSprite.avatar(info.heroClass, info.armorTier));
             titlebar.label("Slot" + slotNum + "-" + info.heroClass.title());
             titlebar.setRect(0, 0, WIDTH, 0);
