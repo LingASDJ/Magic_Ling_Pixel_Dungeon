@@ -256,6 +256,7 @@ public class WndSettings extends WndTabbed {
 		CheckBox chkFullscreen;
 		OptionSlider optScale;
 		CheckBox chkSaver;
+		CheckBox chkVsync;
 		RedButton btnOrientation;
 		ColorBlock sep2;
 		OptionSlider optBrightness;
@@ -314,6 +315,18 @@ public class WndSettings extends WndTabbed {
 				};
 				chkSaver.checked( SPDSettings.powerSaver() );
 				add( chkSaver );
+			}
+
+			if (DeviceCompat.isDesktop()) {
+				chkVsync = new CheckBox( Messages.get(this, "vsync") ) {
+					@Override
+					protected void onClick() {
+						super.onClick();
+						SPDSettings.vsync(checked());
+					}
+				};
+				chkVsync.checked( SPDSettings.vsync() );
+				add( chkVsync );
 			}
 
 			if (DeviceCompat.isAndroid()) {
@@ -393,6 +406,10 @@ public class WndSettings extends WndTabbed {
 				chkFullscreen.setRect(0, bottom + GAP, width/2-1, BTN_HEIGHT);
 				chkSaver.setRect(chkFullscreen.right()+ GAP, bottom + GAP, width/2-1, BTN_HEIGHT);
 				bottom = chkFullscreen.bottom();
+			} else if (width > 200 && chkVsync != null) {
+				chkFullscreen.setRect(0, bottom + GAP, width/2-1, BTN_HEIGHT);
+				chkVsync.setRect(chkFullscreen.right()+ GAP, bottom + GAP, width/2-1, BTN_HEIGHT);
+				bottom = chkFullscreen.bottom();
 			} else {
 				chkFullscreen.setRect(0, bottom + GAP, width, BTN_HEIGHT);
 				bottom = chkFullscreen.bottom();
@@ -400,6 +417,11 @@ public class WndSettings extends WndTabbed {
 				if (chkSaver != null) {
 					chkSaver.setRect(0, bottom + GAP, width, BTN_HEIGHT);
 					bottom = chkSaver.bottom();
+				}
+
+				if (chkVsync != null) {
+					chkVsync.setRect(0, bottom + GAP, width, BTN_HEIGHT);
+					bottom = chkVsync.bottom();
 				}
 			}
 
