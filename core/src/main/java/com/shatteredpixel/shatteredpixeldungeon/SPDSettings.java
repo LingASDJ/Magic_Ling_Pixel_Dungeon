@@ -628,6 +628,8 @@ public class SPDSettings extends GameSettings {
 
 	public static final String KEY_UPDATE_LAST_READ = "news_update_read";
 
+	public static final String KEY_NEWS_TICKER_SEEN = "news_ticker_seen";
+
 	public static void news(boolean value){
 		put(KEY_NEWS, value);
 	}
@@ -702,6 +704,15 @@ public class SPDSettings extends GameSettings {
 
 	public static long newsLastRead(){
 		return getLong(KEY_NEWS_LAST_READ, 0);
+	}
+
+	/** 已经滚动展示过的 runNews 新闻标识（逗号分隔）。 */
+	public static String newsTickerSeen(){
+		return getString(KEY_NEWS_TICKER_SEEN, "");
+	}
+
+	public static void newsTickerSeen(String seen){
+		put(KEY_NEWS_TICKER_SEEN, seen == null ? "" : seen);
 	}
 
 	//Window management (desktop only atm)

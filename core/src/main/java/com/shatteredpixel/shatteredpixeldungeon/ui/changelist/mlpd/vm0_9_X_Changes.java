@@ -165,6 +165,9 @@ public class vm0_9_X_Changes {
         changes.addButton(new ChangeButton(Icons.get(Icons.LANGS), ("语言更新：英文"),
                 ("英文翻译更新，目前覆盖率为95%，感谢英文翻译组团队。")));
 
+        changes.addButton(new ChangeButton(Icons.get(Icons.NEWS), ("轮播新闻"),
+                ("现在MLPD支持轮播新闻，轮播为实时检测，有合适的轮播将出现在游戏界面上。")));
+
         changes.addButton(new ChangeButton(new Image(new PinkLingSprite()), ("每日狩猎v0.2"),
                 ("每日挑战调整优化，鉴于近期挂哥在每日挑战上满天飞，经过评估，对每日挑战进行以下调整。\n\n" +
                         "1.每日挑战现在实时追查玩家的各种行为\n" +
