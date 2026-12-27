@@ -57,7 +57,22 @@ public class News {
 			@Override
 			public void onArticlesFound(ArrayList<NewsArticle> articles) {
 				lastCheck = new Date();
-				News.articles = articles;
+				//runNews 新闻只用于 GameScene 轮播，不进入新闻卡片列表
+				ArrayList<NewsArticle> cards = new ArrayList<>();
+				ArrayList<NewsArticle> tickers = new ArrayList<>();
+				for (NewsArticle article : articles) {
+					if (article == null) continue;
+					if (article.runNews) {
+						tickers.add(article);
+					} else {
+						cards.add(article);
+					}
+				}
+				News.articles = cards;
+				synchronized (News.class) {
+					News.runNewsArticles = tickers;
+					News.runNewsVersion++;
+				}
 			}
 
 			@Override
@@ -69,7 +84,56 @@ public class News {
 
 	}
 
+	private static long runNewsLastCheck = 0;
+	private static boolean runNewsChecking = false;
+	private static final long RUN_NEWS_CHECK_DELAY = 1000 * 15; //15 seconds
+
+	/**
+	 * 轮播新闻的实时检测：独立于普通新闻的 1 小时缓存，每 15 秒最多请求一次。
+	 * 成功时只更新 runNewsArticles，不影响新闻卡片列表；失败时保留上次的数据。
+	 */
+	public static void checkForRunNews(){
+		if (!supportsNews() || !SPDSettings.news()) return;
+		long now = System.currentTimeMillis();
+		synchronized (News.class) {
+			if (runNewsChecking) return;
+			if (runNewsLastCheck != 0 && now - runNewsLastCheck < RUN_NEWS_CHECK_DELAY) return;
+			runNewsChecking = true;
+			runNewsLastCheck = now;
+		}
+
+		boolean useHTTPS = true;
+		if (Gdx.app.getType() == Application.ApplicationType.Android && Gdx.app.getVersion() < 20){
+			useHTTPS = false; //android versions below 5.0 don't support TLSv1.2 by default
+		}
+		service.checkForArticles(!SPDSettings.WiFi(), useHTTPS, new NewsService.NewsResultCallback() {
+			@Override
+			public void onArticlesFound(ArrayList<NewsArticle> articles) {
+				ArrayList<NewsArticle> tickers = new ArrayList<>();
+				for (NewsArticle article : articles) {
+					if (article != null && article.runNews) {
+						tickers.add(article);
+					}
+				}
+				synchronized (News.class) {
+					runNewsArticles = tickers;
+					runNewsVersion++;
+					runNewsChecking = false;
+				}
+			}
+
+			@Override
+			public void onConnectionFailed() {
+				synchronized (News.class) {
+					runNewsChecking = false;
+				}
+			}
+		});
+	}
+
 	private static ArrayList<NewsArticle> articles;
+	private static ArrayList<NewsArticle> runNewsArticles;
+	private static int runNewsVersion = 0;
 
 	public static synchronized boolean articlesAvailable(){
 		return articles != null && !articles.isEmpty();
@@ -77,6 +141,16 @@ public class News {
 
 	public static synchronized ArrayList<NewsArticle> articles(){
 		return new ArrayList<>(articles);
+	}
+
+	/** runNews=true 的新闻只用于 GameScene 轮播；null 表示尚未加载或加载失败。 */
+	public static synchronized ArrayList<NewsArticle> runNewsArticles(){
+		return runNewsArticles == null ? null : new ArrayList<>(runNewsArticles);
+	}
+
+	/** 每次 runNews 列表变化时递增，供轮播组件判断是否需要重新同步。 */
+	public static synchronized int runNewsVersion(){
+		return runNewsVersion;
 	}
 
 	public static synchronized int unreadArticles(Date lastRead) {
@@ -91,6 +165,8 @@ public class News {
 
 	public static synchronized void clearArticles(){
 		articles = null;
+		runNewsArticles = null;
+		runNewsVersion++;
 		lastCheck = null;
 	}
 
