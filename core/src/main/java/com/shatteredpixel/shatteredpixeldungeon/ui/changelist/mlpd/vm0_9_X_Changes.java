@@ -163,7 +163,7 @@ public class vm0_9_X_Changes {
         changeInfos.add(changes);
 
         changes.addButton(new ChangeButton(Icons.get(Icons.LANGS), ("语言更新：英文"),
-                ("英文翻译更新，目前覆盖率为100%，感谢英文翻译组团队。")));
+                ("英文翻译更新，目前覆盖率为95%，感谢英文翻译组团队。")));
 
         changes.addButton(new ChangeButton(new Image(new PinkLingSprite()), ("每日狩猎v0.2"),
                 ("每日挑战调整优化，鉴于近期挂哥在每日挑战上满天飞，经过评估，对每日挑战进行以下调整。\n\n" +
