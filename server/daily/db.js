@@ -1213,6 +1213,92 @@ function findPlayerRecords(query, limit = 200) {
 }
 
 /**
+ * 删除一条排行榜成绩（每日榜/重玩榜），同时清理对应快照并失效周榜缓存。
+ * @param {number} id 成绩行 id
+ * @param {'daily'|'replay'} source 榜单类型
+ * @returns {object|null} 被删除的成绩摘要；不存在时返回 null
+ */
+function deletePlayerRecord(id, source = 'daily') {
+  const recordId = Number(id);
+  if (!Number.isFinite(recordId) || recordId <= 0) return null;
+  const src = String(source || '').toLowerCase() === 'replay' ? 'replay' : 'daily';
+  const table = src === 'replay' ? 'replay_scores' : 'daily_scores';
+
+  const find = db.prepare(
+      `SELECT id, date, player_id, player_name, score, hero_class, depth
+       FROM ${table} WHERE id = ? LIMIT 1`);
+  find.bind([Math.trunc(recordId)]);
+  let row = null;
+  if (find.step()) row = find.getAsObject();
+  find.free();
+  if (!row) return null;
+
+  db.run(`DELETE FROM ${table} WHERE id = ?`, [Math.trunc(recordId)]);
+  if (db.getRowsModified() <= 0) return null;
+
+  weeklyCache.clear();
+  saveToDisk();
+  return {
+    id: row.id,
+    source: src,
+    date: row.date || '',
+    playerId: row.player_id || '',
+    playerName: row.player_name || '',
+    score: row.score || 0,
+    heroClass: row.hero_class || '',
+    depth: row.depth || 0
+  };
+}
+
+/**
+ * 删除某玩家在每日榜和重玩榜的全部成绩（含快照，并失效周榜缓存）。
+ * 不删除行为追查日志。
+ * @returns {{deleted:number, records:Array<object>}}
+ */
+function deletePlayerRecords(playerId) {
+  const id = normalizePlayerId(playerId);
+  if (!id) return { deleted: 0, records: [] };
+
+  const records = [];
+  for (const source of ['daily', 'replay']) {
+    const table = source === 'replay' ? 'replay_scores' : 'daily_scores';
+    const stmt = db.prepare(
+        `SELECT id, date, player_id, player_name, score FROM ${table}
+         WHERE lower(player_id) = ? ORDER BY id DESC`);
+    stmt.bind([id]);
+    while (stmt.step()) {
+      const row = stmt.getAsObject();
+      records.push({
+        id: row.id,
+        source,
+        date: row.date || '',
+        playerId: row.player_id || '',
+        playerName: row.player_name || '',
+        score: row.score || 0
+      });
+    }
+    stmt.free();
+  }
+  if (records.length === 0) return { deleted: 0, records: [] };
+
+  db.run('BEGIN');
+  try {
+    for (const source of ['daily', 'replay']) {
+      const table = source === 'replay' ? 'replay_scores' : 'daily_scores';
+      db.run(`DELETE FROM ${table} WHERE lower(player_id) = ?`, [id]);
+    }
+    db.run('COMMIT');
+  } catch (e) {
+    try { db.run('ROLLBACK'); } catch (ignored) {}
+    throw e;
+  }
+
+  weeklyCache.clear();
+  saveToDisk();
+  return { deleted: records.length, records };
+}
+
+/**
  * 写入一批实时追踪事件；按 (player, date, replay, session, seq) 去重，
  * 客户端重试不会产生重复记录。
  */
@@ -1375,6 +1461,8 @@ module.exports = {
   getEntryOwner,
   findPlayerName,
   findPlayerRecords,
+  deletePlayerRecord,
+  deletePlayerRecords,
   appendTrackEvents,
   getTrackSessions,
   getTrackEvents,

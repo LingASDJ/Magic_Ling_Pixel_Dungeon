@@ -303,10 +303,13 @@ PORT=28773 node app.js     # 默认端口 28773，默认 HTTPS
   - 举报默认只显示“待核实”卡片，已处理（已核实/已驳回）的卡片默认隐藏，可通过开关显示。
   - 封禁操作会弹出表单，必须填写封禁理由和封禁时间（预设时长 / 永久 / 自定义小时数）。
   - 管理页“封禁名单”以及查询到的封禁玩家卡片都提供“解除封禁”按钮，可直接调用 `/admin/remove` 解禁。
+  - 管理页玩家数据的每条成绩都有“删除成绩”按钮，玩家卡片还有“删除全部成绩”按钮。删除会移除每日榜/重玩榜记录、结算快照及对应周榜数据；行为追查日志保留。
+    删除成绩不会自动封禁，若需阻止玩家重新提交，请同时封禁该 UUID。
 
 ## 封禁（安全）
 
-被封禁的 UUID 无法进入/提交每日挑战；历史成绩保留，不自动删除。
+被封禁的 UUID 无法进入/提交每日挑战；历史成绩不会自动删除，但管理员可在管理后台
+逐条或按玩家批量删除作弊成绩（删除后无法恢复，行为追查日志保留）。
 管理员执行 `/ban <uuid> <原因>`（或 `node admin.js ban <uuid> <原因>`）后，
 该原因会保存在封禁记录中；新客户端进入每日挑战时会显示「封禁原因：<原因>」。
 
@@ -336,6 +339,10 @@ PORT=28773 node app.js     # 默认端口 28773，默认 HTTPS
 - `GET  /MLPD/api/v1/daily/admin/check?uuid=...`
 - `GET  /MLPD/api/v1/daily/admin/reports?status=pending|verified|dismissed|all&uuid=...`
 - `POST /MLPD/api/v1/daily/admin/report/resolve` body `{ "id": 1, "status": "verified|dismissed|pending", "note": "..." }`
+- `POST /MLPD/api/v1/daily/admin/record/delete` body `{ "id": 123, "source": "daily|replay" }`
+  - 删除单条每日榜/重玩榜成绩及结算快照，立即清理对应周榜缓存；行为追查日志保留。
+- `POST /MLPD/api/v1/daily/admin/player/records/delete` body `{ "uuid": "..." }`
+  - 删除该玩家全部每日榜和重玩榜成绩及结算快照；行为追查日志保留。
 - `GET  /MLPD/api/v1/daily/admin/tracks?uuid=...&date=...&replay=0|1`
 - `GET  /MLPD/api/v1/daily/admin/track?sessionId=...[&detail=1]`（默认只返回关键事件；`detail=1` 返回含旧版动作/伤害的完整事件）
 

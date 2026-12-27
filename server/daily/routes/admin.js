@@ -9,6 +9,8 @@ const {
   listBannedPlayers,
   listReports,
   resolveReport,
+  deletePlayerRecord,
+  deletePlayerRecords,
   getTrackSessions,
   getTrackEvents
 } = require('../db');
@@ -164,6 +166,50 @@ router.post('/report/resolve', (req, res) => {
     res.json({ code: 0, message: '举报状态已更新', data: report });
   } catch (e) {
     console.error('更新举报状态失败:', e);
+    fail(res, '服务器错误');
+  }
+});
+
+/**
+ * POST /admin/record/delete  body: { id, source }
+ * 删除一条每日榜/重玩榜成绩（含结算快照），并立即失效周榜缓存。
+ */
+router.post('/record/delete', (req, res) => {
+  try {
+    const body = req.body || {};
+    const id = Number.parseInt(String(body.id == null ? '' : body.id), 10);
+    if (!Number.isInteger(id) || id <= 0) return fail(res, '成绩 id 无效');
+    const rawSource = String(body.source == null ? '' : body.source).trim().toLowerCase();
+    if (rawSource && rawSource !== 'daily' && rawSource !== 'replay') {
+      return fail(res, '榜单类型无效');
+    }
+    const source = rawSource === 'replay' ? 'replay' : 'daily';
+    const removed = deletePlayerRecord(id, source);
+    if (!removed) return fail(res, '成绩记录不存在或已删除');
+    console.log(`[ADMIN] delete ${source} score id=${id} player=${removed.playerId} date=${removed.date}`);
+    res.json({ code: 0, message: '成绩已删除', data: { deleted: true, record: removed } });
+  } catch (e) {
+    console.error('删除成绩失败:', e);
+    fail(res, '服务器错误');
+  }
+});
+
+/**
+ * POST /admin/player/records/delete  body: { uuid }
+ * 删除玩家在每日榜和重玩榜的全部成绩；行为追查日志保留。
+ */
+router.post('/player/records/delete', (req, res) => {
+  try {
+    const id = normalize((req.body || {}).uuid);
+    if (!validPlayerId(id)) return fail(res, 'uuid 无效');
+    const result = deletePlayerRecords(id);
+    if (!result.deleted) {
+      return res.json({ code: 0, message: '该玩家没有可删除的成绩', data: { deleted: 0, records: [] } });
+    }
+    console.log(`[ADMIN] delete all scores player=${id} count=${result.deleted}`);
+    res.json({ code: 0, message: '已删除玩家成绩', data: result });
+  } catch (e) {
+    console.error('删除玩家成绩失败:', e);
     fail(res, '服务器错误');
   }
 });

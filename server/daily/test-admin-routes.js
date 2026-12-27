@@ -8,6 +8,7 @@ const os = require('os');
 const path = require('path');
 const http = require('http');
 const { spawn } = require('child_process');
+const { generateDailyConfig } = require('./utils/seed');
 
 const PORT = 28775;
 const API_PREFIX = '/MLPD/api/v1/daily';
@@ -215,6 +216,51 @@ function waitForServer() {
     assert.strictEqual(r.body.code, 0);
     assert.strictEqual(r.body.data.compact, false, 'detail mode returns all events');
     assert.strictEqual(r.body.data.events.length, 7, 'detail view keeps legacy logs');
+
+    // Admin can delete individual cheating leaderboard records and all records of an account.
+    const delDate = '2026-12-05';
+    const delConfig = generateDailyConfig(delDate);
+    const delPlayer = '22222222-2222-2222-2222-222222222222';
+    const submitBody = {
+      playerId: delPlayer, date: delDate, seed: delConfig.seed,
+      difficulty: delConfig.difficulty, challenges: delConfig.challenges,
+      gameData: '{}'
+    };
+    r = await request('POST', '/submit', Object.assign({ replay: false }, submitBody));
+    assert.strictEqual(r.body.code, 0, 'daily score submit for delete test succeeds');
+    r = await request('POST', '/submit', Object.assign({ replay: true }, submitBody));
+    assert.strictEqual(r.body.code, 0, 'replay score submit for delete test succeeds');
+
+    r = await request('GET', '/player?query=' + delPlayer);
+    assert.strictEqual(r.body.code, 0);
+    const delPlayerData = r.body.data.players.find(p => p.playerId === delPlayer);
+    assert.ok(delPlayerData, 'player appears in query');
+    assert.strictEqual(delPlayerData.records.length, 2, 'daily and replay records exist');
+    const dailyRecord = delPlayerData.records.find(rec => rec.source === 'daily');
+    assert.ok(dailyRecord, 'daily record exists');
+
+    r = await request('POST', '/admin/record/delete',
+        { id: dailyRecord.id, source: 'daily' }, TOKEN);
+    assert.strictEqual(r.body.code, 0, 'single record delete succeeds');
+    assert.strictEqual(r.body.data.record.id, dailyRecord.id);
+
+    r = await request('GET', '/player?query=' + delPlayer);
+    let afterDelete = r.body.data.players.find(p => p.playerId === delPlayer);
+    assert.strictEqual(afterDelete.records.length, 1, 'only replay record remains');
+    assert.strictEqual(afterDelete.records[0].source, 'replay');
+
+    r = await request('POST', '/admin/player/records/delete', { uuid: delPlayer }, TOKEN);
+    assert.strictEqual(r.body.code, 0, 'delete all player records succeeds');
+    assert.strictEqual(r.body.data.deleted, 1, 'remaining replay record deleted');
+
+    r = await request('GET', '/player?query=' + delPlayer);
+    afterDelete = r.body.data.players.find(p => p.playerId === delPlayer);
+    assert.ok(afterDelete, 'player still queryable after records removed');
+    assert.strictEqual(afterDelete.records.length, 0, 'all leaderboard records removed');
+
+    r = await request('POST', '/admin/record/delete',
+        { id: dailyRecord.id, source: 'daily' }, null);
+    assert.strictEqual(r.status, 403, 'record deletion requires admin token');
 
     console.log('test-admin-routes: OK');
   } catch (e) {

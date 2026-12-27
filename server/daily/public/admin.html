@@ -107,7 +107,7 @@
       <div class="card-head">
         <div class="titles">
           <h2><span class="section-icon">⌕</span>玩家数据</h2>
-          <span class="sub">按 UUID 或名字查询成绩、封禁状态与结算快照。</span>
+          <span class="sub">按 UUID 或名字查询成绩、封禁状态与结算快照，并可删除作弊成绩。</span>
         </div>
       </div>
       <form id="playerForm" class="search-row">
@@ -623,6 +623,61 @@
     }
   }
 
+  async function deletePlayerRecord(btn) {
+    const id = btn.getAttribute('data-id') || '';
+    const source = btn.getAttribute('data-source') || 'daily';
+    const date = btn.getAttribute('data-date') || '';
+    const score = btn.getAttribute('data-score') || '';
+    const playerId = btn.getAttribute('data-uuid') || '';
+    if (!window.confirm('确定删除这条成绩？\n' + sourceName(source) + ' · ' + date +
+      ' · ' + score + ' 分\n删除后无法恢复，成绩与结算快照（含成就展示）会移出排行榜和周榜；' +
+      '行为追查日志保留，不会自动封禁。')) return;
+    btn.disabled = true;
+    try {
+      const body = await adminJson('/record/delete', {
+        method: 'POST',
+        body: JSON.stringify({ id: Number(id), source: source })
+      });
+      if (!body || body.code !== 0) throw new Error(body && body.message ? body.message : '删除成绩失败');
+      toast('成绩已删除', 'ok');
+      const query = playerId || document.getElementById('playerQuery').value.trim();
+      if (query) {
+        document.getElementById('playerQuery').value = query;
+        await searchPlayer(query);
+      }
+    } catch (e) {
+      toast('删除成绩失败：' + e.message, 'error');
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  async function deleteAllPlayerRecords(btn) {
+    const uuid = btn.getAttribute('data-uuid') || '';
+    if (!uuid) return;
+    if (!window.confirm('确定删除玩家 ' + uuid + ' 的全部每日榜/重玩榜成绩？\n' +
+      '删除后无法恢复，成绩与结算快照（含成就展示）会移出排行榜和周榜；' +
+      '行为追查日志保留，不会自动封禁。')) return;
+    btn.disabled = true;
+    try {
+      const body = await adminJson('/player/records/delete', {
+        method: 'POST',
+        body: JSON.stringify({ uuid: uuid })
+      });
+      if (!body || body.code !== 0) {
+        throw new Error(body && body.message ? body.message : '删除玩家成绩失败');
+      }
+      const count = body.data && body.data.deleted ? body.data.deleted : 0;
+      toast(count > 0 ? ('已删除 ' + count + ' 条成绩') : '该玩家没有可删除的成绩', 'ok');
+      document.getElementById('playerQuery').value = uuid;
+      await searchPlayer(uuid);
+    } catch (e) {
+      toast('删除玩家成绩失败：' + e.message, 'error');
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
   // ===================== 封禁弹窗 =====================
 
   function selectedBanHours() {
@@ -753,7 +808,11 @@
         '" data-date="' + esc(r.date || '') + '" data-replay="' +
         esc(source === 'replay' ? '1' : '0') + '">行为追查</button> ' +
         '<button class="btn secondary small" data-action="snapshot" data-id="' + esc(r.id || 0) +
-        '" data-source="' + esc(source) + '">快照</button>' +
+        '" data-source="' + esc(source) + '">快照</button> ' +
+        '<button class="btn danger small" data-action="deleteRecord" data-id="' +
+        esc(r.id || 0) + '" data-source="' + esc(source) + '" data-date="' + esc(r.date || '') +
+        '" data-score="' + esc(r.score || 0) + '" data-uuid="' + esc(playerId) +
+        '" title="删除该排行榜成绩与结算快照；行为追查日志保留">删除成绩</button>' +
         '</td></tr>';
     }
     html += '</tbody></table></div>';
@@ -782,11 +841,19 @@
           esc(p.ban.reason) + (p.ban.expiresAt ? ' · 至 ' +
           new Date(p.ban.expiresAt).toLocaleString('zh-CN') : ' · 永久') + '</div>' : '') +
         '</div>' +
+        '<div class="row" style="gap:6px;">' +
         (p.banned ? '<button class="btn secondary small" data-action="unban" data-uuid="' +
           esc(p.playerId) + '">解除封禁</button>' : '') +
+        (p.records && p.records.length
+          ? '<button class="btn danger small" data-action="deleteAllRecords" data-uuid="' +
+            esc(p.playerId) + '">删除全部成绩</button>' : '') +
+        '</div>' +
         '</div>' +
         '<div class="row between" style="margin-bottom:8px;">' +
-        '<span class="muted">成绩记录（' + (p.records ? p.records.length : 0) + '）</span>' +
+        '<span class="muted">成绩记录（' + (p.records ? p.records.length : 0) + '）' +
+        (p.records && p.records.length
+          ? ' · 删除成绩及结算快照（含成就展示）会同步移出每日榜/重玩榜/周榜；行为追查日志保留，且不会自动封禁' : '') +
+        '</span>' +
         '</div>' +
         renderPlayerRecords(p.playerId, p.records) +
         '<div class="snapshotBox"></div>' +
@@ -1089,6 +1156,10 @@
     const action = btn.getAttribute('data-action');
     if (action === 'snapshot') {
       showSnapshot(btn);
+    } else if (action === 'deleteRecord') {
+      deletePlayerRecord(btn);
+    } else if (action === 'deleteAllRecords') {
+      deleteAllPlayerRecords(btn);
     } else if (action === 'tracks') {
       loadTracks(btn.getAttribute('data-uuid') || '',
         btn.getAttribute('data-date') || '',
