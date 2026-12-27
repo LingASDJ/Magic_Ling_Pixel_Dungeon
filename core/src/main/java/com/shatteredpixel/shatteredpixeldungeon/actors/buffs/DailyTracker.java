@@ -5,7 +5,6 @@ import com.shatteredpixel.shatteredpixeldungeon.QuickSlot;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
-import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroAction;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.services.daily.DailyIdentity;
@@ -25,10 +24,11 @@ import java.util.HashSet;
 import java.util.UUID;
 
 /**
- * 每日挑战实时追踪 buff。
+ * 每日挑战关键行为追踪 buff。
  *
- * <p>每日挑战期间挂在英雄身上，按回合记录完整状态，并记录英雄动作、物品使用、
- * 拾取/丢弃、受伤等事件；事件以批次形式实时上传到服务端，供管理员核实举报。</p>
+ * <p>每日挑战期间挂在英雄身上，只记录核查举报所需的关键节点：开局、换层、
+ * 物品使用、拾取/丢弃、每 100 回合检查点、恢复/结束会话和结算。逐回合动作、
+ * 逐次伤害不再记录；事件以批次形式上传到服务端，供管理员核实举报。</p>
  *
  * <p>该 buff 不显示图标、不公告、不影响任何玩法计算，也不会改变角色属性。</p>
  */
@@ -44,6 +44,8 @@ public class DailyTracker extends Buff {
     private static final long SEND_TIMEOUT_MS = 20000L;
     /** 离线时最多保留的待上传事件数，超过后丢弃最早的事件。 */
     private static final int MAX_PENDING = 8000;
+    /** 每多少回合记录一次状态检查点，避免逐回合日志过于细致。 */
+    private static final int CHECKPOINT_TURNS = 100;
 
     private String sessionId = "";
     private int seq = 0;
@@ -92,7 +94,7 @@ public class DailyTracker extends Buff {
             if (seq == 0) {
                 startRun();
             } else {
-                recordNow("session_resume", captureState(false));
+                recordNow("session_resume", captureBriefState());
             }
         }
         return true;
@@ -100,7 +102,7 @@ public class DailyTracker extends Buff {
 
     private synchronized void startRun() {
         if (seq > 0 || !canTrack()) return;
-        JSONObject data = captureState(true);
+        JSONObject data = captureState();
         Hero hero = (Hero) target;
         try {
             data.put("heroClass", hero.heroClass == null ? "" : hero.heroClass.name());
@@ -124,7 +126,7 @@ public class DailyTracker extends Buff {
         }
         if (canTrack()) {
             if (lastDepth != Dungeon.depth) {
-                JSONObject data = captureState(true);
+                JSONObject data = captureState();
                 try {
                     data.put("from", lastDepth);
                     data.put("to", Dungeon.depth);
@@ -134,7 +136,10 @@ public class DailyTracker extends Buff {
                 recordNow("depth_change", data);
             }
             turns++;
-            recordNow("turn", captureState(turns % 20 == 0));
+            // 只保留低频检查点，不再逐回合上传 turn 事件
+            if (turns % CHECKPOINT_TURNS == 0) {
+                recordNow("checkpoint", captureBriefState());
+            }
         }
         spend(TICK);
         return true;
@@ -143,7 +148,7 @@ public class DailyTracker extends Buff {
     @Override
     public void detach() {
         if (canTrack() && seq > 0) {
-            recordNow("session_end", captureState(true));
+            recordNow("session_end", captureState());
             scheduleFlush(true);
         }
         super.detach();
@@ -272,33 +277,22 @@ public class DailyTracker extends Buff {
 
     // ===================== 事件记录入口 =====================
 
-    /** Hero.act() 完成一次主动动作后记录。 */
-    public static void onHeroAction(Hero hero, HeroAction action, boolean result) {
-        DailyTracker tracker = trackerFor(hero);
-        if (tracker == null) return;
-        JSONObject data = tracker.captureState(false);
-        try {
-            data.put("action", action == null ? "none" : action.getClass().getSimpleName());
-            data.put("result", result);
-            if (action != null) data.put("dst", action.dst);
-            if (action instanceof HeroAction.Attack) {
-                data.put("target", charInfo(((HeroAction.Attack) action).target));
-            } else if (action instanceof HeroAction.Interact) {
-                data.put("target", charInfo(((HeroAction.Interact) action).ch));
-            }
-        } catch (Throwable ignored) {
-        }
-        tracker.recordNow("action", data);
-    }
-
     /** 玩家使用/装备/丢弃/投掷物品时记录。 */
     public static void onItemUse(Hero hero, Item item, String action) {
         DailyTracker tracker = trackerFor(hero);
         if (tracker == null) return;
-        JSONObject data = tracker.captureState(false);
+        JSONObject data = tracker.captureBriefState();
         try {
             data.put("item", itemInfo(item));
             data.put("action", action == null ? "" : action);
+            if ("quickslot".equals(action)) {
+                data.put("actionName", "快捷栏使用");
+            } else if (item != null && action != null) {
+                String display = item.actionName(action, hero);
+                if (display != null && !display.startsWith("!!!")) {
+                    data.put("actionName", display);
+                }
+            }
         } catch (Throwable ignored) {
         }
         tracker.recordNow("item_use", data);
@@ -331,32 +325,12 @@ public class DailyTracker extends Buff {
         tracker.recordNow(thrown ? "throw" : "drop", data);
     }
 
-    /** 任意角色受伤（包括英雄受伤、英雄对怪物造成伤害）。 */
-    public static void onDamage(Char victim, Object src, int dmg, int hpBefore, int hpAfter,
-                                Char.DamageType type) {
-        Hero hero = Dungeon.hero;
-        DailyTracker tracker = trackerFor(hero);
-        if (tracker == null || victim == null) return;
-        JSONObject data = new JSONObject();
-        try {
-            data.put("victim", charInfo(victim));
-            data.put("source", srcInfo(src));
-            data.put("damage", dmg);
-            data.put("hpBefore", hpBefore);
-            data.put("hpAfter", hpAfter);
-            data.put("type", type == null ? "" : type.name());
-            data.put("heroPos", hero.pos);
-        } catch (Throwable ignored) {
-        }
-        tracker.recordNow("damage", data);
-    }
-
     /** 结算/死亡时记录最终状态并尽量上传剩余事件。 */
     public static void onRunEnd(boolean won) {
         Hero hero = Dungeon.hero;
         DailyTracker tracker = trackerFor(hero);
         if (tracker == null) return;
-        JSONObject data = tracker.captureState(true);
+        JSONObject data = tracker.captureState();
         try {
             data.put("won", won);
         } catch (Throwable ignored) {
@@ -367,7 +341,8 @@ public class DailyTracker extends Buff {
 
     // ===================== 状态快照 =====================
 
-    private JSONObject captureState(boolean full) {
+    /** 轻量状态：用于检查点、物品使用和恢复会话，不含背包、怪物和装备明细。 */
+    private JSONObject captureBriefState() {
         JSONObject state = new JSONObject();
         if (!(target instanceof Hero)) return state;
         Hero hero = (Hero) target;
@@ -383,7 +358,17 @@ public class DailyTracker extends Buff {
             state.put("str", hero.STR());
             state.put("gold", Dungeon.gold);
             state.put("turns", (double) Statistics.duration);
+        } catch (Throwable ignored) {
+        }
+        return state;
+    }
 
+    /** 完整快照：只在开局、换层、会话结束和结算时记录。 */
+    private JSONObject captureState() {
+        JSONObject state = captureBriefState();
+        if (!(target instanceof Hero)) return state;
+        Hero hero = (Hero) target;
+        try {
             state.put("weapon", itemInfo(hero.belongings.weapon));
             state.put("armor", itemInfo(hero.belongings.armor));
             state.put("artifact", itemInfo(hero.belongings.artifact));
@@ -409,7 +394,7 @@ public class DailyTracker extends Buff {
             }
             state.put("buffs", buffs);
 
-            if (full && Dungeon.level != null) {
+            if (Dungeon.level != null) {
                 JSONArray mobs = new JSONArray();
                 int mobLimit = 150;
                 for (Mob mob : Dungeon.level.mobs) {
@@ -453,31 +438,4 @@ public class DailyTracker extends Buff {
         return o;
     }
 
-    private static JSONObject charInfo(Char ch) {
-        if (ch == null) return null;
-        JSONObject o = new JSONObject();
-        try {
-            o.put("class", ch.getClass().getSimpleName());
-            o.put("pos", ch.pos);
-            o.put("hp", ch.HP);
-            o.put("ht", ch.HT);
-        } catch (Throwable ignored) {
-        }
-        return o;
-    }
-
-    private static JSONObject srcInfo(Object src) {
-        if (src == null) return null;
-        JSONObject o = new JSONObject();
-        try {
-            o.put("class", src.getClass().getSimpleName());
-            if (src instanceof Char) {
-                o.put("char", charInfo((Char) src));
-            } else if (src instanceof Item) {
-                o.put("item", itemInfo((Item) src));
-            }
-        } catch (Throwable ignored) {
-        }
-        return o;
-    }
 }

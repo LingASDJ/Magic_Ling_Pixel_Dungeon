@@ -95,6 +95,8 @@ public class WndRanking extends WndTabbed {
     private Rankings.Record record;
     /** 从每日/周排行榜打开时保留原始条目，用于右上角举报。 */
     private LeaderboardData.Entry reportEntry;
+    /** 举报按钮只在第一个选项卡（统计）显示。 */
+    private StyledButton reportButton;
     Clipboard clipboard;
 
     // 查看他人记录时，原版排行榜详情会把 Dungeon/Statistics/Badges.local
@@ -322,7 +324,7 @@ public class WndRanking extends WndTabbed {
     /** 每日/周排行榜详情右上角的举报按钮。 */
     private void addReportButton() {
         if (reportEntry == null) return;
-        StyledButton report = new StyledButton(Chrome.Type.WINDOW,Messages.get(WndLeaderboardEntry.class, "report", 5)) {
+        reportButton = new StyledButton(Chrome.Type.WINDOW,Messages.get(WndLeaderboardEntry.class, "report", 5)) {
             @Override
             protected void onClick() {
                 super.onClick();
@@ -334,9 +336,22 @@ public class WndRanking extends WndTabbed {
                 return Messages.get(WndLeaderboardEntry.class, "report");
             }
         };
-        report.icon(NetIcons.get(NetIcons.ALERT));
-        report.setRect(WIDTH - 36, 0, 40, 20);
-        add(report);
+        reportButton.icon(NetIcons.get(NetIcons.ALERT));
+        reportButton.setRect(WIDTH - 36, 0, 40, 20);
+        add(reportButton);
+        updateReportButtonVisibility();
+    }
+
+    @Override
+    public void select(Tab tab) {
+        super.select(tab);
+        updateReportButtonVisibility();
+    }
+
+    private void updateReportButtonVisibility() {
+        if (reportButton == null) return;
+        boolean firstTab = tabs.isEmpty() || selected == null || tabs.indexOf(selected) == 0;
+        reportButton.visible = reportButton.active = firstTab;
     }
 
     private class RankingTab extends IconTab {
