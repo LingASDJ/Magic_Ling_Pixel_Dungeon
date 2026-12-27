@@ -125,6 +125,9 @@ public class EndingBlade extends MeleeWeapon {
     /** 蝶变升级记录 */
     private int transmutedRegions = 0;
 
+    // Patch: Last turn be burnt.
+    private float lastBurnAt = -999f;
+
     @Override
     public void storeInBundle(Bundle bundle) {
         super.storeInBundle(bundle);
@@ -688,9 +691,11 @@ public class EndingBlade extends MeleeWeapon {
         int lvl = level();
 
         // Level1+：每15回合自身燃烧1回合
-        if (lvl >= 1 && turnCounter % 15 == 0) {
+        if (lvl >= 1 && (Actor.now - lastBurnAt) >= 15f) {
             Buff.affect(hero, Burning.class).reignite(hero, 1.0f);
             GLog.n(Messages.get(this, "self_burning"));
+            // Patch 2
+            lastBurnAt = Actor.now - ((Actor.now - lastBurnAt) % 15f);
         }
 
         // 持续刷新等级buff

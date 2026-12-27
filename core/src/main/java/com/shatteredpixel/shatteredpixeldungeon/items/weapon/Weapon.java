@@ -430,14 +430,20 @@ abstract public class Weapon extends KindOfWeapon {
 				reach+=((DenorScythe)this).extraReach;
 			}
 		}
-		if (hasEnchant(Projecting.class, owner)){
+		if (hasEnchant(Projecting.class, owner)) {
 			if (this instanceof CustomWeapon) {
 				return reach + 1;
 			}
-			return reach + Math.round(enchantment.procChanceMultiplier(owner));
-		} else {
-			return reach;
+			int bonus = 0;
+			if (enchantment instanceof Projecting) {
+				bonus += Math.round(enchantment.procChanceMultiplier(owner));
+			}
+			if (imperialBlade != null && imperialBlade.enchantment instanceof Projecting) {
+				bonus += Math.round(imperialBlade.enchantment.procChanceMultiplier(owner));
+			}
+			return reach + bonus;
 		}
+		return reach;
 	}
 
 	public int STRReq(){
@@ -554,8 +560,10 @@ abstract public class Weapon extends KindOfWeapon {
 		return enchant( ench );
 	}
 
-	public boolean hasEnchant(Class<?extends Enchantment> type, Char owner) {
-		return enchantment != null && enchantment.getClass() == type && owner.buff(MagicImmune.class) == null;
+	public boolean hasEnchant(Class<? extends Enchantment> type, Char owner) {
+		if (owner == null || owner.buff(MagicImmune.class) != null) {return false;}
+		if (enchantment != null && enchantment.getClass() == type) {return true;}
+		return imperialBlade != null && imperialBlade.enchantment != null && imperialBlade.enchantment.getClass() == type;
 	}
 	
 	//these are not used to process specific enchant effects, so magic immune doesn't affect them

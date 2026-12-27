@@ -101,6 +101,12 @@ public class WndGame extends Window {
 									super.onBackPressed();
 								}
 							});
+						} else if (Dungeon.daily || Dungeon.dailyReplay){
+							ShatteredPixelDungeon.scene().addToFront(new WndError(Messages.get(WndLuoWhite.class, "key_not_rmode")) {
+								public void onBackPressed() {
+									super.onBackPressed();
+								}
+							});
 						} else {
 							GameScene.show( new WndTextInput( Messages.get( WndLuoWhite.class, "key_title" ),
 									Messages.get( WndLuoWhite.class, "key_desc" ),

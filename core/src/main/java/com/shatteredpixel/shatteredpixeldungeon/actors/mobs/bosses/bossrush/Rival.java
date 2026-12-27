@@ -21,6 +21,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Healing;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Paralysis;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.PinCushion;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Terror;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ElementalBuff.BaseBuff.ScaryBuff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.MobSpawner;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.lb.RivalSprite;
@@ -604,6 +605,8 @@ public class Rival extends Mob implements Callback {
         immunities.add( Amok.class );
         immunities.add( Corruption.class );
         immunities.add( Terror.class );
+        // 流逝附魔等会施加 ScaryBuff（恐惧逃逸），Boss 不应被吓跑导致消失
+        immunities.add( ScaryBuff.class );
     }
 
     private Wand RandomWand() {

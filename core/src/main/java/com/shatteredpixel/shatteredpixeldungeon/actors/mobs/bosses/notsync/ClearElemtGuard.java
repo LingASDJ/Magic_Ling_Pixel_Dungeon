@@ -46,6 +46,7 @@ public class ClearElemtGuard extends Statue {
         maxLvl = -1;
         properties.add(Property.FIERY);
         properties.add(Property.INORGANIC);
+        properties.add(Property.STORY);
     }
 
     protected Armor armor;

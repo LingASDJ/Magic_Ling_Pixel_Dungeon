@@ -71,6 +71,26 @@ public abstract class DailyService {
         callback.onFailure("unsupported");
     }
 
+    /**
+     * 举报排行榜上的玩家。reason 由玩家自定义，服务端限制至多 72 字。
+     * 旧服务端不支持时走失败回调，不影响正常游戏。
+     */
+    public void reportPlayer(String targetPlayerId, int entryId, String source,
+                             String date, String reason,
+                             DailyResultCallback<SubmitResultData> callback) {
+        callback.onFailure("unsupported");
+    }
+
+    /**
+     * 上传每日挑战的实时追踪事件（eventsJson 为事件对象 JSON 数组字符串）。
+     * 旧服务端不支持时静默失败即可。
+     */
+    public void trackEvents(String playerId, String date, boolean replay, String sessionId,
+                            String eventsJson,
+                            DailyResultCallback<SubmitResultData> callback) {
+        callback.onFailure("unsupported");
+    }
+
     public static abstract class DailyResultCallback<T> {
         public abstract void onSuccess(T result);
         public abstract void onFailure(String error);

@@ -61,6 +61,7 @@ public class ArcaneSwordSaintUltimate extends FlavourBuff {
                     cds.set(SwordMoves.ULTIMATE, SwordMoves.ultimateCooldown(maxWill));
                 }
             }
+            SwordMoves.fxUltimateOff(ch);
         }
     }
 

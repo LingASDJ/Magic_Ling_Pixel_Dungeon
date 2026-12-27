@@ -1,6 +1,6 @@
 const fs = require('fs');
 const path = require('path');
-const { reconcileDailyScore } = require('./utils/bundle');
+const { reconcileDailyScore, extractGameInfo } = require('./utils/bundle');
 const { getTodayString, startOfUtcWeek } = require('./utils/seed');
 
 let db = null;
@@ -17,7 +17,7 @@ const WEEKLY_CACHE_TTL_MS = 30 * 1000;
 // Columns needed by every leaderboard entry. game_data is deliberately not in
 // this list: it is fetched lazily for the current page / detail window only.
 const ENTRY_COLUMNS_BASE = `
-  id, date, player_name, player_id, hero_class, hero_subclass, hero_level, armor_tier,
+  id, date, player_name, player_id, hero_class, hero_subclass, hero_level, armor_tier, skin,
   score, won, depth, duration, enemies_slain, gold_collected, food_eaten,
   items_crafted, challenges, str, version, seed, custom_seed, game_mode,
   difficulty, mode, challenge_tier, created_at
@@ -25,6 +25,13 @@ const ENTRY_COLUMNS_BASE = `
 // replay_scores never had the legacy daily_replay column.
 const REPLAY_ENTRY_COLUMNS = ENTRY_COLUMNS_BASE;
 const ENTRY_COLUMNS = ENTRY_COLUMNS_BASE + ', daily_replay';
+
+// 行为追查默认只展示这些关键节点；旧版逐回合的 turn/action/damage 需要显式查看。
+const TRACK_KEY_TYPES = [
+  'run_start', 'session_resume', 'depth_change', 'checkpoint',
+  'item_use', 'pickup', 'drop', 'throw', 'run_end', 'session_end'
+];
+const TRACK_KEY_SQL = TRACK_KEY_TYPES.map(t => `'${t}'`).join(',');
 
 function weeklyCachePut(weekStart, value) {
   weeklyCache.delete(weekStart);
@@ -67,6 +74,7 @@ function mapEntryRow(row, rank, extra, includeGameData = true) {
     heroSubClass: row.hero_subclass,
     heroLevel: row.hero_level,
     armorTier: row.armor_tier,
+    skin: row.skin || 0,
     score: row.score,
     won: row.won === 1,
     depth: row.depth,
@@ -97,6 +105,7 @@ const ALL_COLUMNS = [
   { name: 'hero_subclass', def: 'TEXT DEFAULT "NONE"' },
   { name: 'hero_level', def: 'INTEGER NOT NULL DEFAULT 1' },
   { name: 'armor_tier', def: 'INTEGER NOT NULL DEFAULT 0' },
+  { name: 'skin', def: 'INTEGER NOT NULL DEFAULT 0' },
   { name: 'duration', def: 'INTEGER NOT NULL DEFAULT 0' },
   { name: 'enemies_slain', def: 'INTEGER NOT NULL DEFAULT 0' },
   { name: 'gold_collected', def: 'INTEGER NOT NULL DEFAULT 0' },
@@ -173,6 +182,7 @@ async function initDatabase() {
       hero_subclass TEXT DEFAULT 'NONE',
       hero_level INTEGER NOT NULL DEFAULT 1,
       armor_tier INTEGER NOT NULL DEFAULT 0,
+      skin INTEGER NOT NULL DEFAULT 0,
       score INTEGER NOT NULL,
       won INTEGER NOT NULL DEFAULT 0,
       depth INTEGER NOT NULL DEFAULT 0,
@@ -197,18 +207,92 @@ async function initDatabase() {
   db.run('CREATE UNIQUE INDEX IF NOT EXISTS idx_replay_scores_date_player ON replay_scores(date, player_id)');
   db.run('CREATE INDEX IF NOT EXISTS idx_replay_scores_date_score ON replay_scores(date, score DESC)');
 
+  // Compatibility with old replay tables: ensure newly added columns exist too.
+  try {
+    const cols = db.exec('PRAGMA table_info(replay_scores)');
+    if (cols.length > 0) {
+      const existingCols = cols[0].values.map(r => r[1]);
+      for (const col of ALL_COLUMNS) {
+        if (col.name === 'daily_replay') continue;
+        if (!existingCols.includes(col.name)) {
+          console.log(`[DB] replay_scores 添加缺失字段: ${col.name}`);
+          db.run(`ALTER TABLE replay_scores ADD COLUMN ${col.name} ${col.def}`);
+        }
+      }
+    }
+  } catch (e) {
+    console.log('[DB] replay_scores 字段兼容检查跳过:', e.message);
+  }
+
+  // 玩家举报：管理员在管理页核实处理。
+  db.run(`
+    CREATE TABLE IF NOT EXISTS reports (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      target_player_id TEXT NOT NULL,
+      target_player_name TEXT DEFAULT '',
+      reporter_id TEXT DEFAULT '',
+      reporter_name TEXT DEFAULT '',
+      entry_id INTEGER DEFAULT 0,
+      source TEXT DEFAULT 'daily',
+      date TEXT DEFAULT '',
+      reason TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending',
+      admin_note TEXT DEFAULT '',
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      resolved_at TIMESTAMP
+    )
+  `);
+  db.run('CREATE INDEX IF NOT EXISTS idx_reports_status ON reports(status)');
+  db.run('CREATE INDEX IF NOT EXISTS idx_reports_target ON reports(target_player_id)');
+
+  // 每日挑战实时追踪：按事件批次写入，管理员可在管理页查看完整行为时间线。
+  db.run(`
+    CREATE TABLE IF NOT EXISTS track_events (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      player_id TEXT NOT NULL,
+      date TEXT NOT NULL,
+      replay INTEGER NOT NULL DEFAULT 0,
+      session_id TEXT NOT NULL,
+      seq INTEGER NOT NULL,
+      client_time INTEGER NOT NULL DEFAULT 0,
+      turn REAL,
+      depth INTEGER,
+      type TEXT NOT NULL,
+      data TEXT,
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE(player_id, date, replay, session_id, seq)
+    )
+  `);
+  db.run('CREATE INDEX IF NOT EXISTS idx_track_player ON track_events(player_id, date, replay)');
+  db.run('CREATE INDEX IF NOT EXISTS idx_track_session ON track_events(session_id, seq)');
+
   // 封禁名单：被封禁的 player_id 不能进入/提交每日挑战。
   // 不删除历史成绩，只阻止之后的进入与提交。
   db.run(`
     CREATE TABLE IF NOT EXISTS banned_players (
       player_id TEXT PRIMARY KEY,
       reason TEXT DEFAULT '',
-      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+      expires_at INTEGER
     )
   `);
+  // 旧封禁表没有到期时间字段：迁移为 NULL（历史上没有填写时长的记录按永久封禁处理）
+  try {
+    const cols = db.exec('PRAGMA table_info(banned_players)');
+    if (cols.length > 0) {
+      const existingCols = cols[0].values.map(r => r[1]);
+      if (!existingCols.includes('expires_at')) {
+        console.log('[DB] banned_players 添加缺失字段: expires_at');
+        db.run('ALTER TABLE banned_players ADD COLUMN expires_at INTEGER');
+      }
+    }
+  } catch (e) {
+    console.log('[DB] banned_players 字段兼容检查跳过:', e.message);
+  }
 
   repairLegacyDailyScores();
   repairPropMultiplierScores();
+  repairHeroAppearance();
 
   saveToDisk();
   console.log('[DB] 数据库初始化完成');
@@ -307,6 +391,59 @@ function repairScoreTable(table) {
   return updates;
 }
 
+/**
+ * One-time repair for hero appearance fields (armor_tier / skin).
+ *
+ * Older parser versions always stored armor_tier = 0 because the snapshot keeps
+ * the equipped armor under hero.belongings.armor, and there was no skin column
+ * at all. Re-extract both values from every snapshot that still exists; rows
+ * without a snapshot keep their existing values.
+ */
+function repairHeroAppearance() {
+  db.run('CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT)');
+
+  const marker = db.prepare("SELECT value FROM meta WHERE key = 'hero_appearance_repair_v1' LIMIT 1");
+  marker.step();
+  const done = marker.getAsObject();
+  marker.free();
+  if (done && done.value) return;
+
+  let total = 0;
+  for (const table of ['daily_scores', 'replay_scores']) {
+    const scan = db.prepare(
+        `SELECT id, armor_tier, skin, game_data FROM ${table} WHERE game_data IS NOT NULL AND game_data != ''`);
+    const updates = [];
+    while (scan.step()) {
+      const row = scan.getAsObject();
+      let info;
+      try {
+        info = extractGameInfo(row.game_data);
+      } catch (e) {
+        continue;
+      }
+      const nextArmor = (info.armorTier || 0) > 0 ? info.armorTier : (row.armor_tier || 0);
+      const nextSkin = (info.skin || 0) > 0 ? info.skin : (row.skin || 0);
+      if (nextArmor !== (row.armor_tier || 0) || nextSkin !== (row.skin || 0)) {
+        updates.push({ id: row.id, armor: nextArmor, skin: nextSkin });
+      }
+    }
+    scan.free();
+
+    if (updates.length > 0) {
+      const update = db.prepare(`UPDATE ${table} SET armor_tier = ?, skin = ? WHERE id = ?`);
+      for (const u of updates) {
+        update.run([u.armor, u.skin, u.id]);
+      }
+      update.free();
+    }
+    total += updates.length;
+  }
+
+  db.run('INSERT OR REPLACE INTO meta (key, value) VALUES (?, ?)',
+      ['hero_appearance_repair_v1', new Date().toISOString()]);
+  console.log(`[DB] 英雄外观字段修复(v1): ${total} 行`);
+}
+
 function saveToDisk() {
   // db.export() returns a Uint8Array; Node's writeFileSync accepts it directly.
   // Avoid Buffer.from(data), which copies the whole database in memory.
@@ -329,11 +466,11 @@ function hasSubmitted(date, playerId) {
 function submitScore(date, playerName, gameInfo, difficulty, mode, challengeTier, gameData, playerId, dailyReplay) {
   const stmt = db.prepare(`
     INSERT INTO daily_scores (
-      date, player_name, hero_class, hero_subclass, hero_level, armor_tier,
+      date, player_name, hero_class, hero_subclass, hero_level, armor_tier, skin,
       score, won, depth, duration, enemies_slain, gold_collected, food_eaten,
       items_crafted, challenges, str, version, seed, custom_seed, game_mode,
       difficulty, mode, challenge_tier, game_data, player_id, daily_replay
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
   stmt.run([
     date,
@@ -342,6 +479,7 @@ function submitScore(date, playerName, gameInfo, difficulty, mode, challengeTier
     gameInfo.heroSubClass || 'NONE',
     gameInfo.heroLevel || 1,
     gameInfo.armorTier || 0,
+    gameInfo.skin || 0,
     gameInfo.score || 0,
     gameInfo.won ? 1 : 0,
     gameInfo.depth || 0,
@@ -630,7 +768,7 @@ function submitReplayScore(date, playerName, gameInfo, difficulty, mode, challen
     if (score > existing.score) {
       const upd = db.prepare(`
         UPDATE replay_scores SET
-          player_name=?, hero_class=?, hero_subclass=?, hero_level=?, armor_tier=?,
+          player_name=?, hero_class=?, hero_subclass=?, hero_level=?, armor_tier=?, skin=?,
           score=?, won=?, depth=?, duration=?, enemies_slain=?, gold_collected=?,
           food_eaten=?, items_crafted=?, challenges=?, str=?, version=?, seed=?,
           custom_seed=?, game_mode=?, difficulty=?, mode=?, challenge_tier=?,
@@ -643,6 +781,7 @@ function submitReplayScore(date, playerName, gameInfo, difficulty, mode, challen
         gameInfo.heroSubClass || 'NONE',
         gameInfo.heroLevel || 1,
         gameInfo.armorTier || 0,
+        gameInfo.skin || 0,
         score,
         gameInfo.won ? 1 : 0,
         gameInfo.depth || 0,
@@ -671,11 +810,11 @@ function submitReplayScore(date, playerName, gameInfo, difficulty, mode, challen
 
   const stmt = db.prepare(`
     INSERT INTO replay_scores (
-      date, player_id, player_name, hero_class, hero_subclass, hero_level, armor_tier,
+      date, player_id, player_name, hero_class, hero_subclass, hero_level, armor_tier, skin,
       score, won, depth, duration, enemies_slain, gold_collected, food_eaten,
       items_crafted, challenges, str, version, seed, custom_seed, game_mode,
       difficulty, mode, challenge_tier, game_data
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
   stmt.run([
     date,
@@ -685,6 +824,7 @@ function submitReplayScore(date, playerName, gameInfo, difficulty, mode, challen
     gameInfo.heroSubClass || 'NONE',
     gameInfo.heroLevel || 1,
     gameInfo.armorTier || 0,
+    gameInfo.skin || 0,
     score,
     gameInfo.won ? 1 : 0,
     gameInfo.depth || 0,
@@ -796,23 +936,28 @@ function normalizePlayerId(playerId) {
 }
 
 /**
- * 查询封禁记录。
- * @returns {{playerId:string, reason:string, createdAt:string}|null}
+ * 查询封禁记录。已过期的封禁视为未封禁。
+ * @returns {{playerId:string, reason:string, createdAt:string, expiresAt:number, permanent:boolean}|null}
  */
 function getPlayerBan(playerId) {
   const id = normalizePlayerId(playerId);
   if (!id) return null;
   const stmt = db.prepare(
-      'SELECT reason, created_at FROM banned_players WHERE player_id = ? LIMIT 1');
+      'SELECT reason, created_at, expires_at FROM banned_players WHERE player_id = ? LIMIT 1');
   stmt.bind([id]);
   let ban = null;
   if (stmt.step()) {
     const row = stmt.getAsObject();
-    ban = {
-      playerId: id,
-      reason: row.reason || '',
-      createdAt: row.created_at || ''
-    };
+    const expiresAt = row.expires_at == null ? 0 : Number(row.expires_at);
+    if (expiresAt <= 0 || expiresAt > Date.now()) {
+      ban = {
+        playerId: id,
+        reason: row.reason || '',
+        createdAt: row.created_at || '',
+        expiresAt: expiresAt > 0 ? expiresAt : 0,
+        permanent: expiresAt <= 0
+      };
+    }
   }
   stmt.free();
   return ban;
@@ -824,18 +969,32 @@ function isPlayerBanned(playerId) {
 }
 
 /**
- * 加入封禁名单；重复封禁会更新原因与时间。
- * @returns {{playerId:string, reason:string}}
+ * 加入封禁名单；重复封禁会更新原因、封禁时间与到期时间。
+ * @param {string} playerId 玩家 UUID
+ * @param {string} reason 封禁理由（必填）
+ * @param {number} [durationHours=0] 封禁时长（小时）；0 表示永久
+ * @returns {{playerId:string, reason:string, durationHours:number, expiresAt:number, permanent:boolean}}
  */
-function banPlayer(playerId, reason) {
+function banPlayer(playerId, reason, durationHours = 0) {
   const id = normalizePlayerId(playerId);
   if (!id) throw new Error('playerId is empty');
-  const cleanReason = String(reason == null ? '' : reason).trim().substring(0, 200);
+  const cleanReason = String(reason == null ? '' : reason).trim();
+  if (!cleanReason) throw new Error('reason is empty');
+  let hours = Number(durationHours);
+  if (!Number.isFinite(hours) || hours < 0) throw new Error('invalid ban duration');
+  hours = Math.min(hours, 24 * 365 * 100); // cap at 100 years
+  const expiresAt = hours > 0 ? Math.round(Date.now() + hours * 3600 * 1000) : null;
   db.run(
-      'INSERT OR REPLACE INTO banned_players (player_id, reason, created_at) VALUES (?, ?, CURRENT_TIMESTAMP)',
-      [id, cleanReason]);
+      'INSERT OR REPLACE INTO banned_players (player_id, reason, created_at, expires_at) VALUES (?, ?, CURRENT_TIMESTAMP, ?)',
+      [id, cleanReason.substring(0, 200), expiresAt]);
   saveToDisk();
-  return { playerId: id, reason: cleanReason };
+  return {
+    playerId: id,
+    reason: cleanReason.substring(0, 200),
+    durationHours: hours,
+    expiresAt: expiresAt == null ? 0 : expiresAt,
+    permanent: expiresAt == null
+  };
 }
 
 /** @returns {boolean} 是否确实移除了封禁 */
@@ -852,21 +1011,430 @@ function unbanPlayer(playerId) {
   return true;
 }
 
-/** @returns {Array<{playerId:string, reason:string, createdAt:string}>} */
+/** @returns {Array<{playerId:string, reason:string, createdAt:string, expiresAt:number, permanent:boolean, active:boolean}>} */
 function listBannedPlayers() {
   const stmt = db.prepare(
-      'SELECT player_id, reason, created_at FROM banned_players ORDER BY created_at DESC, player_id ASC');
+      'SELECT player_id, reason, created_at, expires_at FROM banned_players ORDER BY created_at DESC, player_id ASC');
   const list = [];
+  const now = Date.now();
   while (stmt.step()) {
     const row = stmt.getAsObject();
+    const expiresAt = row.expires_at == null ? 0 : Number(row.expires_at);
     list.push({
       playerId: row.player_id,
       reason: row.reason || '',
-      createdAt: row.created_at || ''
+      createdAt: row.created_at || '',
+      expiresAt: expiresAt > 0 ? expiresAt : 0,
+      permanent: expiresAt <= 0,
+      active: expiresAt <= 0 || expiresAt > now
     });
   }
   stmt.free();
   return list;
+}
+
+// ---------------------------------------------------------------------------
+// 玩家举报与实时追踪
+// ---------------------------------------------------------------------------
+
+function mapReportRow(row) {
+  return {
+    id: row.id,
+    targetPlayerId: row.target_player_id || '',
+    targetPlayerName: row.target_player_name || '',
+    reporterId: row.reporter_id || '',
+    reporterName: row.reporter_name || '',
+    entryId: row.entry_id || 0,
+    source: row.source || 'daily',
+    date: row.date || '',
+    reason: row.reason || '',
+    status: row.status || 'pending',
+    adminNote: row.admin_note || '',
+    createdAt: row.created_at || '',
+    resolvedAt: row.resolved_at || ''
+  };
+}
+
+function getReport(id) {
+  const stmt = db.prepare(
+      `SELECT id, target_player_id, target_player_name, reporter_id, reporter_name,
+              entry_id, source, date, reason, status, admin_note, created_at, resolved_at
+       FROM reports WHERE id = ? LIMIT 1`);
+  stmt.bind([Number(id)]);
+  let report = null;
+  if (stmt.step()) report = mapReportRow(stmt.getAsObject());
+  stmt.free();
+  return report;
+}
+
+/** 写入一条玩家举报，返回新记录。 */
+function createReport(report) {
+  const data = report || {};
+  const target = normalizePlayerId(data.targetPlayerId);
+  if (!target) throw new Error('targetPlayerId is empty');
+  const reason = String(data.reason == null ? '' : data.reason).trim();
+  if (!reason) throw new Error('reason is empty');
+  const entryId = Number.isFinite(Number(data.entryId)) ? Math.trunc(Number(data.entryId)) : 0;
+  const source = String(data.source || 'daily').toLowerCase() === 'replay' ? 'replay' : 'daily';
+  const date = String(data.date || '');
+  const reporterId = normalizePlayerId(data.reporterId);
+  const reporterName = String(data.reporterName || '').trim().substring(0, 64);
+  const targetName = String(data.targetPlayerName || '').trim().substring(0, 64);
+
+  const stmt = db.prepare(`
+    INSERT INTO reports (
+      target_player_id, target_player_name, reporter_id, reporter_name,
+      entry_id, source, date, reason, status
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending')
+  `);
+  stmt.run([target, targetName, reporterId, reporterName, entryId, source, date, reason]);
+  stmt.free();
+  const result = db.exec('SELECT last_insert_rowid() as id');
+  const id = result[0].values[0][0];
+  saveToDisk();
+  return getReport(id);
+}
+
+/** 列出举报；status 为 pending/verified/dismissed/all。 */
+function listReports(status, targetPlayerId) {
+  let sql = `SELECT id, target_player_id, target_player_name, reporter_id, reporter_name,
+                    entry_id, source, date, reason, status, admin_note, created_at, resolved_at
+             FROM reports WHERE 1 = 1`;
+  const params = [];
+  const filter = String(status == null ? '' : status).trim().toLowerCase();
+  if (filter && filter !== 'all') {
+    sql += ' AND status = ?';
+    params.push(filter);
+  }
+  const target = normalizePlayerId(targetPlayerId);
+  if (target) {
+    sql += ' AND target_player_id = ?';
+    params.push(target);
+  }
+  sql += " ORDER BY CASE WHEN status = 'pending' THEN 0 ELSE 1 END, id DESC LIMIT 500";
+  const stmt = db.prepare(sql);
+  stmt.bind(params);
+  const reports = [];
+  while (stmt.step()) reports.push(mapReportRow(stmt.getAsObject()));
+  stmt.free();
+  return reports;
+}
+
+/** 更新举报处理状态；返回更新后的记录，找不到返回 null。 */
+function resolveReport(id, status, adminNote) {
+  const reportId = Number(id);
+  if (!Number.isFinite(reportId) || reportId <= 0) return null;
+  const nextStatus = String(status == null ? '' : status).trim().toLowerCase();
+  if (!['pending', 'verified', 'dismissed'].includes(nextStatus)) {
+    throw new Error('invalid report status');
+  }
+  const note = String(adminNote == null ? '' : adminNote).trim().substring(0, 500);
+  const stmt = db.prepare(`
+    UPDATE reports
+    SET status = ?, admin_note = ?,
+        resolved_at = CASE WHEN ? = 'pending' THEN NULL ELSE CURRENT_TIMESTAMP END
+    WHERE id = ?
+  `);
+  stmt.run([nextStatus, note, nextStatus, Math.trunc(reportId)]);
+  const changed = db.getRowsModified();
+  stmt.free();
+  if (changed > 0) saveToDisk();
+  const report = getReport(Math.trunc(reportId));
+  return report;
+}
+
+/** 根据条目 id 查出实际归属玩家，举报时用于防止伪造目标。 */
+function getEntryOwner(entryId, source = 'daily') {
+  const id = Number(entryId);
+  if (!Number.isFinite(id) || id <= 0) return null;
+  const table = String(source || '').toLowerCase() === 'replay' ? 'replay_scores' : 'daily_scores';
+  const stmt = db.prepare(`SELECT id, date, player_id, player_name FROM ${table} WHERE id = ? LIMIT 1`);
+  stmt.bind([Math.trunc(id)]);
+  let owner = null;
+  if (stmt.step()) {
+    const row = stmt.getAsObject();
+    owner = {
+      id: row.id,
+      date: row.date || '',
+      playerId: row.player_id || '',
+      playerName: row.player_name || '',
+      source: table === 'replay_scores' ? 'replay' : 'daily'
+    };
+  }
+  stmt.free();
+  return owner;
+}
+
+/** 查询某玩家最近一次使用的名字。 */
+function findPlayerName(playerId) {
+  const id = normalizePlayerId(playerId);
+  if (!id) return '';
+  for (const table of ['daily_scores', 'replay_scores']) {
+    const stmt = db.prepare(
+        `SELECT player_name FROM ${table} WHERE player_id = ? AND player_name IS NOT NULL AND player_name != ''
+         ORDER BY id DESC LIMIT 1`);
+    stmt.bind([id]);
+    let name = '';
+    if (stmt.step()) name = stmt.getAsObject().player_name || '';
+    stmt.free();
+    if (name) return name;
+  }
+  return '';
+}
+
+/**
+ * 按玩家 UUID 或名字查询成绩记录（每日榜 + 重玩榜），不返回 gameData。
+ * @returns {Array<object>}
+ */
+function findPlayerRecords(query, limit = 200) {
+  const q = String(query == null ? '' : query).trim();
+  if (!q) return [];
+  const lower = q.toLowerCase();
+  const cap = Math.max(1, Math.min(1000, Number(limit) || 200));
+  const records = [];
+  for (const source of ['daily', 'replay']) {
+    const table = source === 'replay' ? 'replay_scores' : 'daily_scores';
+    const stmt = db.prepare(`
+      SELECT ${ENTRY_COLUMNS_BASE} FROM ${table}
+      WHERE lower(player_id) = ? OR player_name LIKE ?
+      ORDER BY date DESC, score DESC, id DESC
+      LIMIT ?
+    `);
+    stmt.bind([lower, `%${q}%`, cap]);
+    while (stmt.step()) {
+      records.push(mapEntryRow(stmt.getAsObject(), 0,
+          { source, replay: source === 'replay' }, false));
+    }
+    stmt.free();
+  }
+  records.sort((a, b) => String(b.date).localeCompare(String(a.date))
+      || (Number(b.score) || 0) - (Number(a.score) || 0));
+  return records.slice(0, cap);
+}
+
+/**
+ * 删除一条排行榜成绩（每日榜/重玩榜），同时清理对应快照并失效周榜缓存。
+ * @param {number} id 成绩行 id
+ * @param {'daily'|'replay'} source 榜单类型
+ * @returns {object|null} 被删除的成绩摘要；不存在时返回 null
+ */
+function deletePlayerRecord(id, source = 'daily') {
+  const recordId = Number(id);
+  if (!Number.isFinite(recordId) || recordId <= 0) return null;
+  const src = String(source || '').toLowerCase() === 'replay' ? 'replay' : 'daily';
+  const table = src === 'replay' ? 'replay_scores' : 'daily_scores';
+
+  const find = db.prepare(
+      `SELECT id, date, player_id, player_name, score, hero_class, depth
+       FROM ${table} WHERE id = ? LIMIT 1`);
+  find.bind([Math.trunc(recordId)]);
+  let row = null;
+  if (find.step()) row = find.getAsObject();
+  find.free();
+  if (!row) return null;
+
+  db.run(`DELETE FROM ${table} WHERE id = ?`, [Math.trunc(recordId)]);
+  if (db.getRowsModified() <= 0) return null;
+
+  weeklyCache.clear();
+  saveToDisk();
+  return {
+    id: row.id,
+    source: src,
+    date: row.date || '',
+    playerId: row.player_id || '',
+    playerName: row.player_name || '',
+    score: row.score || 0,
+    heroClass: row.hero_class || '',
+    depth: row.depth || 0
+  };
+}
+
+/**
+ * 删除某玩家在每日榜和重玩榜的全部成绩（含快照，并失效周榜缓存）。
+ * 不删除行为追查日志。
+ * @returns {{deleted:number, records:Array<object>}}
+ */
+function deletePlayerRecords(playerId) {
+  const id = normalizePlayerId(playerId);
+  if (!id) return { deleted: 0, records: [] };
+
+  const records = [];
+  for (const source of ['daily', 'replay']) {
+    const table = source === 'replay' ? 'replay_scores' : 'daily_scores';
+    const stmt = db.prepare(
+        `SELECT id, date, player_id, player_name, score FROM ${table}
+         WHERE lower(player_id) = ? ORDER BY id DESC`);
+    stmt.bind([id]);
+    while (stmt.step()) {
+      const row = stmt.getAsObject();
+      records.push({
+        id: row.id,
+        source,
+        date: row.date || '',
+        playerId: row.player_id || '',
+        playerName: row.player_name || '',
+        score: row.score || 0
+      });
+    }
+    stmt.free();
+  }
+  if (records.length === 0) return { deleted: 0, records: [] };
+
+  db.run('BEGIN');
+  try {
+    for (const source of ['daily', 'replay']) {
+      const table = source === 'replay' ? 'replay_scores' : 'daily_scores';
+      db.run(`DELETE FROM ${table} WHERE lower(player_id) = ?`, [id]);
+    }
+    db.run('COMMIT');
+  } catch (e) {
+    try { db.run('ROLLBACK'); } catch (ignored) {}
+    throw e;
+  }
+
+  weeklyCache.clear();
+  saveToDisk();
+  return { deleted: records.length, records };
+}
+
+/**
+ * 写入一批实时追踪事件；按 (player, date, replay, session, seq) 去重，
+ * 客户端重试不会产生重复记录。
+ */
+function appendTrackEvents(playerId, date, replay, sessionId, events) {
+  const id = normalizePlayerId(playerId);
+  if (!id) throw new Error('playerId is empty');
+  const sid = String(sessionId == null ? '' : sessionId).trim();
+  if (!sid) throw new Error('sessionId is empty');
+  if (!Array.isArray(events) || events.length === 0) return { received: 0, stored: 0 };
+
+  const stmt = db.prepare(`
+    INSERT OR IGNORE INTO track_events (
+      player_id, date, replay, session_id, seq, client_time, turn, depth, type, data
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `);
+  let received = 0;
+  let stored = 0;
+  db.run('BEGIN');
+  try {
+    for (const event of events) {
+      if (!event || typeof event !== 'object') continue;
+      const seq = Number(event.seq);
+      if (!Number.isFinite(seq) || seq <= 0) continue;
+      const type = String(event.type == null ? '' : event.type).slice(0, 64) || 'unknown';
+      const clientTime = Number.isFinite(Number(event.time)) ? Math.trunc(Number(event.time)) : 0;
+      const turn = Number.isFinite(Number(event.turn)) ? Number(event.turn) : null;
+      const depth = Number.isFinite(Number(event.depth)) ? Math.trunc(Number(event.depth)) : null;
+      let dataText;
+      try {
+        dataText = JSON.stringify(event.data == null ? {} : event.data);
+      } catch (e) {
+        dataText = '{}';
+      }
+      if (dataText.length > 60000) dataText = dataText.substring(0, 60000);
+      stmt.run([id, String(date), replay ? 1 : 0, sid, Math.trunc(seq),
+        clientTime, turn, depth, type, dataText]);
+      received++;
+      if (db.getRowsModified() > 0) stored++;
+    }
+    db.run('COMMIT');
+  } catch (e) {
+    try { db.run('ROLLBACK'); } catch (ignored) {}
+    stmt.free();
+    throw e;
+  }
+  stmt.free();
+  if (stored > 0) saveToDisk();
+  return { received, stored };
+}
+
+/** 列出某个玩家的追踪会话摘要。 */
+function getTrackSessions(playerId, date, replay, limit = 50) {
+  const id = normalizePlayerId(playerId);
+  if (!id) return [];
+  let sql = `SELECT session_id, date, replay, COUNT(*) AS events,
+                    SUM(CASE WHEN type IN (${TRACK_KEY_SQL}) THEN 1 ELSE 0 END) AS key_events,
+                    MAX(CASE WHEN type = 'run_end' THEN 1 ELSE 0 END) AS has_run_end,
+                    MIN(seq) AS first_seq, MAX(seq) AS last_seq,
+                    MIN(client_time) AS started_at, MAX(client_time) AS last_at,
+                    MAX(depth) AS max_depth
+             FROM track_events WHERE player_id = ?`;
+  const params = [id];
+  if (date) {
+    sql += ' AND date = ?';
+    params.push(String(date));
+  }
+  if (replay === true || replay === false) {
+    sql += ' AND replay = ?';
+    params.push(replay ? 1 : 0);
+  }
+  sql += ' GROUP BY session_id, date, replay ORDER BY last_at DESC, MAX(id) DESC LIMIT ?';
+  params.push(Math.max(1, Math.min(200, Number(limit) || 50)));
+
+  const stmt = db.prepare(sql);
+  stmt.bind(params);
+  const sessions = [];
+  while (stmt.step()) {
+    const row = stmt.getAsObject();
+    sessions.push({
+      sessionId: row.session_id,
+      date: row.date,
+      replay: row.replay === 1,
+      events: row.events,
+      keyEvents: Number(row.key_events) || 0,
+      runEnded: row.has_run_end === 1,
+      maxDepth: row.max_depth == null ? null : Number(row.max_depth),
+      firstSeq: row.first_seq,
+      lastSeq: row.last_seq,
+      startedAt: row.started_at,
+      lastAt: row.last_at
+    });
+  }
+  stmt.free();
+  return sessions;
+}
+
+/**
+ * 读取一个追踪会话的事件（按 seq 升序）。
+ * compact=true 时只返回关键节点，过滤旧版逐回合 turn/action/damage。
+ */
+function getTrackEvents(sessionId, limit = 20000, compact = false) {
+  const sid = String(sessionId == null ? '' : sessionId).trim();
+  if (!sid) return [];
+  const cap = Math.max(1, Math.min(100000, Number(limit) || 20000));
+  let sql = `
+    SELECT id, player_id, date, replay, session_id, seq, client_time, turn, depth, type, data
+    FROM track_events WHERE session_id = ?`;
+  if (compact) sql += ` AND type IN (${TRACK_KEY_SQL})`;
+  sql += ' ORDER BY seq ASC LIMIT ?';
+  const stmt = db.prepare(sql);
+  stmt.bind([sid, cap]);
+  const events = [];
+  while (stmt.step()) {
+    const row = stmt.getAsObject();
+    let data = {};
+    try {
+      data = JSON.parse(row.data || '{}');
+    } catch (e) {
+      data = { raw: row.data || '' };
+    }
+    events.push({
+      id: row.id,
+      playerId: row.player_id,
+      date: row.date,
+      replay: row.replay === 1,
+      sessionId: row.session_id,
+      seq: row.seq,
+      time: row.client_time,
+      turn: row.turn,
+      depth: row.depth,
+      type: row.type,
+      data
+    });
+  }
+  stmt.free();
+  return events;
 }
 
 module.exports = {
@@ -886,5 +1454,17 @@ module.exports = {
   getPlayerBan,
   banPlayer,
   unbanPlayer,
-  listBannedPlayers
+  listBannedPlayers,
+  createReport,
+  listReports,
+  resolveReport,
+  getEntryOwner,
+  findPlayerName,
+  findPlayerRecords,
+  deletePlayerRecord,
+  deletePlayerRecords,
+  appendTrackEvents,
+  getTrackSessions,
+  getTrackEvents,
+  TRACK_KEY_TYPES
 };

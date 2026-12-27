@@ -42,6 +42,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.EndingBlade;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.spdtomlpd.RitualSword;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MagicFlyBlade;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MissileWeapon;
 import com.shatteredpixel.shatteredpixeldungeon.journal.Catalog;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSpriteSheet;
@@ -57,7 +58,7 @@ public class CurseInfusion extends InventorySpell {
 
 	@Override
 	protected boolean usableOnItem(Item item) {
-		return !(item instanceof EndingBlade) && ((item instanceof EquipableItem && !(item instanceof BloodthirstyThorn || item instanceof RitualSword || (item instanceof MissileWeapon && !item.isUpgradable()))) || item instanceof Wand || (item instanceof BrokenSeal && Dungeon.hero.hasTalent(Talent.RUNIC_TRANSFERENCE) && !item.curseInfusionBonus && item.level() == 0));
+		return !(item instanceof EndingBlade) && ((item instanceof EquipableItem && !(item instanceof BloodthirstyThorn || item instanceof RitualSword || (item instanceof MissileWeapon && !item.isUpgradable() && !(item instanceof MagicFlyBlade)))) || item instanceof Wand || (item instanceof BrokenSeal && Dungeon.hero.hasTalent(Talent.RUNIC_TRANSFERENCE) && !item.curseInfusionBonus && item.level() == 0));
 	}
 
 	@Override
@@ -67,6 +68,10 @@ public class CurseInfusion extends InventorySpell {
 		Sample.INSTANCE.play(Assets.Sounds.CURSED);
 
 		item.cursed = true;
+		// 使用诅咒菱晶是主动行为，物品被诅咒的事实应当立刻对玩家可见。
+		// 魔剑士的飞刀等物品不会经过普通生成流程，cursedKnown 可能仍为 false，
+		// 导致诅咒已生效但名称/图标/描述都不显示。
+		item.cursedKnown = true;
 
 		if (item instanceof MeleeWeapon || item instanceof SpiritBow || item instanceof MissileWeapon) {
 			Weapon w = (Weapon) item;

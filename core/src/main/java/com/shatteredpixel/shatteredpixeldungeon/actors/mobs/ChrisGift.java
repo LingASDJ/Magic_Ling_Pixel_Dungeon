@@ -42,7 +42,7 @@ public class ChrisGift extends Mob implements Mob.NoMobSpawn {
     @Override
     public void damage(int dmg, Object src, DamageType type) {
         Hero attacker = src instanceof Hero ? (Hero) src : DamageContext.sourceHero();
-        if (type != DamageType.PHYSICAL || attacker == null || !surprisedBy(attacker)) {
+        if (type != DamageType.PHYSICAL || attacker == null) {
             showImmune();
             return;
         }

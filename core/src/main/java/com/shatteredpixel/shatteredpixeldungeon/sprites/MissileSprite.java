@@ -33,9 +33,11 @@ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.RedBloodMoon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.legend.DiedCrossBow;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.legend.ForestBow;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.spdtomlpd.SpikedChakram;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.AutoFlyBlade;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.Bolas;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.FishingSpear;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.HeavyBoomerang;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.HuntingFlyBlade;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.Javelin;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.Kunai;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.missiles.MagicFlyBlade;
@@ -86,6 +88,13 @@ public class MissileSprite extends ItemSprite implements Tweener.Listener {
 	}
 
 	public void reset( PointF from, PointF to, Item item, Callback listener) {
+		reset(from, to, item, listener, 1f);
+	}
+
+	/**
+	 * @param speedFactor 飞行速度倍率（1 为正常速度；小于 1 会飞得更慢，用于需要看清轨迹的表现）
+	 */
+	public void reset( PointF from, PointF to, Item item, Callback listener, float speedFactor) {
 		com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp.get()
 				.onLocalFxMissileItem(item, from, to, false, 1f, 1f);
 		revive();
@@ -100,7 +109,8 @@ public class MissileSprite extends ItemSprite implements Tweener.Listener {
 		setup( from,
 				to,
 				item,
-				listener );
+				listener,
+				speedFactor );
 	}
 	
 	private static final int DEFAULT_ANGULAR_SPEED = 720;
@@ -145,10 +155,14 @@ public class MissileSprite extends ItemSprite implements Tweener.Listener {
 		ANGULAR_SPEEDS.put(SniperSupport.BurnSnipeArrow.class,  180);
 
 		ANGULAR_SPEEDS.put(SpikedChakram.TempChakramThrow.class, 1440);
+
+		// 魔法飞刃的两个进阶形态：旋转飞行
+		ANGULAR_SPEEDS.put(HuntingFlyBlade.class, 0);
+		ANGULAR_SPEEDS.put(AutoFlyBlade.class,    0);
 	}
 
 	//TODO it might be nice to have a source and destination angle, to improve thrown weapon visuals
-	private void setup( PointF from, PointF to, Item item, Callback listener ){
+	private void setup( PointF from, PointF to, Item item, Callback listener, float speedFactor ){
 
 		originToCenter();
 
@@ -166,10 +180,15 @@ public class MissileSprite extends ItemSprite implements Tweener.Listener {
 		speed.set(d).normalize().scale(SPEED);
 		
 		angularSpeed = DEFAULT_ANGULAR_SPEED;
-		for (Class<?extends Item> cls : ANGULAR_SPEEDS.keySet()){
-			if (cls.isAssignableFrom(item.getClass())){
-				angularSpeed = ANGULAR_SPEEDS.get(cls);
-				break;
+		// 先找完全匹配的类，避免子类被父类（例如 MagicFlyBlade 的 0）抢先匹配
+		if (ANGULAR_SPEEDS.containsKey(item.getClass())) {
+			angularSpeed = ANGULAR_SPEEDS.get(item.getClass());
+		} else {
+			for (Class<?extends Item> cls : ANGULAR_SPEEDS.keySet()){
+				if (cls.isAssignableFrom(item.getClass())){
+					angularSpeed = ANGULAR_SPEEDS.get(cls);
+					break;
+				}
 			}
 		}
 		
@@ -192,7 +211,7 @@ public class MissileSprite extends ItemSprite implements Tweener.Listener {
 			updateFrame();
 		}
 		
-		float speed = SPEED;
+		float speed = SPEED * Math.max(0.05f, speedFactor);
 		if (item instanceof Dart
 				&& (Dungeon.hero.belongings.weapon() instanceof ForestBow
 				|| Dungeon.hero.belongings.secondWep() instanceof ForestBow)) {

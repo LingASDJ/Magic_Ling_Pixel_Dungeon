@@ -23612,16 +23612,24 @@ public class Mp {
         ArrayList<Bundlable> keep = new ArrayList<>();
         boolean hasHunger = false;
         boolean hasRegen = false;
-        for (Bundlable b : heroBundle.getCollection("buffs")) {
-            if (b instanceof Hunger) {
-                hasHunger = true;
-                keep.add(b);
-            } else if (b instanceof Regeneration) {
-                hasRegen = true;
-                keep.add(b);
-            } else if (b != null && GUEST_KEEP_BUFFS.contains(b.getClass().getName())) {
-                keep.add(b);
+        // getCollection("buffs") 会把每个 buff 反序列化并执行 restoreFromBundle，但这里不会 attachTo：
+        // 必须用 PreviewMode 屏蔽还原副作用（如 Combo.restoreFromBundle 设置行动指示器），
+        // 否则会留下 target 为 null 的僵尸技能按钮，点选目标时崩溃。
+        PreviewMode.begin();
+        try {
+            for (Bundlable b : heroBundle.getCollection("buffs")) {
+                if (b instanceof Hunger) {
+                    hasHunger = true;
+                    keep.add(b);
+                } else if (b instanceof Regeneration) {
+                    hasRegen = true;
+                    keep.add(b);
+                } else if (b != null && GUEST_KEEP_BUFFS.contains(b.getClass().getName())) {
+                    keep.add(b);
+                }
             }
+        } finally {
+            PreviewMode.end();
         }
         if (!hasHunger) keep.add(new Hunger());
         if (!hasRegen) keep.add(new Regeneration());
@@ -23637,14 +23645,20 @@ public class Mp {
         if (heroBundle == null) return;
         float heroTime = heroBundle.contains("time") ? heroBundle.getFloat("time") : 0f;
         ArrayList<Bundlable> buffs = new ArrayList<>();
-        for (Bundlable x : heroBundle.getCollection("buffs")) {
-            if (x instanceof Actor) {
-                Actor a = (Actor) x;
-                float remain = a.rawTime() - heroTime;
-                if (remain < 0f) remain = 0f;
-                a.rawTime(remain);
+        // 同 keepSafeBuffs：只解析不 attachTo，屏蔽 restoreFromBundle 的副作用
+        PreviewMode.begin();
+        try {
+            for (Bundlable x : heroBundle.getCollection("buffs")) {
+                if (x instanceof Actor) {
+                    Actor a = (Actor) x;
+                    float remain = a.rawTime() - heroTime;
+                    if (remain < 0f) remain = 0f;
+                    a.rawTime(remain);
+                }
+                buffs.add(x);
             }
-            buffs.add(x);
+        } finally {
+            PreviewMode.end();
         }
         heroBundle.put("buffs", buffs);
         heroBundle.put("time", 0f);

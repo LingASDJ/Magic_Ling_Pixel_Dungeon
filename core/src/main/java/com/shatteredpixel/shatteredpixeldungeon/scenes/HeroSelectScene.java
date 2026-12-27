@@ -678,7 +678,7 @@ public class HeroSelectScene extends PixelScene {
 									}else {
 										image = Icons.get(Icons.WARNING);
 										title = Messages.get( WndLeaderboard.class,"submit_failed" );
-										message = result.message;
+										message = result.getDisplayMessage();
 									}
 
 									Game.runOnRenderThread(new Callback() {

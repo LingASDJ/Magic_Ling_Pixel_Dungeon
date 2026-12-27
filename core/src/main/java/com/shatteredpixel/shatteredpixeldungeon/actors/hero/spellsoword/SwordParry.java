@@ -13,6 +13,9 @@ public class SwordParry extends FlavourBuff {
     {
         type = buffType.POSITIVE;
         announced = true;
+        // 在英雄下一次行动前到期：只覆盖释放当回合的敌方行动，
+        // 到下一回合就该失效，不能继续持续下去
+        actPriority = HERO_PRIO + 1;
     }
 
     @Override

@@ -98,6 +98,7 @@ public class Assets {
 		public static final String TOMB_ROAD  = "environment/custom_tiles/palace_aisle.png";
 
 		public static final String TOMB_PALACE = "environment/custom_tiles/palace_apse.png";
+		public static final String TOMB_B_PALACE = "environment/custom_tiles/palace_apse_bzmder.png";
 
 		public static final String CITY_PO  = "environment/custom_tiles/parliament_above.png";
 		public static final String CITY_POX  = "environment/custom_tiles/parliament_before_behind.png";
@@ -168,6 +169,8 @@ public class Assets {
 		public static final String JORCT_ZERO    = "environment/custom_tiles/main/zero.png";
 		public static final String HOTEL_ZERO    = "environment/custom_tiles/main/zero2.png";
 
+		public static final String HOTEL_XMAS    = "environment/custom_tiles/main/choco_xmas.png";
+
 		public static final String WATER_SEWERS = "environment/water0.png";
 		public static final String WATER_PRISON = "environment/water1.png";
 		public static final String WATER_CAVES  = "environment/water2.png";
@@ -227,6 +230,8 @@ public class Assets {
 		public static final String QliPhothEX_Title  = "interfaces/bosslogo/qliphoth-title-ex.png";
 		public static final String QliPhoth_Title  = "interfaces/bosslogo/qliphoth-title.png";
 		public static final String EGRET_TITLE = "interfaces/bosslogo/egret-title.png";
+		/** BZMDR 开场标题 PNG（赛博故障 PNG，替代原 intro_title 文本；玩家可直接替换此图片）。 */
+		public static final String BZMDR_TITLE = "interfaces/bosslogo/bzmdr-title.png";
 		public static final String EGRET_CLEAR = "interfaces/bosslogo/egret-clear.png";
 		public static final String QliPhoth_Clear  = "interfaces/bosslogo/qliphoth-clear.png";
 
@@ -341,6 +346,7 @@ public class Assets {
 		public static final String BOSSHP   = "interfaces/boss_hp.png";
 		public static final String BOSSHPX   = "interfaces/dr_boss_hp.png";
 		public static final String BOSSHP_DARK   = "interfaces/boss_hp_normal.png";
+		public static final String BOSSHP_BZMDR   = "interfaces/boss_hp_bzmdr.png";
 
 		public static final String SURFACE  = "interfaces/surface.png";
 		public static final String SURFACE_DARK  = "interfaces/surface_normal.png";
@@ -417,7 +423,7 @@ public class Assets {
 		public static final String HALLS_BOSS   = "music/boss/Boss5.ogg";
 
 		public static final String WEIGHTLESS    = "music/weightless.ogg";
-		public static final String TOMB_CACHE = "music/tomb/tomb_cache.mp3";
+		public static final String TOMB_REACH = "music/tomb/tomb.mp3";
 
         public static final String NBPL = "music/nbpl.ogg";
         public static final String THEME_FINALE = "music/theme_finale.ogg";
@@ -582,6 +588,7 @@ public class Assets {
 
 		public static final String FAYINA_0 = "splashes/firedragon/guard_npc_portraits(0).png";
 		public static final String EGRET_0 = "splashes/tombs/egret/egret_portraits(0).png";
+		public static final String NIMBLE_THIEF = "splashes/tombs/nimble_thief_portraits.png";
 		public static final String FAYINA_1 = "splashes/firedragon/guard_npc_portraits(1).png";
 		public static final String FAYINA_2 = "splashes/firedragon/guard_npc_portraits(2).png";
 		public static final String FAYINA_3 = "splashes/firedragon/guard_npc_portraits(3).png";
@@ -705,6 +712,8 @@ public class Assets {
 		public static final String GOLD_CRAB	   = "sprites/gold/crab.png";
 		public static final String GOLD_GNOLL	   = "sprites/gold/gnoll.png";
 		public static final String GIANT_WORM      = "sprites/gold/giant_worm.png";
+
+
 		public static final String HEROGNOLLOLD    = "sprites/gold/tribesman_old.png";
 		public static final String MAYFLY          = "sprites/gold/mayfly.png";
 		public static final String PRISONER        = "sprites/gold/prisoner.png";
@@ -718,6 +727,7 @@ public class Assets {
 
 
 		//NPCS
+		public static final String STELE      = "sprites/npc/far_frontier_stele.png";
 		public static final String KEEPERKING	= "sprites/npc/ShopKing.png";
 
 		public static final String DOGMUSIC		= "sprites/npc/ken_chan.png";
@@ -855,6 +865,8 @@ public class Assets {
 
 		//NPC
 		public static final String GORE	= "sprites/tumulus/npc/gore.png";
+		public static final String NIMBLE_THIEF	= "sprites/tumulus/nimble_thief.png";
+		public static final String NIMBLE_THIEF_NPC	= "sprites/tumulus/npc/nimble_thief_npc.png";
 
 		public static final String NECRO_ARCHER	= "sprites/tumulus/necro_arbalester.png";
 
@@ -883,6 +895,7 @@ public class Assets {
 		public static final String NECRO_WARLOCK	= "sprites/tumulus/necro_warlock.png";
 
 		public static final String EGRET	= "sprites/tumulus/boss/egret.png";
+		public static final String BZMDR_BOSS	= "sprites/tumulus/boss/bzmdr_boss.png";
 		public static final String WHITEFLOWER	= "sprites/tumulus/boss/whiteflower.png";
 		public static final String NECRO_WARRIOR	= "sprites/tumulus/boss/necro_warrior.png";
 		public static final String NECRO_PREDATOR	= "sprites/tumulus/boss/necro_predator.png";
@@ -1100,6 +1113,7 @@ public class Assets {
 		public static final String GALAXYLINK	   = "sprites/stellar_covenant.png";
 
 		public static final String HUNTER_CHRIS	   = "sprites/hunter_chris.png";
+		public static final String XMAS		   = "sprites/xmas.png";
 		public static final String CHRIS_GIFT	   = "sprites/chris_gift.png";
 		public static final String SUCCUBUS_QUEEN	= "sprites/succubus_queen.png";
 		public static final String IFE_SCORPIO	= "sprites/ife_scriopi.png";

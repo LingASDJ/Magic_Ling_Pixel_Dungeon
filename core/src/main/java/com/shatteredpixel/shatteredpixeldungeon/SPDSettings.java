@@ -21,6 +21,7 @@
 
 package com.shatteredpixel.shatteredpixeldungeon;
 
+import com.badlogic.gdx.Gdx;
 import com.shatteredpixel.shatteredpixeldungeon.custom.seedfinder.SeedFindLogScene;
 import com.shatteredpixel.shatteredpixeldungeon.custom.utils.Constants;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Languages;
@@ -628,6 +629,8 @@ public class SPDSettings extends GameSettings {
 
 	public static final String KEY_UPDATE_LAST_READ = "news_update_read";
 
+	public static final String KEY_NEWS_TICKER_SEEN = "news_ticker_seen";
+
 	public static void news(boolean value){
 		put(KEY_NEWS, value);
 	}
@@ -704,6 +707,15 @@ public class SPDSettings extends GameSettings {
 		return getLong(KEY_NEWS_LAST_READ, 0);
 	}
 
+	/** 已经滚动展示过的 runNews 新闻标识（逗号分隔）。 */
+	public static String newsTickerSeen(){
+		return getString(KEY_NEWS_TICKER_SEEN, "");
+	}
+
+	public static void newsTickerSeen(String seen){
+		put(KEY_NEWS_TICKER_SEEN, seen == null ? "" : seen);
+	}
+
 	//Window management (desktop only atm)
 
 	public static final String KEY_WINDOW_WIDTH     = "window_width";
@@ -728,6 +740,20 @@ public class SPDSettings extends GameSettings {
 
 	public static boolean windowMaximized(){
 		return getBoolean( KEY_WINDOW_MAXIMIZED, false );
+	}
+
+	// 垂直同步（桌面端）：开启后渲染与显示器刷新率同步，减少画面撕裂与细节像素抖动；可在 设置 → 显示设置 中开关
+	public static final String KEY_VSYNC = "vsync";
+
+	public static void vsync( boolean value ){
+		put( KEY_VSYNC, value );
+		if (DeviceCompat.isDesktop() && Gdx.graphics != null){
+			Gdx.graphics.setVSync( value );
+		}
+	}
+
+	public static boolean vsync(){
+		return getBoolean( KEY_VSYNC, true );
 	}
 
 	public static void ClassUI(boolean value) {

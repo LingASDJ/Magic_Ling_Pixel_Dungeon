@@ -2,11 +2,14 @@ package com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.zero.normal;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.ChrisGift;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.zero.FiveYearsNPC;
 import com.shatteredpixel.shatteredpixeldungeon.custom.utils.plot.fiveyears.ChocoPlot;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
+import com.shatteredpixel.shatteredpixeldungeon.levels.RegularLevel;
+import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ChocoSprite;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndDialog;
@@ -21,11 +24,14 @@ public class Choco extends FiveYearsNPC {
     {
         spriteClass = ChocoSprite.class;
         plot1 = new ChocoPlot();
+        // 常规对话文本（非女猎或非 MEJ 时由 NTNPC 的 WndQuest 常规对话显示）
+        chat.add(Messages.get(this, "regular"));
     }
 
     @Override
     public boolean interact(Char c) {
         sprite.turnTo(pos, c.pos);
+        // 始终显示 Choco 的分支对话框；是否触发任务由 ChocoPlot / Choco.Quest 内部限制
         Game.runOnRenderThread(() -> GameScene.show(new WndDialog(plot1, false)));
         first = false;
         return true;
@@ -46,6 +52,10 @@ public class Choco extends FiveYearsNPC {
 
         public static void start() {
             if (accepted) return;
+            if (Dungeon.hero == null || Dungeon.hero.heroClass != HeroClass.HUNTRESS
+                    || RegularLevel.chinaHoliday != RegularLevel.ChinaHoliday.MEJ) {
+                return;
+            }
             accepted = true;
             completed = false;
             spawned = false;
@@ -78,6 +88,10 @@ public class Choco extends FiveYearsNPC {
          */
         public static void spawnIfNeeded(Level level) {
             if (!accepted || completed || spawned || Dungeon.branch != 0 || Dungeon.depth != giftDepth) {
+                return;
+            }
+            if (Dungeon.hero == null || Dungeon.hero.heroClass != HeroClass.HUNTRESS
+                    || RegularLevel.chinaHoliday != RegularLevel.ChinaHoliday.MEJ) {
                 return;
             }
             for (Mob mob : level.mobs) {

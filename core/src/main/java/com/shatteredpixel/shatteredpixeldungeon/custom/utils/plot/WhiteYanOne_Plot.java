@@ -7,6 +7,7 @@ import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.WhiteYanBossSprite;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndDialog;
+import com.shatteredpixel.shatteredpixeldungeon.custom.utils.Choice;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndOptions;
 import com.watabou.noosa.Game;
 import com.watabou.noosa.Image;
@@ -86,36 +87,18 @@ public class WhiteYanOne_Plot extends Plot {
     }
 
     private void process_to_3() {
-        diagulewindow.changeText("Select Your Talk");
-
-        Game.runOnRenderThread(new Callback() {
-            @Override
-            public void call() {
-                GameScene.show(new WndOptions(new WhiteYanBossSprite(),
-                        Messages.titleCase(Messages.get(WhiteYan.class, "name")),
-                        Messages.get(WhiteYan.class, "quest_start_prompt"),
-                        Messages.get(WhiteYan.class, "enter_yes"),
-                        Messages.get(WhiteYan.class, "enter_no")) {
-                    @Override
-                    public void onBackPressed() {
-
-                    }
-                    @Override
-                    protected void onSelect(int index) {
-                        if (index == 0) {
-                            diagulewindow.setMainAvatar(new Image(Assets.Splashes.WY_NOLAN));
-                            diagulewindow.changeText(Messages.get(WhiteYan.class, "sessage3"));
-                            hide();
-                        } else {
-                            diagulewindow.setMainAvatar(new Image(Assets.Splashes.WY_HAPPY));
-                            diagulewindow.changeText(Messages.get(WhiteYan.class, "sessage4"));
-                            hide();
-                        }
-                    }
-                });
-            }
-
-        });
+        diagulewindow.changeText("Select Your Talk\n" + Messages.get(WhiteYan.class, "quest_start_prompt"));
+        diagulewindow.haveChoice(
+                Choice.of(Messages.get(WhiteYan.class, "enter_yes"), () -> {
+                    diagulewindow.setMainAvatar(new Image(Assets.Splashes.WY_NOLAN));
+                    diagulewindow.changeText(Messages.get(WhiteYan.class, "sessage3"));
+                    diagulewindow.skipWait();
+                }),
+                Choice.of(Messages.get(WhiteYan.class, "enter_no"), () -> {
+                    diagulewindow.setMainAvatar(new Image(Assets.Splashes.WY_HAPPY));
+                    diagulewindow.changeText(Messages.get(WhiteYan.class, "sessage4"));
+                    diagulewindow.skipWait();
+                }));
     }
 
     private void process_to_4() {

@@ -50,147 +50,161 @@ public class Pasty extends Food {
 	}
 
 	@Override
-	public void reset() {
-		super.reset();
+    public void reset() {
+        super.reset();
 
-		if(RegularLevel.chinaHoliday != RegularLevel.ChinaHoliday.NONE){
-			switch (RegularLevel.chinaHoliday){
-				case ZQJ:
-					image = ItemSpriteSheet.MOONCAKE;
-					break;
-				case CJ:
-					image = ItemSpriteSheet.Fish_A;
-					break;
-				case QMJ:
-					image = ItemSpriteSheet.QKA;
-					break;
-				case CYJ:
-					image = ItemSpriteSheet.RICE_C;
-					break;
-				default:
-					image = ItemSpriteSheet.PASTY;
-					break;
-			}
-		} else {
-			switch(RegularLevel.holiday){
-				case HWEEN:
-					image = ItemSpriteSheet.PUMPKIN_PIE;
-					break;
-				case XMAS:
-					image = ItemSpriteSheet.CANDY_CANE;
-					break;
-				default:
-					image = ItemSpriteSheet.PASTY;
-					break;
-			}
-		}
+        if (RegularLevel.chinaHoliday != RegularLevel.ChinaHoliday.NONE) {
+            switch (RegularLevel.chinaHoliday) {
+                case ZQJ:
+                    image = ItemSpriteSheet.MOONCAKE;
+                    break;
+                case CJ:
+                    image = ItemSpriteSheet.Fish_A;
+                    break;
+                case QMJ:
+                    image = ItemSpriteSheet.QKA;
+                    break;
+                case CYJ:
+                    image = ItemSpriteSheet.RICE_C;
+                    break;
+                default:
+                    // 其它中国节日（如 MEJ）在圣诞/万圣期间不覆盖西方节日外观
+                    image = holidayImage();
+                    break;
+            }
+        } else {
+            image = holidayImage();
+        }
+    }
 
-	}
-
-	@Override
-	protected void satisfy(Hero hero) {
-		super.satisfy(hero);
-
-		if(RegularLevel.chinaHoliday != RegularLevel.ChinaHoliday.NONE) {
-			switch (RegularLevel.chinaHoliday) {
-				case ZQJ:
-					Buff.affect(hero, Healing.class).setHeal((int) (0.2f * hero.HT + 14), 0.25f, 0);
-					Buff.affect(hero, Haste.class, 10f);
-					ScrollOfRecharging.charge(hero);
-					GLog.p(Messages.get(this, "moonling"));
-					break;
-				case CJ:
-					//...but it also awards an extra item that restores 150 hunger
-					FishLeftover left = new FishLeftover();
-					Dungeon.level.drop(left, hero.pos).sprite.drop();
-					hero.belongings.charge(0.5f); //2 turns worth
-					ScrollOfRecharging.charge(hero);
-					Buff.affect(hero, Haste.class, 4f);
-					Buff.affect(Dungeon.hero, ArtifactRecharge.class).prolong(hero.HT / 10f);
-					break;
-				case QMJ:
-					//...but it also awards an extra item that restores 150 hunger
-					QingKong lings = new QingKong();
-					Dungeon.level.drop(lings, hero.pos).sprite.drop();
-					hero.belongings.charge(0.5f); //2 turns worth
-					ScrollOfRecharging.charge(hero);
-					Buff.affect(hero, Barrier.class).setShield(8);
-					Buff.affect(hero, MindVision.class, 8f);
-					break;
-				case CYJ:
-					Buff.affect(hero, MarigoldBuff.class, 12f);
-					break;
-			}
-		} else {
-			switch(RegularLevel.holiday){
-				case NONE:
-					break; //do nothing extra
-				case HWEEN:
-					//heals for 10% max hp
-					hero.heal(hero.HT / 10);
-					hero.sprite.emitter().burst( Speck.factory( Speck.HEALING ), 1 );
-					break;
-				case XMAS:
-					Buff.affect( hero, Recharging.class, 2f ); //half of a charge
-					ScrollOfRecharging.charge( hero );
-					break;
-			}
-		}
-	}
+    private int holidayImage() {
+        switch (RegularLevel.holiday) {
+            case HWEEN:
+                return ItemSpriteSheet.PUMPKIN_PIE;
+            case XMAS:
+                return ItemSpriteSheet.CANDY_CANE;
+            default:
+                return ItemSpriteSheet.PASTY;
+        }
+    }
 
 	@Override
-	public String name() {
-		if(RegularLevel.chinaHoliday != RegularLevel.ChinaHoliday.NONE) {
-			switch (RegularLevel.chinaHoliday) {
-				case ZQJ:
-					return Messages.get(this, "moon");
-				case CJ:
-					return Messages.get(this, "fish_name");
-				case QMJ:
-					return Messages.get(this, "qk_name");
-				case CYJ:
-					return Messages.get(this, "rice");
-				default:
-					return Messages.get(this, "pasty");
-			}
-		} else {
-			switch(RegularLevel.holiday){
-				case HWEEN:
-					return Messages.get(this, "pie");
-				case XMAS:
-					return Messages.get(this, "cane");
-				default:
-					return Messages.get(this, "pasty");
-			}
-		}
-	}
+    protected void satisfy(Hero hero) {
+        super.satisfy(hero);
+
+        if (RegularLevel.chinaHoliday != RegularLevel.ChinaHoliday.NONE) {
+            switch (RegularLevel.chinaHoliday) {
+                case ZQJ:
+                    Buff.affect(hero, Healing.class).setHeal((int) (0.2f * hero.HT + 14), 0.25f, 0);
+                    Buff.affect(hero, Haste.class, 10f);
+                    ScrollOfRecharging.charge(hero);
+                    GLog.p(Messages.get(this, "moonling"));
+                    return;
+                case CJ:
+                    //...but it also awards an extra item that restores 150 hunger
+                    FishLeftover left = new FishLeftover();
+                    Dungeon.level.drop(left, hero.pos).sprite.drop();
+                    hero.belongings.charge(0.5f); //2 turns worth
+                    ScrollOfRecharging.charge(hero);
+                    Buff.affect(hero, Haste.class, 4f);
+                    Buff.affect(Dungeon.hero, ArtifactRecharge.class).prolong(hero.HT / 10f);
+                    return;
+                case QMJ:
+                    //...but it also awards an extra item that restores 150 hunger
+                    QingKong lings = new QingKong();
+                    Dungeon.level.drop(lings, hero.pos).sprite.drop();
+                    hero.belongings.charge(0.5f); //2 turns worth
+                    ScrollOfRecharging.charge(hero);
+                    Buff.affect(hero, Barrier.class).setShield(8);
+                    Buff.affect(hero, MindVision.class, 8f);
+                    return;
+                case CYJ:
+                    Buff.affect(hero, MarigoldBuff.class, 12f);
+                    return;
+                default:
+                    // 其它中国节日回退到西方节日效果（圣诞/万圣）
+                    break;
+            }
+        }
+
+        switch (RegularLevel.holiday) {
+            case NONE:
+                break; //do nothing extra
+            case HWEEN:
+                //heals for 10% max hp
+                hero.heal(hero.HT / 10);
+                hero.sprite.emitter().burst( Speck.factory( Speck.HEALING ), 1 );
+                break;
+            case XMAS:
+                Buff.affect( hero, Recharging.class, 2f ); //half of a charge
+                ScrollOfRecharging.charge( hero );
+                break;
+        }
+    }
 
 	@Override
-	public String info() {
-		if(RegularLevel.chinaHoliday != RegularLevel.ChinaHoliday.NONE) {
-			switch (RegularLevel.chinaHoliday) {
-				case ZQJ:
-					return Messages.get(this, "moon_desc", Dungeon.hero == null ? "" :Dungeon.hero.name());
-				case CJ:
-					return Messages.get(this, "fish_desc");
-				case QMJ:
-					return Messages.get(this, "qk_desc");
-				case CYJ:
-					return Messages.get(this, "cyj_desc");
-				default:
-					return Messages.get(this, "pasty_desc");
-			}
-		} else {
-			switch(RegularLevel.holiday){
-				case HWEEN:
-					return Messages.get(this, "pie_desc");
-				case XMAS:
-					return Messages.get(this, "cane_desc");
-				default:
-					return Messages.get(this, "pasty_desc");
-			}
-		}
-	}
+    public String name() {
+        if (RegularLevel.chinaHoliday != RegularLevel.ChinaHoliday.NONE) {
+            switch (RegularLevel.chinaHoliday) {
+                case ZQJ:
+                    return Messages.get(this, "moon");
+                case CJ:
+                    return Messages.get(this, "fish_name");
+                case QMJ:
+                    return Messages.get(this, "qk_name");
+                case CYJ:
+                    return Messages.get(this, "rice");
+                default:
+                    // 其它中国节日不覆盖圣诞/万圣名称
+                    return holidayName();
+            }
+        } else {
+            return holidayName();
+        }
+    }
+
+    private String holidayName() {
+        switch (RegularLevel.holiday) {
+            case HWEEN:
+                return Messages.get(this, "pie");
+            case XMAS:
+                return Messages.get(this, "cane");
+            default:
+                return Messages.get(this, "pasty");
+        }
+    }
+
+	@Override
+    public String info() {
+        if (RegularLevel.chinaHoliday != RegularLevel.ChinaHoliday.NONE) {
+            switch (RegularLevel.chinaHoliday) {
+                case ZQJ:
+                    return Messages.get(this, "moon_desc", Dungeon.hero == null ? "" : Dungeon.hero.name());
+                case CJ:
+                    return Messages.get(this, "fish_desc");
+                case QMJ:
+                    return Messages.get(this, "qk_desc");
+                case CYJ:
+                    return Messages.get(this, "cyj_desc");
+                default:
+                    // 其它中国节日不覆盖圣诞/万圣描述
+                    return holidayInfo();
+            }
+        } else {
+            return holidayInfo();
+        }
+    }
+
+    private String holidayInfo() {
+        switch (RegularLevel.holiday) {
+            case HWEEN:
+                return Messages.get(this, "pie_desc");
+            case XMAS:
+                return Messages.get(this, "cane_desc");
+            default:
+                return Messages.get(this, "pasty_desc");
+        }
+    }
 
 	public static class FishLeftover extends Food {
 

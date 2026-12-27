@@ -51,6 +51,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.rogue.Deat
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.warrior.Endure;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spellsoword.OverlimitForm;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.CrystalSpire;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.bosses.tumulus.BZMDR;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.DwarfKing;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Elemental;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.GnollGeomancer;
@@ -68,6 +69,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.PrismaticImage;
 import com.shatteredpixel.shatteredpixeldungeon.effects.FloatingText;
 import com.shatteredpixel.shatteredpixeldungeon.effects.IconFloatingText;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
+import com.shatteredpixel.shatteredpixeldungeon.effects.ChristmasBurst;
 import com.shatteredpixel.shatteredpixeldungeon.effects.StarAscension;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Transmuting;
 import com.shatteredpixel.shatteredpixeldungeon.effects.particles.ShadowParticle;
@@ -427,7 +429,7 @@ public abstract class Char extends Actor {
 		// 隐身偷袭必中,武僧专注必闪,必闪大于必中,
 		// 攻方骰修正:祝福1.25倍,地狱犬祝福1.5倍,心魔损伤大于50的0.7倍,幻惑0.8倍,恍惚0.5倍,精英怪系数修正,水晶诅咒修正
 		// 防方骰修正:祝福1.25倍,幻惑0.8倍,恍惚0.5倍,精英怪/精英英雄系数修正,雪貂护符闪避倍率修正,水晶诅咒修正修正
-		else if (hit( this, enemy, accMulti, false )) {
+		else if (hit( this, enemy, accMulti, false, type )) {
 			// dr:damage reduction , 护甲减免 , 调用受击方由受击方掷出
 			int dr = Math.round(enemy.drRoll() * AscensionChallenge.statModifier(enemy));
 			// 英雄(玩家)专属判定
@@ -770,19 +772,33 @@ public abstract class Char extends Actor {
 		Talent.applyPendingPhantomFlash(this);
 	}
 
-
-	final public static boolean hit( Char attacker, Char defender, boolean magic ) {
+	final public static boolean hit(Char attacker, Char defender, boolean magic) {
 		return hit(attacker, defender, magic ? 2f : 1f, magic);
 	}
 
+	public static boolean hit(Char attacker, Char defender, float accMulti, boolean magic) {
+		return hit(attacker, defender, accMulti, magic, magic ? DamageType.MAGIC : null);
+	}
 	private static int hitMissIcon = -1;
 
-	public static boolean hit( Char attacker, Char defender, float accMulti, boolean magic ) {
+	public static boolean hit(Char attacker, Char defender, float accMulti, boolean magic, DamageType type) {
 		float acuStat = attacker.attackSkill( defender );
 		float defStat = defender.defenseSkill( attacker );
 		// 打断玩家动作
 		if (defender instanceof Hero && ((Hero) defender).damageInterrupt){
 			((Hero) defender).interrupt();
+		}
+		// 奥法剑圣识破优先于普通闪避判定
+		if (attacker != defender && defender instanceof Hero && ((Hero) defender).triggerSwordInsight(attacker)) {
+			hitMissIcon = -1;
+			return false;
+		}
+		// 振刀同样优先于普通闪避判定
+		if (attacker != defender
+				&& defender instanceof Hero
+				&& ((Hero) defender).triggerSwordParry(attacker, type)) {
+			hitMissIcon = -1;
+			return false;
 		}
 		// "attacker.invisible > 0"表示攻击者处于隐身状态,
 		// "attacker.canSurpriseAttack()"默认为true,表示能够偷袭
@@ -1578,6 +1594,13 @@ public abstract class Char extends Actor {
 			buff(StellarKill.class).detach();
 		}
 
+		// 雪夜猎礼：被 SpiritBow 击杀时彩纸爆炸
+		boolean christmasBurst = buff(ChristmasKill.class) != null
+				&& HeroSkins.hasSnowTrailFx(Dungeon.hero);
+		if (christmasBurst) {
+			buff(ChristmasKill.class).detach();
+		}
+
 		if (Dungeon.hero != null) {
 			RedBloodMoon.onUnitDeath(Dungeon.hero);
 		}
@@ -1602,9 +1625,11 @@ public abstract class Char extends Actor {
 				}
 			}
 
-			// 飞升特效叠加在死亡动画上：尸体在星空光柱里淡出消散
+			// 飞升/击杀特效叠加在死亡动画上
 			if (stellarAscension) {
 				StarAscension.play( sprite );
+			} else if (christmasBurst) {
+				ChristmasBurst.play( sprite );
 			}
 		}
 	}
@@ -1873,6 +1898,10 @@ public abstract class Char extends Actor {
 	}
 
 	public boolean isInvulnerable( Class effect ){
+		// BZMDR 穿无敌：其攻击/技能无视无敌、玫瑰结界等保护
+		if (effect == BZMDR.class) {
+			return false;
+		}
 		return buff(Challenge.SpectatorFreeze.class) != null || buff(Invulnerability.class) != null || buff(RoseShiled.class) != null || buff(TimeStasis.class) != null;
 	}
 
@@ -1892,6 +1921,9 @@ public abstract class Char extends Actor {
 		MINIBOSS ( new HashSet<Class>(),
 				new HashSet<Class>( Arrays.asList(AllyBuff.class, Dread.class) )),
 		BOSS_MINION,
+		STORY ( new HashSet<Class>(),
+				new HashSet<Class>( Arrays.asList(AllyBuff.class) ) ),
+		// 剧情专属单位：不会被断生者分裂、不能被万魂幡囚禁，也不能被转为友军
 		UNDEAD,
 		NECRO,
 		DEMONIC,

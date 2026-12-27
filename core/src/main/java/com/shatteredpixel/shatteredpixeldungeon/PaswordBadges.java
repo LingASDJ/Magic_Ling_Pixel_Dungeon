@@ -2,6 +2,7 @@ package com.shatteredpixel.shatteredpixeldungeon;
 
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.zero.fiveyears.BzmdrNewYears;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
+import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
 import com.watabou.utils.Bundle;
@@ -368,6 +369,11 @@ public class PaswordBadges {
     public static void displayBadge( Badge badge ) {
         PaswordBadges.loadGlobal();
         if (badge == null) {
+            return;
+        }
+
+        // 演示世界不弹徽章提醒（演示通关徽章 DEMO_CLEAR 除外）
+        if (GameScene.demoMode && badge != PaswordBadges.Badge.DEMO_CLEAR) {
             return;
         }
 

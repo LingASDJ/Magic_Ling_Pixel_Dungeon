@@ -40,6 +40,7 @@ import com.watabou.utils.Bundle;
 import com.watabou.utils.Bundlable;
 import com.watabou.utils.PathFinder;
 import com.watabou.utils.Random;
+import com.watabou.utils.Reflection;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -168,6 +169,7 @@ public class SoulBanner extends Artifact {
             }
 
             if (mob instanceof Boss
+                    || Char.hasProp(mob, Char.Property.STORY)
                     || mob.properties().contains(Char.Property.BOSS)
                     || mob.properties().contains(Char.Property.MINIBOSS)) {
                 GLog.w(Messages.get(SoulBanner.class, "boss"));
@@ -226,6 +228,8 @@ public class SoulBanner extends Artifact {
         ArrayList<Class<? extends ChampionEnemy>> savedTraits =
                 snapshotTraits(mob, traitLimit());
 
+        ArrayList<SavedBuff> savedBuffs = snapshotBuffs(mob);
+
         if (level() >= 8 && savedTraits.size() < traitLimit()) {
             Class<? extends ChampionEnemy> granted =
                     randomGrantedTrait(savedTraits);
@@ -235,12 +239,7 @@ public class SoulBanner extends Artifact {
             }
         }
 
-        CapturedSoul soul = new CapturedSoul(
-                mob,
-                soulHP,
-                savedTraits,
-                soulExperience
-        );
+        CapturedSoul soul = new CapturedSoul(mob, soulHP, savedTraits, soulExperience, savedBuffs);
 
         if (directlyRefined) {
             removeRecycledMob(mob);
@@ -439,18 +438,9 @@ public class SoulBanner extends Artifact {
 
         Hero hero = Dungeon.hero;
         if (hero != null && !soul.heroExpGranted && soul.exp > 0) {
-            hero.earnExp(
-                    soul.exp,
-                    soul.mob != null ? soul.mob.getClass() : SoulBanner.class
-            );
-            hero.sprite.showStatus(
-                    CharSprite.POSITIVE,
-                    Messages.get(
-                            soul.mob != null ? soul.mob.getClass() : Mob.class,
-                            "exp",
-                            soul.exp
-                    )
-            );
+            hero.earnExp(soul.exp, soul.mob != null ? soul.mob.getClass() : SoulBanner.class);
+            hero.sprite.showStatus(CharSprite.POSITIVE,
+                    Messages.get(soul.mob != null ? soul.mob.getClass() : Mob.class, "exp", soul.exp));
             soul.heroExpGranted = true;
         }
 
@@ -570,6 +560,13 @@ public class SoulBanner extends Artifact {
         mob.state = mob.WANDERING;
         mob.HP = Math.min(soul.hp, mob.HT);
         mob.clearTime();
+
+        for (SavedBuff savedBuff : soul.savedBuffs) {
+            Buff restored = savedBuff.restoreBuff();
+            if (restored != null) {
+                restored.attachTo(mob);
+            }
+        }
 
         GameScene.add(mob);
         Dungeon.level.occupyCell(mob);
@@ -811,10 +808,7 @@ public class SoulBanner extends Artifact {
         return result.toString();
     }
 
-    private static ArrayList<Class<? extends ChampionEnemy>> snapshotTraits(
-            Mob mob,
-            int limit
-    ) {
+    private static ArrayList<Class<? extends ChampionEnemy>> snapshotTraits(Mob mob, int limit) {
         ArrayList<Class<? extends ChampionEnemy>> result = new ArrayList<>();
 
         if (limit <= 0) {
@@ -829,6 +823,24 @@ public class SoulBanner extends Artifact {
 
             if (result.size() >= limit) {
                 break;
+            }
+        }
+
+        return result;
+    }
+
+    private static ArrayList<SavedBuff> snapshotBuffs(Mob mob) {
+        ArrayList<SavedBuff> result = new ArrayList<>();
+
+        for (Buff buff : mob.buffs()) {
+            // 精英词条仍走原有的数量限制与 +8 规则；Corruption 在释放时会重新施加
+            if (buff instanceof ChampionEnemy || buff instanceof Corruption) {
+                continue;
+            }
+
+            SavedBuff saved = SavedBuff.capture(buff);
+            if (saved != null) {
+                result.add(saved);
             }
         }
 
@@ -956,17 +968,25 @@ public class SoulBanner extends Artifact {
             // Bundle restores collection elements through a public no-arg constructor.
         }
 
-        public CapturedSoul(
-                Mob mob,
-                int hp,
-                ArrayList<Class<? extends ChampionEnemy>> traits,
-                int exp
-        ) {
+        public CapturedSoul(Mob mob, int hp, ArrayList<Class<? extends ChampionEnemy>> traits, int exp) {
             this.mob = mob;
             this.hp = hp;
             this.exp = exp;
             this.traits.addAll(traits);
         }
+
+        private ArrayList<SavedBuff> savedBuffs =
+                new ArrayList<>();
+
+        public CapturedSoul(Mob mob, int hp, ArrayList<Class<? extends ChampionEnemy>> traits, int exp, ArrayList<SavedBuff> savedBuffs) {
+            this.mob = mob;
+            this.hp = hp;
+            this.exp = exp;
+            this.traits.addAll(traits);
+            this.savedBuffs.addAll(savedBuffs);
+        }
+
+        private static final String SAVED_BUFFS = "saved_buffs";
 
         public String name() {
             return mob == null ? "???" : mob.name();
@@ -989,6 +1009,7 @@ public class SoulBanner extends Artifact {
             bundle.put(EXP, exp);
             bundle.put(EXP_GRANTED, expGranted);
             bundle.put(HERO_EXP_GRANTED, heroExpGranted);
+            bundle.put(SAVED_BUFFS, savedBuffs);
 
             String[] names = new String[traits.size()];
 
@@ -1029,12 +1050,95 @@ public class SoulBanner extends Artifact {
                 }
             }
 
+            savedBuffs.clear();
+            if (bundle.contains(SAVED_BUFFS)) {
+                for (Bundlable b : bundle.getCollection(SAVED_BUFFS)) {
+                    if (b instanceof SavedBuff) {
+                        savedBuffs.add((SavedBuff) b);
+                    }
+                }
+            }
+
             if (mob != null) {
                 mob.pos = -1;
                 mob.sprite = null;
                 mob.clearEnemy();
                 mob.state = mob.WANDERING;
             }
+        }
+    }
+
+    public static class SavedBuff implements Bundlable {
+
+        private static final String BUFF_CLASS = "buff_class";
+        private static final String DATA = "data";
+        private static final String TIME = "time";
+
+        private String buffClass;
+        private Bundle data;
+
+        public SavedBuff() {
+        }
+
+        private SavedBuff(String buffClass, Bundle data) {
+            this.buffClass = buffClass;
+            this.data = data;
+        }
+
+        static SavedBuff capture(Buff buff) {
+            if (buff == null) {
+                return null;
+            }
+
+            Class<? extends Buff> clazz = buff.getClass();
+            if (Reflection.isMemberClass(clazz) && !Reflection.isStatic(clazz)) {
+                return null;
+            }
+
+            try {
+                Bundle data = new Bundle();
+                buff.storeInBundle(data);
+
+                // Actor.add 会在释放时加上当前 Actor 时间，这里存相对剩余时间
+                data.put(TIME, Math.max(0f, buff.cooldown()));
+
+                return new SavedBuff(clazz.getName(), data);
+            } catch (RuntimeException ignored) {
+                return null;
+            }
+        }
+
+        Buff restoreBuff() {
+            if (buffClass == null || data == null) {
+                return null;
+            }
+
+            try {
+                Class<? extends Buff> clazz =
+                        Class.forName(buffClass).asSubclass(Buff.class);
+
+                Buff buff = Reflection.newInstance(clazz);
+                if (buff != null) {
+                    buff.restoreFromBundle(data);
+                }
+                return buff;
+            } catch (Exception ignored) {
+                return null;
+            }
+        }
+
+        @Override
+        public void storeInBundle(Bundle bundle) {
+            bundle.put(BUFF_CLASS, buffClass);
+            if (data != null) {
+                bundle.put(DATA, data);
+            }
+        }
+
+        @Override
+        public void restoreFromBundle(Bundle bundle) {
+            buffClass = bundle.getString(BUFF_CLASS);
+            data = bundle.contains(DATA) ? bundle.getBundle(DATA) : new Bundle();
         }
     }
 
@@ -1045,22 +1149,13 @@ public class SoulBanner extends Artifact {
         private static final int GAP = 3;
 
         WndSoulSpace(SoulBanner banner) {
-            int width = Math.min(
-                    ORIGINAL_WIDTH,
-                    Math.max(104, (int) PixelScene.uiCamera.width - 16)
-            );
+            int width = Math.min(ORIGINAL_WIDTH, Math.max(104, (int) PixelScene.uiCamera.width - 16));
 
-            IconTitle title = new IconTitle(
-                    new ItemSprite(ItemSpriteSheet.ARTIFACT_SOUL_BANNER),
-                    Messages.get(SoulBanner.class, "space_title")
-            );
+            IconTitle title = new IconTitle(new ItemSprite(ItemSpriteSheet.ARTIFACT_SOUL_BANNER), Messages.get(SoulBanner.class, "space_title"));
             title.setRect(0, 0, width, 0);
             add(title);
 
-            RenderedTextBlock prompt = PixelScene.renderTextBlock(
-                    Messages.get(SoulBanner.class, "space_prompt"),
-                    7
-            );
+            RenderedTextBlock prompt = PixelScene.renderTextBlock(Messages.get(SoulBanner.class, "space_prompt"), 7);
             prompt.maxWidth(width);
             prompt.setPos(0, title.bottom() + GAP);
             add(prompt);
@@ -1074,38 +1169,17 @@ public class SoulBanner extends Artifact {
 
                 String label;
                 if (soul == null) {
-                    label = Messages.get(
-                            SoulBanner.class,
-                            "space_slot_empty",
-                            i + 1
-                    );
+                    label = Messages.get(SoulBanner.class, "space_slot_empty", i + 1);
                 } else {
                     boolean servant = banner.refined.contains(soul);
-                    String type = Messages.get(
-                            SoulBanner.class,
-                            servant ? "space_servant" : "space_raw"
-                    );
+                    String type = Messages.get(SoulBanner.class, servant ? "space_servant" : "space_raw");
                     if (banner.refiningSoul() == soul) {
-                        type = Messages.get(
-                                SoulBanner.class,
-                                "space_refining",
-                                type
-                        );
+                        type = Messages.get(SoulBanner.class, "space_refining", type);
                     }
-                    label = Messages.get(
-                            SoulBanner.class,
-                            "space_slot",
-                            i + 1,
-                            type,
-                            soul.name()
-                    );
+                    label = Messages.get(SoulBanner.class, "space_slot", i + 1, type, soul.name());
                 }
 
-                StyledButton button = new StyledButton(
-                        Chrome.Type.GREY_BUTTON,
-                        label,
-                        6
-                ) {
+                StyledButton button = new StyledButton(Chrome.Type.GREY_BUTTON, label, 6) {
                     @Override
                     protected void onClick() {
                         if (soul != null) {
@@ -1132,27 +1206,15 @@ public class SoulBanner extends Artifact {
         private static final int GAP = 3;
 
         WndSoulDetail(SoulBanner banner, CapturedSoul soul) {
-            int width = Math.min(
-                    ORIGINAL_WIDTH,
-                    Math.max(104, (int) PixelScene.uiCamera.width - 16)
-            );
+            int width = Math.min(ORIGINAL_WIDTH, Math.max(104, (int) PixelScene.uiCamera.width - 16));
             boolean refined = banner.refined.contains(soul);
             boolean refining = banner.refiningSoul() == soul;
 
-            IconTitle title = new IconTitle(
-                    new ItemSprite(ItemSpriteSheet.ARTIFACT_SOUL_BANNER),
-                    soul.name()
-            );
+            IconTitle title = new IconTitle(new ItemSprite(ItemSpriteSheet.ARTIFACT_SOUL_BANNER), soul.name());
             title.setRect(0, 0, width, 0);
             add(title);
 
-            RenderedTextBlock type = PixelScene.renderTextBlock(
-                    Messages.get(
-                            SoulBanner.class,
-                            refined ? "space_servant" : "space_raw"
-                    ),
-                    7
-            );
+            RenderedTextBlock type = PixelScene.renderTextBlock(Messages.get(SoulBanner.class, refined ? "space_servant" : "space_raw"), 7);
             type.hardlight(refined ? 0xC89BFF : 0xFF7373);
             type.setPos(0, title.bottom() + GAP);
             add(type);
@@ -1179,10 +1241,7 @@ public class SoulBanner extends Artifact {
                 add(preview);
             }
 
-            RenderedTextBlock stats = PixelScene.renderTextBlock(
-                    statsText(soul),
-                    6
-            );
+            RenderedTextBlock stats = PixelScene.renderTextBlock(statsText(soul), 6);
             stats.maxWidth((int) rightWidth);
             stats.setPos(rightX, contentTop);
             add(stats);
@@ -1192,10 +1251,7 @@ public class SoulBanner extends Artifact {
             float buttonWidth = (width - GAP * 4f) / 3f;
 
             StyledButton refine = actionButton(
-                    Messages.get(
-                            SoulBanner.class,
-                            refining ? "action_refining" : "ac_refine"
-                    ),
+                    Messages.get(SoulBanner.class, refining ? "action_refining" : "ac_refine"),
                     !refined && banner.refiningSoul() == null,
                     () -> {
                         if (banner.beginRefine(Dungeon.hero, soul)) {
@@ -1222,9 +1278,7 @@ public class SoulBanner extends Artifact {
             crush.enable(!refining);
             add(crush);
 
-            StyledButton release = actionButton(
-                    Messages.get(SoulBanner.class, "ac_release"),
-                    refined,
+            StyledButton release = actionButton(Messages.get(SoulBanner.class, "ac_release"), refined,
                     () -> {
                         if (banner.releaseSoul(Dungeon.hero, soul)) {
                             hide();
@@ -1239,16 +1293,8 @@ public class SoulBanner extends Artifact {
             resize(width, (int) Math.ceil(buttonY + BUTTON_HEIGHT + GAP));
         }
 
-        private static StyledButton actionButton(
-                String label,
-                boolean enabled,
-                Runnable action
-        ) {
-            StyledButton button = new StyledButton(
-                    enabled ? Chrome.Type.RED_BUTTON : Chrome.Type.GREY_BUTTON,
-                    label,
-                    7
-            ) {
+        private static StyledButton actionButton(String label, boolean enabled, Runnable action) {
+            StyledButton button = new StyledButton(enabled ? Chrome.Type.RED_BUTTON : Chrome.Type.GREY_BUTTON, label, 7) {
                 @Override
                 protected void onClick() {
                     action.run();
@@ -1305,9 +1351,7 @@ public class SoulBanner extends Artifact {
             }
 
             try {
-                CharSprite sprite = mob.spriteClass
-                        .getDeclaredConstructor()
-                        .newInstance();
+                CharSprite sprite = mob.spriteClass.getDeclaredConstructor().newInstance();
                 sprite.linkVisuals(mob);
                 float size = Math.max(1f, Math.max(sprite.width(), sprite.height()));
                 sprite.scale.set(Math.min(2f, maxSize / size));

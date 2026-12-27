@@ -65,7 +65,8 @@ public class LifeCutter extends MeleeWeapon {
         if (defender instanceof Mob
                 && defender.alignment == Char.Alignment.ENEMY
                 && !Char.hasProp(defender, Char.Property.BOSS)
-                && !Char.hasProp(defender, Char.Property.MINIBOSS)){
+                && !Char.hasProp(defender, Char.Property.MINIBOSS)
+                && !Char.hasProp(defender, Char.Property.STORY)){
             Buff.affect(defender, SplitMark.class);
         }
         return super.proc(attacker, defender, damage);
@@ -78,6 +79,7 @@ public class LifeCutter extends MeleeWeapon {
                 || defender.alignment != Char.Alignment.ENEMY
                 || Char.hasProp(defender, Char.Property.BOSS)
                 || Char.hasProp(defender, Char.Property.MINIBOSS)
+                || Char.hasProp(defender, Char.Property.STORY)
                 || defender.HP < 2){
             return;
         }

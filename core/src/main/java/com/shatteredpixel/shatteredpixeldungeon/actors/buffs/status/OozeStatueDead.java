@@ -76,12 +76,14 @@ public class OozeStatueDead extends Buff {
 
     @Override
     public String iconTextDisplay() {
-        return Integer.toString(interval);
+        // 图标文本限制在触发腐蚀前的范围内，避免叠加后数字过长
+        return Integer.toString(Math.max(0, Math.min(interval, 10 - Dungeon.depth / 5)));
     }
 
     @Override
     public float iconFadePercent() {
-        return Math.max(0, (interval + visualcooldown()) / (7 - Dungeon.depth/5f));
+        // 限制在 0~1，避免叠加后图标遮罩/进度超出图标高度显得过长
+        return Math.min(1f, Math.max(0, (interval + visualcooldown()) / (7 - Dungeon.depth / 5f)));
     }
 
     @Override

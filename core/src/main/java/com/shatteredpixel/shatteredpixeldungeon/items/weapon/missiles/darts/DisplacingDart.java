@@ -51,7 +51,9 @@ public class DisplacingDart extends TippedDart {
 		//attempts to teleport the enemy to a position 8-10 cells away from the hero
 		//prioritizes the closest visible cell to the defender, or closest non-visible if no visible are present
 		//grants vision on the defender if teleport goes to non-visible
-		if (!defender.properties().contains(Char.Property.IMMOVABLE)){
+		// 飞贼等免疫传送的目标不参与转移，避免其投降时被传走“失踪”
+		if (!defender.properties().contains(Char.Property.IMMOVABLE)
+				&& !defender.isImmune(ScrollOfTeleportation.class)){
 			
 			ArrayList<Integer> visiblePositions = new ArrayList<>();
 			ArrayList<Integer> nonVisiblePositions = new ArrayList<>();

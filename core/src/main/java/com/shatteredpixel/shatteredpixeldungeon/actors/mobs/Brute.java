@@ -84,19 +84,25 @@ public class Brute extends Mob {
 	public synchronized boolean isAlive() {
 		if (super.isAlive()){
 			return true;
-		} else {
-			if (!hasRaged){
-				triggerEnrage();
-			}
-			return !buffs(BruteRage.class).isEmpty();
 		}
+		if (pos < 0){
+			return false;
+		}
+		if (!buffs(BruteRage.class).isEmpty()){
+			return true;
+		}
+		if (!hasRaged && sprite != null){
+			triggerEnrage();
+		}
+		return !buffs(BruteRage.class).isEmpty();
 	}
-	
+
 	protected void triggerEnrage(){
 		Buff.affect(this, BruteRage.class).setShield(HT/2 + 4);
-		sprite.showStatusWithIcon( CharSprite.POSITIVE, Integer.toString(HT/2 + 4), FloatingText.SHIELDING );
-		if (Dungeon.level.heroFOV[pos]) {
-			SpellSprite.show( this, SpellSprite.BERSERK);
+		if (sprite != null){
+			sprite.showStatusWithIcon(CharSprite.POSITIVE, Integer.toString(HT/2 + 4), FloatingText.SHIELDING);
+			if (pos >= 0 && Dungeon.level.heroFOV[pos]) {SpellSprite.show( this, SpellSprite.BERSERK);
+			}
 		}
 		spend( TICK );
 		hasRaged = true;

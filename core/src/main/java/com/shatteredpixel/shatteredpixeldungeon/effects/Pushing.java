@@ -97,6 +97,18 @@ public class Pushing extends Actor {
 		return false;
 	}
 
+	/**
+	 * 取消尚未开始播放的推挤（只移除还在 Actor 队列、Effect 尚未创建的推挤）。
+	 * 用于传送/换位前清理旧位置的待处理击退，避免精灵仍从旧格播放推移动画。
+	 */
+	public static void cancelPendingForChar(Char ch) {
+		for (Actor a : all()) {
+			if (a instanceof Pushing && ((Pushing) a).ch == ch && ((Pushing) a).effect == null) {
+				Actor.remove(a);
+			}
+		}
+	}
+
 	public class Effect extends Visual {
 
 		private static final float DELAY = 0.15f;

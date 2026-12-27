@@ -71,7 +71,7 @@ public class Morphs extends Boss {
 
     @Override
     public void damage(int dmg, Object src, DamageType type) {
-        if(src == hero){
+        if (src != null && src == hero) {
             interact(hero);
         }
     }
@@ -79,6 +79,9 @@ public class Morphs extends Boss {
 
     @Override
     public boolean interact(Char c) {
+        if (sprite == null || hero == null) {
+            return false;
+        }
         sprite.turnTo(pos, hero.pos);
         if(EndStory){
             HollowEndStoryPlot plot = new HollowEndStoryPlot();
@@ -94,7 +97,6 @@ public class Morphs extends Boss {
 
     @Override
     public boolean act() {
-        activate();
         alerted = false;
         state = PASSIVE;
 
@@ -122,7 +124,7 @@ public class Morphs extends Boss {
 
             yell(Messages.get(this, "four_tone_active"));
             phase++;
-        } else if(phase >= 1 && !ThreePhaseActive) {
+        } else if(phase >= 1 && FourToneActive && !ThreePhaseActive) {
             // 检查三个boss是否都死亡
             boolean allDead = true;
             for (Char ch : Actor.chars()) {
@@ -134,7 +136,9 @@ public class Morphs extends Boss {
 
             // 如果三个boss都已死亡，则进入第三阶段
             if (allDead) {
-                Buff.detach(hero, MindVision.class);
+                if (hero != null) {
+                    Buff.detach(hero, MindVision.class);
+                }
 
                 yell(Messages.get(this, "phase_tone_active"));
 
@@ -143,7 +147,9 @@ public class Morphs extends Boss {
                 GameScene.add(myCoreHeart);
                 BossHealthBar.assignBoss(myCoreHeart);
 
-                Buff.detach(hero, SliceDeadBless.class);
+                if (hero != null) {
+                    Buff.detach(hero, SliceDeadBless.class);
+                }
 
                 TowerGodsBad towerGodsBad = new TowerGodsBad();
                 towerGodsBad.pos = 304;
@@ -177,7 +183,7 @@ public class Morphs extends Boss {
         if (!BossHealthBar.isAssigned()) {
             Camera.main.shake(1f,3f);
 
-            yell(Messages.get(this, "notice",Dungeon.hero.name()));
+            yell(Messages.get(this, "notice", Dungeon.hero != null ? Dungeon.hero.name() : ""));
 
             for (Char ch : Actor.chars()){
                 if (ch instanceof DriedRose.GhostHero){
@@ -189,9 +195,11 @@ public class Morphs extends Boss {
 
     @Override
     public CharSprite sprite() {
-        MorpheusSprite sprite = (MorpheusSprite) super.sprite();
-        sprite.HatActivate();
-        return sprite;
+        CharSprite s = super.sprite();
+        if (s instanceof MorpheusSprite) {
+            ((MorpheusSprite) s).HatActivate();
+        }
+        return s;
     }
 
     @Override
@@ -223,7 +231,9 @@ public class Morphs extends Boss {
     }
 
     public void activate(){
-        ((MorpheusSprite) sprite).HatActivate();
+        if (sprite instanceof MorpheusSprite) {
+            ((MorpheusSprite) sprite).HatActivate();
+        }
     }
 
 }

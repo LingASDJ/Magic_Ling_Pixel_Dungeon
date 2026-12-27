@@ -9,6 +9,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.ArmorAbility;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spellsoword.DemonicWillTracker;
+import com.shatteredpixel.shatteredpixeldungeon.effects.DemonicBurstFx;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Splash;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.ClassArmor;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
@@ -49,7 +50,8 @@ public class DemonicWill extends ArmorAbility {
         Buff.affect(ch, DemonicPossession.class).setup(durationTurns, effectTurns, drain);
         tracker.mark(ch);
 
-        Splash.at(ch.pos, 0x5B0F2A, 10);
+        Splash.at(ch.pos, 0x8FD8FF, 10);
+        DemonicBurstFx.play(ch.pos, 72f);
         Invisibility.dispel();
         armor.charge -= chargeUse(hero);
         armor.updateQuickslot();

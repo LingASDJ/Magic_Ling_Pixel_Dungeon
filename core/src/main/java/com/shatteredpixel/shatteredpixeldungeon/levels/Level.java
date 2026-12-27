@@ -945,8 +945,9 @@ public abstract class Level implements Bundlable {
 		ScrollOfChallenge.ChallengeArena arena = Dungeon.hero.buff(ScrollOfChallenge.ChallengeArena.class);
 		if (arena != null) arena.detach();
 
-		//spend the hero's partial turns,  so the hero cannot take partial turns between floors
-		hero.spendToWhole();
+		// 换层不再把英雄的小数回合向上取整（原版 hero.spendToWhole()，会让换层/坠落把回合盘清零）：
+		// 现在英雄携带的行动时间（含小数相位）由 Dungeon.switchLevel 的 HERO_TIME_KEEP 原样保留，
+		// 回合盘跨层保持不变；没有向上取整后 hero.cooldown() 为 0，下面的循环自然不生效。
 		for (Char ch : Actor.chars()){
 			//also adjust any mobs that are now ahead of the hero due to this
 			if (ch.cooldown() < hero.cooldown()){

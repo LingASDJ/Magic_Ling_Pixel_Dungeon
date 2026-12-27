@@ -33,6 +33,8 @@ import com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp;
 import com.shatteredpixel.shatteredpixeldungeon.multiplayer.MpRoomScene;
 import com.shatteredpixel.shatteredpixeldungeon.multiplayer.MpRoomSetupScene;
 import com.shatteredpixel.shatteredpixeldungeon.services.multiplayer.MultiplayerImpl;
+import com.shatteredpixel.shatteredpixeldungeon.sprites.HeroSkins;
+import com.shatteredpixel.shatteredpixeldungeon.sprites.HeroSprite;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Archs;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Button;
 import com.shatteredpixel.shatteredpixeldungeon.ui.ExitButton;
@@ -249,7 +251,11 @@ public class StartScene extends PixelScene {
 				}
 				
 				if (hero == null){
-					Image custom = com.shatteredpixel.shatteredpixeldungeon.sprites.HeroSkins.avatarFor(info.heroClass, info.skin);
+					Image custom = HeroSkins.avatarFor(info.heroClass, info.skin);
+					if (custom != null) {
+						// 自定义皮肤头像统一缩放到头像槽内，避免撑乱存档条排版
+						HeroSkins.fitAvatar(custom, HeroSkins.AVATAR_SLOT_SIZE, HeroSkins.AVATAR_SLOT_SIZE);
+					}
 					hero = custom != null ? custom : new Image(info.heroClass.spritesheet(), 0, 15*info.armorTier, 12, 15);
 					add(hero);
 					
@@ -264,7 +270,10 @@ public class StartScene extends PixelScene {
 					level = new BitmapText(PixelScene.pixelFont);
 					add(level);
 				} else {
-					Image custom = com.shatteredpixel.shatteredpixeldungeon.sprites.HeroSkins.avatarFor(info.heroClass, info.skin);
+					Image custom = HeroSkins.avatarFor(info.heroClass, info.skin);
+					if (custom != null) {
+						HeroSkins.fitAvatar(custom, HeroSkins.AVATAR_SLOT_SIZE, HeroSkins.AVATAR_SLOT_SIZE);
+					}
 					hero.copy(custom != null ? custom : new Image(info.heroClass.spritesheet(), 0, 15*info.armorTier, 12, 15));
 					
 					classIcon.copy(Icons.get(info.heroClass));
@@ -311,12 +320,14 @@ public class StartScene extends PixelScene {
 			bg.size( width, height );
 			
 			if (hero != null){
-				hero.x = x+8;
+				// 固定头像槽中心，所有头像在槽内居中；名字位置不再随头像实际宽度变化
+				float avatarCenterX = 8 + HeroSprite.FRAME_WIDTH / 2f;
+				hero.x = x + avatarCenterX - hero.width() / 2f;
 				hero.y = y + (height - hero.height())/2f;
 				align(hero);
 				
 				name.setPos(
-						hero.x + hero.width() + 6,
+						x + avatarCenterX + HeroSkins.AVATAR_SLOT_SIZE / 2f + 4,
 						y + (height - name.height())/2f
 				);
 				align(name);

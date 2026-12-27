@@ -84,7 +84,7 @@ public class TragicCode extends MeleeWeapon {
     }
 
     public String statsInfo(){
-        float identifyChance = 10 + (5 * buffedLvl());
+        float identifyChance = 20 + (5 * buffedLvl());
         if (isIdentified()){
             return Messages.get(this, "stats_desc", identifyChance);
         } else {

@@ -1,0 +1,1222 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>魔绫地牢 · 每日挑战管理后台</title>
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="./admin.html">
+      <span class="brand-mark">ML</span>
+      <span class="brand-text">
+        魔绫地牢
+        <small>ADMIN CONSOLE</small>
+      </span>
+    </a>
+    <nav class="nav">
+      <a class="nav-link" href="./index.html">玩家查询</a>
+      <a class="nav-link active" href="./admin.html">管理后台</a>
+    </nav>
+  </div>
+</header>
+
+<main class="shell">
+  <section id="loginPanel">
+    <div class="auth-wrap">
+      <div class="card auth-card">
+        <div class="auth-icon">⌘</div>
+        <h2>管理员登录</h2>
+        <p class="lead">登录后可查看玩家举报、玩家数据与每日挑战关键行为追查。</p>
+        <form id="loginForm" class="search-row">
+          <input id="loginToken" class="field" type="password"
+                 placeholder="请输入管理员令牌" autocomplete="off">
+          <button class="btn" type="submit">登录管理后台</button>
+        </form>
+        <div id="loginMsg" class="message"></div>
+        <div class="faint" style="margin-top:8px;">
+          令牌来自服务器的 admin-token.txt 或环境变量 MLPD_ADMIN_TOKEN。
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div id="adminMain" class="hidden">
+    <div class="dashboard-head">
+      <div>
+        <div class="eyebrow">ADMIN · DAILY CHALLENGE</div>
+        <div class="hello">每日挑战 <span>管理后台</span></div>
+      </div>
+      <div class="row">
+        <button id="refreshReportsBtn" class="btn secondary small">↻ 刷新举报</button>
+        <button id="logoutBtn" class="btn secondary small">退出登录</button>
+      </div>
+    </div>
+
+    <div class="stats-grid">
+      <div class="stat-card pending">
+        <div class="label">待核实举报</div>
+        <div class="num" id="statPending">0</div>
+      </div>
+      <div class="stat-card verified">
+        <div class="label">已核实举报</div>
+        <div class="num" id="statVerified">0</div>
+      </div>
+      <div class="stat-card dismissed">
+        <div class="label">已驳回举报</div>
+        <div class="num" id="statDismissed">0</div>
+      </div>
+      <div class="stat-card total">
+        <div class="label">举报总数</div>
+        <div class="num" id="statTotal">0</div>
+      </div>
+    </div>
+
+    <section class="card">
+      <div class="card-head">
+        <div class="titles">
+          <h2><span class="section-icon">⚑</span>玩家举报</h2>
+          <span class="sub">被举报的玩家会在下方提醒，核实后可选择通过、封禁或驳回。</span>
+        </div>
+        <label class="switch">
+          <input id="showResolved" type="checkbox">
+          <span class="track"></span>
+          <span>显示已处理举报</span>
+        </label>
+      </div>
+      <div id="reportAlert" class="alert empty">正在加载举报…</div>
+      <div id="reportList"></div>
+      <div id="reportMsg" class="message"></div>
+    </section>
+
+    <section class="card" id="banPanel">
+      <div class="card-head">
+        <div class="titles">
+          <h2><span class="section-icon">⛔</span>封禁名单</h2>
+          <span class="sub">可直接解除封禁；到期封禁会自动失效，也可手动清除。</span>
+        </div>
+        <button id="refreshBansBtn" class="btn secondary small" type="button">↻ 刷新封禁</button>
+      </div>
+      <div id="banList"></div>
+      <div id="banMsg" class="message"></div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <div class="titles">
+          <h2><span class="section-icon">⌕</span>玩家数据</h2>
+          <span class="sub">按 UUID 或名字查询成绩、封禁状态与结算快照，并可删除作弊成绩。</span>
+        </div>
+      </div>
+      <form id="playerForm" class="search-row">
+        <input id="playerQuery" class="field" type="text" maxlength="128"
+               placeholder="输入玩家 UUID 或名字" autocomplete="off">
+        <button class="btn" type="submit">查询玩家</button>
+      </form>
+      <div id="playerMsg" class="message"></div>
+      <div id="playerResult"></div>
+    </section>
+
+    <section class="card" id="trackPanel">
+      <div class="card-head">
+        <div class="titles">
+          <h2><span class="section-icon">◉</span>关键行为追查</h2>
+          <span class="sub">默认只显示开局、换层、物品、结算与每 100 回合检查点；逐回合动作/伤害不再记录。</span>
+        </div>
+        <div class="row track-switches">
+          <label class="switch">
+            <input id="showTrackDetail" type="checkbox">
+            <span class="track"></span>
+            <span>显示旧版详细日志</span>
+          </label>
+          <label class="switch">
+            <input id="showTrackRaw" type="checkbox">
+            <span class="track"></span>
+            <span>显示原始数据</span>
+          </label>
+        </div>
+      </div>
+      <div class="track-hint">关键事件用于核查作弊和异常行为。旧版逐回合动作/伤害日志默认收起，需要时可勾选“显示旧版详细日志”。</div>
+      <div id="trackTitle" class="muted">选择一条玩家成绩或举报后查看关键行为追查。</div>
+      <div id="trackSessions" style="margin-top:10px;"></div>
+      <div id="trackEvents"></div>
+      <div id="trackMsg" class="message"></div>
+    </section>
+
+    <footer>举报理由至多 72 字；封禁必须填写封禁理由与封禁时间。</footer>
+  </div>
+</main>
+
+<!-- 封禁弹窗 -->
+<div id="banModal" class="modal-overlay hidden">
+  <div class="modal-card">
+    <div class="modal-head">
+      <div>
+        <h2>封禁玩家</h2>
+        <div id="banTarget" class="muted" style="margin-top:4px;"></div>
+      </div>
+      <button class="modal-close" id="banCloseX" type="button" aria-label="关闭">✕</button>
+    </div>
+    <div class="form-row">
+      <label for="banReason">封禁理由 <span class="req">*</span></label>
+      <textarea id="banReason" class="field" maxlength="200"
+                placeholder="请输入封禁理由（必填）"></textarea>
+    </div>
+    <div class="form-row">
+      <label for="banDurationPreset">封禁时间 <span class="req">*</span></label>
+      <select id="banDurationPreset" class="field">
+        <option value="" disabled selected hidden>请选择封禁时间</option>
+        <option value="1">1 小时</option>
+        <option value="6">6 小时</option>
+        <option value="24">1 天</option>
+        <option value="72">3 天</option>
+        <option value="168">7 天</option>
+        <option value="720">30 天</option>
+        <option value="0">永久封禁</option>
+        <option value="custom">自定义时长（小时）</option>
+      </select>
+    </div>
+    <div id="banCustomRow" class="form-row hidden">
+      <label for="banCustomHours">自定义时长（小时） <span class="req">*</span></label>
+      <input id="banCustomHours" class="field" type="number" min="1" step="1"
+             placeholder="例如：48">
+    </div>
+    <div id="banPreview" class="ban-preview">请选择封禁时间。</div>
+    <div class="row end" style="margin-top:16px;">
+      <button class="btn secondary" id="banCancel" type="button">取消</button>
+      <button class="btn danger" id="banConfirm" type="button">确认封禁</button>
+    </div>
+  </div>
+</div>
+
+<div id="toastHost" class="toast-host"></div>
+
+<script>
+(function () {
+  'use strict';
+  const API = '/MLPD/api/v1/daily';
+  const ADMIN = API + '/admin';
+  const TOKEN_KEY = 'mlpd_admin_token';
+  const HERO_NAMES = {
+    WARRIOR: '战士', MAGE: '法师', ROGUE: '盗贼',
+    HUNTRESS: '女猎手', DUELIST: '决斗家', SPELLSWORD: '魔剑士'
+  };
+  const ARMOR_NAMES = {
+    0: '无护甲', 1: '布甲', 2: '皮甲', 3: '锁甲', 4: '鳞甲',
+    5: '板甲', 6: '札甲', 7: '职业护甲', 8: '远古护甲'
+  };
+  const EVENT_NAMES = {
+    run_start: '开局', session_resume: '继续会话', session_end: '会话结束',
+    checkpoint: '检查点', turn: '回合快照（旧版）', action: '行动（旧版）',
+    item_use: '使用物品', pickup: '拾取', drop: '丢弃', throw: '投掷',
+    damage: '伤害（旧版）', depth_change: '切换楼层', run_end: '结算'
+  };
+  const DETAIL_EVENT_TYPES = new Set(['turn', 'action', 'damage']);
+  const ACTION_NAMES = {
+    Move: '移动', PickUp: '拾取', OpenChest: '打开箱子', Buy: '购买',
+    BuyIce: '购买', BuyRush: '购买', Interact: '交互', Unlock: '解锁',
+    LvlTransition: '上下楼', Mine: '挖开障碍', Alchemy: '炼金', Attack: '攻击'
+  };
+  const ITEM_ACTION_NAMES = {
+    USE: '使用', EQUIP: '装备', UNEQUIP: '卸下', DROP: '丢弃', THROW: '投掷',
+    EAT: '食用', DRINK: '饮用', READ: '阅读', ZAP: '施放', LIGHT: '点燃',
+    LIGHTTHROW: '投掷点燃', BREW: '炼金', WEAR: '穿戴', REMOVE: '移除',
+    ACTIVATE: '激活', CHARGE: '充能', APPLY: '使用', CAST: '施放'
+  };
+  const STATUS_NAMES = { pending: '待核实', verified: '已核实', dismissed: '已驳回' };
+
+  let token = sessionStorage.getItem(TOKEN_KEY) || '';
+  let currentReports = [];
+  let reportPollTimer = null;
+  let reportsRequestRunning = false;
+  let activeBanReport = null;
+  const noteDrafts = {};
+  let currentTrackSessions = [];
+  let currentTrackSessionId = '';
+  let currentTrackEvents = [];
+  let trackDetail = false;
+  let trackRaw = false;
+
+  function esc(value) {
+    return String(value == null ? '' : value)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function heroName(cls) {
+    return HERO_NAMES[String(cls || '').toUpperCase()] || cls || '未知';
+  }
+
+  function armorName(tier) {
+    return ARMOR_NAMES[Number(tier) || 0] || ('护甲#' + tier);
+  }
+
+  function sourceName(source) {
+    return source === 'replay' ? '重玩榜' : '每日榜';
+  }
+
+  function eventName(type) {
+    return EVENT_NAMES[type] || type || '未知事件';
+  }
+
+  function statusName(status) {
+    return STATUS_NAMES[status] || status || '未知';
+  }
+
+  function formatDuration(seconds) {
+    const s = Math.max(0, Math.floor(Number(seconds) || 0));
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const sec = s % 60;
+    const pad = n => String(n).padStart(2, '0');
+    return (h > 0 ? h + ':' : '') + pad(m) + ':' + pad(sec);
+  }
+
+  function formatTime(value) {
+    if (value == null || value === '') return '—';
+    if (typeof value === 'number') return new Date(value).toLocaleString('zh-CN');
+    return String(value);
+  }
+
+  function toast(text, type) {
+    const host = document.getElementById('toastHost');
+    const el = document.createElement('div');
+    el.className = 'toast' + (type ? ' ' + type : '');
+    el.textContent = text;
+    host.appendChild(el);
+    setTimeout(() => el.remove(), 3200);
+  }
+
+  function setMessage(id, text, type) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.textContent = text || '';
+    el.className = 'message' + (type ? ' ' + type : '');
+  }
+
+  async function parseJsonResponse(res) {
+    let body;
+    try { body = await res.json(); }
+    catch (e) { throw new Error('服务器返回了无法解析的数据（HTTP ' + res.status + '）'); }
+    if (res.status === 401 || res.status === 403) {
+      throw new Error(body && body.message ? body.message : '无管理权限');
+    }
+    if (!res.ok) {
+      throw new Error(body && body.message ? body.message : ('HTTP ' + res.status));
+    }
+    return body;
+  }
+
+  async function getJson(url) {
+    return parseJsonResponse(await fetch(url));
+  }
+
+  async function adminJson(path, options) {
+    const opts = Object.assign({}, options || {});
+    opts.headers = Object.assign({ 'Content-Type': 'application/json' },
+      opts.headers || {}, { 'Authorization': 'Bearer ' + token });
+    return parseJsonResponse(await fetch(ADMIN + path, opts));
+  }
+
+  // ===================== 登录 =====================
+
+  function showLogin() {
+    document.getElementById('loginPanel').style.display = '';
+    document.getElementById('adminMain').classList.add('hidden');
+    stopReportPolling();
+  }
+
+  function showAdmin() {
+    document.getElementById('loginPanel').style.display = 'none';
+    document.getElementById('adminMain').classList.remove('hidden');
+    startReportPolling();
+    refreshReports(false);
+    loadBans();
+  }
+
+  function startReportPolling() {
+    stopReportPolling();
+    reportPollTimer = setInterval(function () {
+      refreshReports(true);
+    }, 10000);
+  }
+
+  function stopReportPolling() {
+    if (reportPollTimer) clearInterval(reportPollTimer);
+    reportPollTimer = null;
+  }
+
+  async function doLogin(ev) {
+    ev.preventDefault();
+    const input = document.getElementById('loginToken');
+    const value = input.value.trim();
+    if (!value) {
+      setMessage('loginMsg', '请输入管理员令牌。', 'error');
+      return;
+    }
+    setMessage('loginMsg', '正在登录…');
+    try {
+      const res = await fetch(ADMIN + '/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: value })
+      });
+      const body = await parseJsonResponse(res);
+      if (!body || body.code !== 0) throw new Error(body && body.message ? body.message : '登录失败');
+      token = value;
+      sessionStorage.setItem(TOKEN_KEY, token);
+      input.value = '';
+      setMessage('loginMsg', '登录成功。', 'ok');
+      showAdmin();
+    } catch (e) {
+      setMessage('loginMsg', '登录失败：' + e.message, 'error');
+    }
+  }
+
+  function doLogout() {
+    token = '';
+    sessionStorage.removeItem(TOKEN_KEY);
+    currentReports = [];
+    Object.keys(noteDrafts).forEach(k => delete noteDrafts[k]);
+    document.getElementById('reportList').innerHTML = '';
+    document.getElementById('banList').innerHTML = '';
+    document.getElementById('banMsg').textContent = '';
+    document.getElementById('playerResult').innerHTML = '';
+    document.getElementById('trackSessions').innerHTML = '';
+    document.getElementById('trackEvents').innerHTML = '';
+    document.title = '魔绫地牢 · 每日挑战管理后台';
+    showLogin();
+  }
+
+  async function verifySavedToken() {
+    if (!token) { showLogin(); return; }
+    try {
+      const body = await adminJson('/reports?status=pending');
+      if (body && body.code === 0) { showAdmin(); return; }
+    } catch (e) { /* fall through */ }
+    token = '';
+    sessionStorage.removeItem(TOKEN_KEY);
+    showLogin();
+  }
+
+  // ===================== 举报列表 =====================
+
+  function renderReportCard(r) {
+    const pending = r.status === 'pending';
+    const note = noteDrafts[r.id] || '';
+    const targetName = r.targetPlayerName ? ('（' + esc(r.targetPlayerName) + '）') : '';
+    let actions = '';
+    if (pending) {
+      actions = '<div class="report-actions">' +
+        '<textarea class="field note" maxlength="500" data-note-id="' + esc(r.id) +
+        '" placeholder="处理备注（可选）">' + esc(note) + '</textarea>' +
+        '<button class="btn secondary small" data-action="viewPlayer" data-uuid="' +
+        esc(r.targetPlayerId) + '">查看玩家</button>' +
+        '<button class="btn secondary small" data-action="viewTracks" data-uuid="' +
+        esc(r.targetPlayerId) + '" data-date="' + esc(r.date) + '" data-replay="' +
+        esc(r.source === 'replay' ? '1' : '0') + '">行为追查</button>' +
+        '<button class="btn ok small" data-action="resolve" data-status="verified" data-id="' +
+        esc(r.id) + '">核实通过</button>' +
+        '<button class="btn danger small" data-action="ban" data-id="' + esc(r.id) +
+        '">举报并封禁</button>' +
+        '<button class="btn secondary small" data-action="resolve" data-status="dismissed" data-id="' +
+        esc(r.id) + '">驳回举报</button>' +
+        '</div>';
+    } else {
+      actions = '<div class="report-actions">' +
+        '<button class="btn secondary small" data-action="viewPlayer" data-uuid="' +
+        esc(r.targetPlayerId) + '">查看玩家</button>' +
+        '<button class="btn secondary small" data-action="viewTracks" data-uuid="' +
+        esc(r.targetPlayerId) + '" data-date="' + esc(r.date) + '" data-replay="' +
+        esc(r.source === 'replay' ? '1' : '0') + '">行为追查</button>' +
+        '<button class="btn secondary small" data-action="reopen" data-id="' + esc(r.id) +
+        '">重新打开</button>' +
+        '</div>';
+    }
+    const statusClass = r.status === 'pending' ? 'pending'
+      : (r.status === 'verified' ? 'verified' : 'dismissed');
+    return '<div class="report-card ' + statusClass + '" data-report-id="' + esc(r.id) + '">' +
+      '<div class="report-top">' +
+      '<div class="report-title"><span class="badge ' + statusClass + '">' +
+      esc(statusName(r.status)) + '</span> 玩家 <span class="mono">' +
+      esc(r.targetPlayerId) + '</span>' + targetName + ' 被举报</div>' +
+      '<span class="faint">举报编号 #' + esc(r.id) + '</span>' +
+      '</div>' +
+      '<div class="report-reason">' + esc(r.reason) + '</div>' +
+      '<div class="meta-grid">' +
+      '<div>举报人：<b>' + esc(r.reporterId || '未知') + '</b>' +
+      (r.reporterName ? '（' + esc(r.reporterName) + '）' : '') + '</div>' +
+      '<div>榜单：<b>' + esc(sourceName(r.source)) + '</b></div>' +
+      '<div>日期：<b>' + esc(r.date || '—') + '</b></div>' +
+      '<div>记录 ID：<b>' + esc(r.entryId || 0) + '</b></div>' +
+      '<div>举报时间：<b>' + esc(r.createdAt || '—') + '</b></div>' +
+      (r.resolvedAt ? '<div>处理时间：<b>' + esc(r.resolvedAt) + '</b></div>' : '') +
+      '</div>' +
+      (r.adminNote ? '<div class="muted">管理员备注：' + esc(r.adminNote) + '</div>' : '') +
+      actions +
+      '</div>';
+  }
+
+  function renderReports() {
+    const showResolved = document.getElementById('showResolved').checked;
+    const visible = currentReports.filter(r => showResolved || r.status === 'pending');
+    document.getElementById('reportList').innerHTML = visible.length
+      ? visible.map(renderReportCard).join('')
+      : '<div class="empty-state"><div class="big">✓</div><div>' +
+        (showResolved ? '暂无举报记录' : '目前没有待核实的举报') + '</div></div>';
+  }
+
+  function updateReportStats() {
+    const counts = { pending: 0, verified: 0, dismissed: 0 };
+    for (const r of currentReports) {
+      if (counts[r.status] != null) counts[r.status]++;
+    }
+    document.getElementById('statPending').textContent = counts.pending;
+    document.getElementById('statVerified').textContent = counts.verified;
+    document.getElementById('statDismissed').textContent = counts.dismissed;
+    document.getElementById('statTotal').textContent = currentReports.length;
+
+    const alertEl = document.getElementById('reportAlert');
+    const pending = currentReports.filter(r => r.status === 'pending');
+    if (pending.length > 0) {
+      const latest = pending[0];
+      alertEl.className = 'alert';
+      alertEl.innerHTML = '<span class="alert-icon">⚠</span><div>有 <b>' +
+        pending.length + '</b> 条待核实举报！最新：玩家 <span class="mono">' +
+        esc(latest.targetPlayerId) + '</span>' +
+        (latest.targetPlayerName ? '（' + esc(latest.targetPlayerName) + '）' : '') +
+        ' 被举报 —— ' + esc(latest.reason) + '</div>';
+      document.title = '（' + pending.length + '）每日挑战管理后台';
+    } else {
+      alertEl.className = 'alert empty';
+      alertEl.innerHTML = '<span class="alert-icon">✓</span><div>目前没有待核实的举报。</div>';
+      document.title = '魔绫地牢 · 每日挑战管理后台';
+    }
+  }
+
+  async function refreshReports(auto) {
+    if (!token || reportsRequestRunning) return;
+    if (auto && !document.getElementById('banModal').classList.contains('hidden')) return;
+    if (auto && document.activeElement && document.activeElement.tagName === 'TEXTAREA') return;
+    reportsRequestRunning = true;
+    try {
+      const body = await adminJson('/reports?status=all');
+      if (!body || body.code !== 0) throw new Error(body && body.message ? body.message : '加载举报失败');
+      currentReports = (body.data && body.data.reports) || [];
+      updateReportStats();
+      renderReports();
+      if (auto) setMessage('reportMsg', '举报列表已自动刷新（' + formatTime(Date.now()) + '）');
+    } catch (e) {
+      setMessage('reportMsg', '刷新举报失败：' + e.message, 'error');
+      if (auto && (e.message.includes('无管理权限') || e.message.includes('令牌'))) {
+        doLogout();
+      }
+    } finally {
+      reportsRequestRunning = false;
+    }
+  }
+
+  async function submitReportAction(btn) {
+    const card = btn.closest('.report-card');
+    if (!card) return;
+    const id = Number.parseInt(btn.getAttribute('data-id'), 10);
+    const action = btn.getAttribute('data-action');
+    const report = currentReports.find(r => r.id === id);
+    if (!report) return;
+
+    if (action === 'ban') {
+      openBanModal(report);
+      return;
+    }
+
+    const noteEl = card.querySelector('.note');
+    const note = noteEl ? noteEl.value.trim() : (noteDrafts[report.id] || '');
+    btn.disabled = true;
+    try {
+      const status = action === 'reopen' ? 'pending' : btn.getAttribute('data-status');
+      const body = await adminJson('/report/resolve', {
+        method: 'POST',
+        body: JSON.stringify({ id: report.id, status: status, note: note })
+      });
+      if (!body || body.code !== 0) {
+        throw new Error(body && body.message ? body.message : '更新举报失败');
+      }
+      delete noteDrafts[report.id];
+      setMessage('reportMsg', '举报 #' + report.id + ' 已标记为“' + statusName(status) + '”。', 'ok');
+      toast('举报 #' + report.id + ' 已更新为“' + statusName(status) + '”', 'ok');
+      await refreshReports(false);
+    } catch (e) {
+      setMessage('reportMsg', '操作失败：' + e.message, 'error');
+      btn.disabled = false;
+    }
+  }
+
+  // ===================== 封禁名单 / 解禁 =====================
+
+  function renderBans(bans) {
+    const el = document.getElementById('banList');
+    if (!bans || bans.length === 0) {
+      el.innerHTML = '<div class="empty-state"><div class="big">✓</div>' +
+        '<div>当前没有封禁记录</div></div>';
+      return;
+    }
+    const sorted = bans.slice().sort((a, b) => {
+      if ((a.active ? 0 : 1) !== (b.active ? 0 : 1)) return (a.active ? 0 : 1) - (b.active ? 0 : 1);
+      return (Number(b.expiresAt) || 0) - (Number(a.expiresAt) || 0);
+    });
+    let html = '<div class="table-wrap"><table><thead><tr>' +
+      '<th>玩家 UUID</th><th>封禁理由</th><th>封禁时间</th><th>到期时间</th>' +
+      '<th>状态</th><th>操作</th></tr></thead><tbody>';
+    for (const ban of sorted) {
+      const active = ban.active !== false && (ban.expiresAt === 0 || ban.expiresAt > Date.now());
+      const expires = ban.permanent || !ban.expiresAt
+        ? '永久' : formatTime(ban.expiresAt);
+      html += '<tr>' +
+        '<td class="mono">' + esc(ban.playerId) + '</td>' +
+        '<td>' + esc(ban.reason || '—') + '</td>' +
+        '<td>' + esc(ban.createdAt || '—') + '</td>' +
+        '<td>' + esc(expires) + '</td>' +
+        '<td><span class="badge ' + (active ? 'banned' : 'dismissed') + '">' +
+        (active ? '封禁中' : '已过期') + '</span></td>' +
+        '<td class="actions"><button class="btn danger small" data-action="unban" data-uuid="' +
+        esc(ban.playerId) + '">' + (active ? '解除封禁' : '清除记录') + '</button></td>' +
+        '</tr>';
+    }
+    html += '</tbody></table></div>';
+    el.innerHTML = html;
+  }
+
+  async function loadBans() {
+    const el = document.getElementById('banList');
+    if (!el) return;
+    el.innerHTML = '<div class="muted">正在加载封禁名单…</div>';
+    try {
+      const body = await adminJson('/list');
+      if (!body || body.code !== 0) throw new Error(body && body.message ? body.message : '加载封禁名单失败');
+      renderBans(body.data && body.data.bans);
+    } catch (e) {
+      el.innerHTML = '<div class="message error">加载封禁名单失败：' + esc(e.message) + '</div>';
+      if (e.message.includes('无管理权限') || e.message.includes('令牌')) doLogout();
+    }
+  }
+
+  async function unbanPlayer(uuid, btn) {
+    if (!uuid) return;
+    if (btn) btn.disabled = true;
+    try {
+      const body = await adminJson('/remove', {
+        method: 'POST',
+        body: JSON.stringify({ uuid: uuid })
+      });
+      if (!body || body.code !== 0) throw new Error(body && body.message ? body.message : '解除封禁失败');
+      const removed = body.data && body.data.removed;
+      toast(removed ? ('已解除封禁 ' + uuid) : '该玩家当前没有封禁记录', 'ok');
+      await loadBans();
+      const query = document.getElementById('playerQuery').value.trim();
+      if (query) searchPlayer(query);
+    } catch (e) {
+      toast('解除封禁失败：' + e.message, 'error');
+      if (btn) btn.disabled = false;
+    }
+  }
+
+  async function deletePlayerRecord(btn) {
+    const id = btn.getAttribute('data-id') || '';
+    const source = btn.getAttribute('data-source') || 'daily';
+    const date = btn.getAttribute('data-date') || '';
+    const score = btn.getAttribute('data-score') || '';
+    const playerId = btn.getAttribute('data-uuid') || '';
+    if (!window.confirm('确定删除这条成绩？\n' + sourceName(source) + ' · ' + date +
+      ' · ' + score + ' 分\n删除后无法恢复，成绩与结算快照（含成就展示）会移出排行榜和周榜；' +
+      '行为追查日志保留，不会自动封禁。')) return;
+    btn.disabled = true;
+    try {
+      const body = await adminJson('/record/delete', {
+        method: 'POST',
+        body: JSON.stringify({ id: Number(id), source: source })
+      });
+      if (!body || body.code !== 0) throw new Error(body && body.message ? body.message : '删除成绩失败');
+      toast('成绩已删除', 'ok');
+      const query = playerId || document.getElementById('playerQuery').value.trim();
+      if (query) {
+        document.getElementById('playerQuery').value = query;
+        await searchPlayer(query);
+      }
+    } catch (e) {
+      toast('删除成绩失败：' + e.message, 'error');
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  async function deleteAllPlayerRecords(btn) {
+    const uuid = btn.getAttribute('data-uuid') || '';
+    if (!uuid) return;
+    if (!window.confirm('确定删除玩家 ' + uuid + ' 的全部每日榜/重玩榜成绩？\n' +
+      '删除后无法恢复，成绩与结算快照（含成就展示）会移出排行榜和周榜；' +
+      '行为追查日志保留，不会自动封禁。')) return;
+    btn.disabled = true;
+    try {
+      const body = await adminJson('/player/records/delete', {
+        method: 'POST',
+        body: JSON.stringify({ uuid: uuid })
+      });
+      if (!body || body.code !== 0) {
+        throw new Error(body && body.message ? body.message : '删除玩家成绩失败');
+      }
+      const count = body.data && body.data.deleted ? body.data.deleted : 0;
+      toast(count > 0 ? ('已删除 ' + count + ' 条成绩') : '该玩家没有可删除的成绩', 'ok');
+      document.getElementById('playerQuery').value = uuid;
+      await searchPlayer(uuid);
+    } catch (e) {
+      toast('删除玩家成绩失败：' + e.message, 'error');
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  // ===================== 封禁弹窗 =====================
+
+  function selectedBanHours() {
+    const sel = document.getElementById('banDurationPreset');
+    if (sel.value === 'custom') {
+      const raw = document.getElementById('banCustomHours').value.trim();
+      const v = Number(raw);
+      return (raw !== '' && Number.isFinite(v) && v > 0) ? v : null;
+    }
+    if (sel.value === '') return null;
+    return Number(sel.value);
+  }
+
+  function updateBanPreview() {
+    const el = document.getElementById('banPreview');
+    const hours = selectedBanHours();
+    if (hours == null) {
+      el.textContent = '请选择或填写封禁时间。';
+      return;
+    }
+    if (hours === 0) {
+      el.textContent = '封禁效果：永久封禁（解除前无法进入或提交每日挑战）';
+    } else {
+      const end = new Date(Date.now() + hours * 3600 * 1000);
+      el.textContent = '封禁效果：' + hours + ' 小时后到期，至 ' + end.toLocaleString('zh-CN');
+    }
+  }
+
+  function openBanModal(report) {
+    activeBanReport = report;
+    document.getElementById('banTarget').textContent =
+      '目标玩家：' + (report.targetPlayerName || '未命名玩家') +
+      '（UUID：' + report.targetPlayerId + '）';
+    const reasonEl = document.getElementById('banReason');
+    reasonEl.value = '';
+    document.getElementById('banDurationPreset').value = '';
+    document.getElementById('banCustomHours').value = '';
+    document.getElementById('banCustomRow').classList.add('hidden');
+    updateBanPreview();
+    document.getElementById('banModal').classList.remove('hidden');
+    setTimeout(() => reasonEl.focus(), 30);
+  }
+
+  function closeBanModal() {
+    document.getElementById('banModal').classList.add('hidden');
+    activeBanReport = null;
+  }
+
+  async function confirmBan() {
+    const report = activeBanReport;
+    if (!report) return;
+    const reasonEl = document.getElementById('banReason');
+    const reason = reasonEl.value.trim();
+    if (!reason) {
+      toast('请填写封禁理由', 'error');
+      reasonEl.focus();
+      return;
+    }
+    const hours = selectedBanHours();
+    if (hours == null) {
+      toast('请选择或填写封禁时间', 'error');
+      document.getElementById('banDurationPreset').focus();
+      return;
+    }
+    const btn = document.getElementById('banConfirm');
+    btn.disabled = true;
+    try {
+      const banBody = await adminJson('/ban', {
+        method: 'POST',
+        body: JSON.stringify({
+          uuid: report.targetPlayerId,
+          reason: reason,
+          durationHours: hours
+        })
+      });
+      if (!banBody || banBody.code !== 0) {
+        throw new Error(banBody && banBody.message ? banBody.message : '封禁失败');
+      }
+      const resolveBody = await adminJson('/report/resolve', {
+        method: 'POST',
+        body: JSON.stringify({
+          id: report.id,
+          status: 'verified',
+          note: '已封禁：' + reason
+        })
+      });
+      if (!resolveBody || resolveBody.code !== 0) {
+        throw new Error(resolveBody && resolveBody.message ? resolveBody.message : '更新举报失败');
+      }
+      delete noteDrafts[report.id];
+      closeBanModal();
+      toast('已封禁 ' + report.targetPlayerId + '，举报已标记为已核实', 'ok');
+      await refreshReports(false);
+      await loadBans();
+    } catch (e) {
+      toast('封禁失败：' + e.message, 'error');
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  // ===================== 玩家数据 =====================
+
+  function renderPlayerRecords(playerId, records) {
+    if (!records || records.length === 0) {
+      return '<div class="empty-state"><div class="big">◇</div><div>暂无成绩记录</div></div>';
+    }
+    let html = '<div class="table-wrap"><table><thead><tr>' +
+      '<th>日期</th><th>榜单</th><th>英雄</th><th>等级</th><th>护甲外观</th><th>皮肤</th>' +
+      '<th>最高层数</th><th>得分</th><th>用时</th><th>版本</th><th>操作</th>' +
+      '</tr></thead><tbody>';
+    for (const r of records) {
+      const source = r.source || (r.replay ? 'replay' : 'daily');
+      html += '<tr>' +
+        '<td>' + esc(r.date || '—') + '</td>' +
+        '<td><span class="badge ' + (source === 'replay' ? 'verified' : '') + '">' +
+        esc(sourceName(source)) + '</span></td>' +
+        '<td>' + esc(heroName(r.heroClass)) + '</td>' +
+        '<td>' + esc(r.heroLevel || '—') + '</td>' +
+        '<td>' + esc(armorName(r.armorTier)) + '</td>' +
+        '<td>' + esc(Number(r.skin) > 0 ? '皮肤 ' + r.skin : '默认') + '</td>' +
+        '<td>' + esc(r.depth || 0) + '</td>' +
+        '<td><b>' + esc(r.score || 0) + '</b></td>' +
+        '<td>' + esc(formatDuration(r.duration)) + '</td>' +
+        '<td>' + esc(r.version || '—') + '</td>' +
+        '<td class="actions">' +
+        '<button class="btn secondary small" data-action="tracks" data-uuid="' + esc(playerId) +
+        '" data-date="' + esc(r.date || '') + '" data-replay="' +
+        esc(source === 'replay' ? '1' : '0') + '">行为追查</button> ' +
+        '<button class="btn secondary small" data-action="snapshot" data-id="' + esc(r.id || 0) +
+        '" data-source="' + esc(source) + '">快照</button> ' +
+        '<button class="btn danger small" data-action="deleteRecord" data-id="' +
+        esc(r.id || 0) + '" data-source="' + esc(source) + '" data-date="' + esc(r.date || '') +
+        '" data-score="' + esc(r.score || 0) + '" data-uuid="' + esc(playerId) +
+        '" title="删除该排行榜成绩与结算快照；行为追查日志保留">删除成绩</button>' +
+        '</td></tr>';
+    }
+    html += '</tbody></table></div>';
+    return html;
+  }
+
+  function renderPlayerData(players) {
+    const root = document.getElementById('playerResult');
+    if (!players || players.length === 0) {
+      root.innerHTML = '<div class="empty-state" style="margin-top:14px;">' +
+        '<div class="big">⌕</div><div>没有找到匹配的玩家</div></div>';
+      return;
+    }
+    let html = '';
+    for (const p of players) {
+      const initial = (p.playerName || p.playerId || '?').trim().charAt(0).toUpperCase();
+      html += '<div class="player-card">' +
+        '<div class="player-head">' +
+        '<div class="avatar-letter">' + esc(initial) + '</div>' +
+        '<div style="flex:1 1 220px;min-width:0;">' +
+        '<div class="player-name">' + esc(p.playerName || '未命名玩家') + ' ' +
+        (p.banned ? '<span class="badge banned">已封禁</span>' : '<span class="badge ok">正常</span>') +
+        '</div>' +
+        '<div class="player-uuid">UUID：' + esc(p.playerId) + '</div>' +
+        (p.ban && p.ban.reason ? '<div class="muted" style="margin-top:4px;">封禁原因：' +
+          esc(p.ban.reason) + (p.ban.expiresAt ? ' · 至 ' +
+          new Date(p.ban.expiresAt).toLocaleString('zh-CN') : ' · 永久') + '</div>' : '') +
+        '</div>' +
+        '<div class="row" style="gap:6px;">' +
+        (p.banned ? '<button class="btn secondary small" data-action="unban" data-uuid="' +
+          esc(p.playerId) + '">解除封禁</button>' : '') +
+        (p.records && p.records.length
+          ? '<button class="btn danger small" data-action="deleteAllRecords" data-uuid="' +
+            esc(p.playerId) + '">删除全部成绩</button>' : '') +
+        '</div>' +
+        '</div>' +
+        '<div class="row between" style="margin-bottom:8px;">' +
+        '<span class="muted">成绩记录（' + (p.records ? p.records.length : 0) + '）' +
+        (p.records && p.records.length
+          ? ' · 删除成绩及结算快照（含成就展示）会同步移出每日榜/重玩榜/周榜；行为追查日志保留，且不会自动封禁' : '') +
+        '</span>' +
+        '</div>' +
+        renderPlayerRecords(p.playerId, p.records) +
+        '<div class="snapshotBox"></div>' +
+        '</div>';
+    }
+    root.innerHTML = html;
+  }
+
+  async function searchPlayer(query) {
+    setMessage('playerMsg', '正在查询玩家…');
+    try {
+      const body = await getJson(API + '/player?query=' + encodeURIComponent(query));
+      if (!body || body.code !== 0) throw new Error(body && body.message ? body.message : '查询失败');
+      renderPlayerData(body.data && body.data.players);
+      setMessage('playerMsg', '查询完成。', 'ok');
+    } catch (e) {
+      setMessage('playerMsg', '查询失败：' + e.message, 'error');
+      document.getElementById('playerResult').innerHTML = '';
+    }
+  }
+
+  async function showSnapshot(button) {
+    const id = button.getAttribute('data-id');
+    const source = button.getAttribute('data-source') || 'daily';
+    const box = button.closest('.player-card').querySelector('.snapshotBox');
+    if (!box) return;
+    box.innerHTML = '<div class="muted" style="margin-top:12px;">正在加载结算快照…</div>';
+    try {
+      const body = await getJson(API + '/entry?id=' + encodeURIComponent(id) +
+        '&source=' + encodeURIComponent(source));
+      if (!body || body.code !== 0) throw new Error(body && body.message ? body.message : '加载失败');
+      let pretty = '';
+      try { pretty = JSON.stringify(body.data, null, 2); } catch (e) { pretty = String(body.data); }
+      box.innerHTML = '<details open style="margin-top:12px;"><summary>结算快照</summary>' +
+        '<pre>' + esc(pretty) + '</pre></details>';
+    } catch (e) {
+      box.innerHTML = '<div class="message error">加载失败：' + esc(e.message) + '</div>';
+    }
+  }
+
+  // ===================== 关键行为追查 =====================
+
+  function eventItemName(d) {
+    return (d.item && (d.item.name || d.item.class)) || '未知物品';
+  }
+
+  function eventActionLabel(d) {
+    if (!d) return '';
+    if (d.actionName) return d.actionName;
+    const raw = String(d.action || '');
+    return ITEM_ACTION_NAMES[raw.toUpperCase()] || raw;
+  }
+
+  function eventSummaryState(d) {
+    const parts = [];
+    if (d.hp != null) parts.push('生命 ' + d.hp + '/' + (d.ht == null ? '—' : d.ht));
+    if (d.shield) parts.push('护盾 ' + d.shield);
+    if (d.level != null) parts.push('等级 ' + d.level);
+    if (d.gold != null) parts.push('金币 ' + d.gold);
+    return parts.join('，');
+  }
+
+  function summarizeEvent(ev) {
+    const d = ev.data || {};
+    const state = () => eventSummaryState(d);
+    switch (ev.type) {
+      case 'run_start':
+        return '职业 ' + heroName(d.heroClass) + ' · 种子 ' + (d.seed == null ? '—' : d.seed) +
+          ' · ' + (d.replay ? '重玩' : '首次挑战') + ' · ' + state();
+      case 'session_resume':
+        return '从存档继续 · ' + state();
+      case 'session_end':
+        return '暂停或退出会话 · ' + state();
+      case 'checkpoint':
+        return '每 100 回合检查点 · ' + state();
+      case 'turn':
+        return '旧版逐回合快照 · ' + state();
+      case 'action': {
+        const action = ACTION_NAMES[d.action] || d.action || '未知行动';
+        return action + (d.result ? '（成功）' : '（未完成）') +
+          (d.dst ? ' · 目标格 ' + d.dst : '') +
+          (d.target ? ' · 目标 ' + (d.target.class || '') +
+            ' HP ' + d.target.hp + '/' + d.target.ht : '');
+      }
+      case 'item_use':
+        return eventItemName(d) + (eventActionLabel(d) ? ' · ' + eventActionLabel(d) : '') +
+          ' · ' + state();
+      case 'pickup':
+        return '拾取 ' + eventItemName(d);
+      case 'drop':
+      case 'throw':
+        return (ev.type === 'throw' ? '投掷 ' : '丢弃 ') + eventItemName(d);
+      case 'damage':
+        return '旧版伤害记录 · 目标 ' + ((d.victim && d.victim.class) || '未知') +
+          ' 受到 ' + (d.damage || 0) + ' 点' + (d.type ? '（' + d.type + '）' : '') +
+          '伤害 · 来源 ' + ((d.source && d.source.class) || '未知') +
+          ' · HP ' + (d.hpBefore == null ? '—' : d.hpBefore) + ' → ' +
+          (d.hpAfter == null ? '—' : d.hpAfter);
+      case 'depth_change':
+        return '第 ' + (d.from == null ? '—' : d.from) + ' 层 → 第 ' +
+          (d.to == null ? '—' : d.to) + ' 层 · ' + state();
+      case 'run_end':
+        return (d.won ? '通关' : '结束') + ' · ' + state();
+      default:
+        return d.summary || '—';
+    }
+  }
+
+  function highlightTrackSession(sessionId) {
+    document.querySelectorAll('#trackSessions .track-session-card').forEach(card => {
+      card.classList.toggle('active', card.getAttribute('data-session') === sessionId);
+    });
+  }
+
+  function renderTrackEvents() {
+    const eventsEl = document.getElementById('trackEvents');
+    if (!currentTrackSessionId) {
+      eventsEl.innerHTML = '';
+      return;
+    }
+    if (!currentTrackEvents.length) {
+      eventsEl.innerHTML = '<div class="empty-state"><div class="big">◌</div>' +
+        '<div>' + (trackDetail ? '该会话没有事件。' :
+          '该会话没有关键事件；请勾选“显示旧版详细日志”查看完整记录。') +
+        '</div></div>';
+      return;
+    }
+    const session = currentTrackSessions.find(s => s.sessionId === currentTrackSessionId);
+    const mode = trackDetail ? '完整事件时间线（含旧版日志）' : '关键行为时间线';
+    const totalText = session && session.events != null
+      ? ' · 该会话共 ' + esc(session.events) + ' 条日志' : '';
+    const hiddenText = !trackDetail && session && session.events > currentTrackEvents.length
+      ? '（已隐藏 ' + (session.events - currentTrackEvents.length) + ' 条旧版详细日志）' : '';
+    let html = '<div class="row between" style="margin:14px 0 8px;">' +
+      '<h3 style="margin:0;">' + mode + '</h3>' +
+      '<span class="muted">会话 ' + esc(currentTrackSessionId) + ' · 当前显示 ' +
+      currentTrackEvents.length + ' 条' + totalText + hiddenText + '</span></div>';
+    html += '<div class="table-wrap"><table><thead><tr>' +
+      '<th>时间</th><th>游戏时长</th><th>层数</th><th>事件</th><th>说明</th>' +
+      '</tr></thead><tbody>';
+    for (const ev of currentTrackEvents) {
+      const legacy = DETAIL_EVENT_TYPES.has(ev.type);
+      const summary = summarizeEvent(ev) || '—';
+      const rawHtml = trackRaw
+        ? '<details class="track-raw"><summary>原始数据</summary><pre>' +
+          esc(JSON.stringify(ev.data, null, 2)) + '</pre></details>'
+        : '';
+      html += '<tr>' +
+        '<td>' + esc(formatTime(ev.time)) + '</td>' +
+        '<td>' + esc(ev.turn == null ? '—' : formatDuration(ev.turn)) + '</td>' +
+        '<td>' + esc(ev.depth == null ? '—' : ev.depth) + '</td>' +
+        '<td><span class="event-type' + (legacy ? ' legacy' : '') + '">' +
+        esc(eventName(ev.type)) + '</span></td>' +
+        '<td><div>' + esc(summary) + '</div>' + rawHtml + '</td>' +
+        '</tr>';
+    }
+    html += '</tbody></table></div>';
+    eventsEl.innerHTML = html;
+  }
+
+  async function loadTracks(uuid, date, replay) {
+    const title = document.getElementById('trackTitle');
+    const sessionsEl = document.getElementById('trackSessions');
+    const eventsEl = document.getElementById('trackEvents');
+    title.textContent = '玩家 ' + uuid + ' · 日期 ' + (date || '全部') +
+      (replay === '1' || replay === true ? ' · 重玩榜' :
+        (replay === '0' || replay === false ? ' · 每日榜' : ' · 全部榜单'));
+    currentTrackSessions = [];
+    currentTrackSessionId = '';
+    currentTrackEvents = [];
+    trackDetail = false;
+    trackRaw = false;
+    const detailToggle = document.getElementById('showTrackDetail');
+    const rawToggle = document.getElementById('showTrackRaw');
+    if (detailToggle) detailToggle.checked = false;
+    if (rawToggle) rawToggle.checked = false;
+    eventsEl.innerHTML = '';
+    sessionsEl.innerHTML = '<div class="muted">正在加载追踪会话…</div>';
+    setMessage('trackMsg', '');
+    try {
+      let url = ADMIN + '/tracks?uuid=' + encodeURIComponent(uuid);
+      if (date) url += '&date=' + encodeURIComponent(date);
+      if (replay === '1' || replay === true) url += '&replay=1';
+      else if (replay === '0' || replay === false) url += '&replay=0';
+      const body = await parseJsonResponse(await fetch(url, {
+        headers: { 'Authorization': 'Bearer ' + token }
+      }));
+      if (!body || body.code !== 0) throw new Error(body && body.message ? body.message : '加载追踪失败');
+      const sessions = (body.data && body.data.sessions) || [];
+      currentTrackSessions = sessions;
+      if (sessions.length === 0) {
+        sessionsEl.innerHTML = '<div class="empty-state"><div class="big">◌</div>' +
+          '<div>该玩家在当前筛选条件下没有追踪记录。</div></div>';
+        return;
+      }
+      let html = '';
+      for (const s of sessions) {
+        const ended = s.runEnded
+          ? '<span class="badge ok">已结算</span>'
+          : '<span class="badge pending">未结算</span>';
+        let countText;
+        if (s.keyEvents == null) {
+          countText = s.events + ' 条日志';
+        } else if (s.keyEvents === s.events) {
+          countText = s.keyEvents + ' 条关键事件';
+        } else {
+          countText = '关键事件 ' + s.keyEvents + ' 条 / 全部日志 ' + s.events + ' 条';
+        }
+        const depthText = s.maxDepth == null ? '' : ' · 最高第 ' + s.maxDepth + ' 层';
+        html += '<div class="track-session-card" data-session="' + esc(s.sessionId) + '">' +
+          '<div class="info">' +
+          '<div class="row" style="gap:6px;">' + ended +
+          '<span class="badge">' + esc(sourceName(s.replay ? 'replay' : 'daily')) + '</span>' +
+          '<span class="muted">' + esc(s.date || '—') + '</span></div>' +
+          '<div class="sid">会话 ' + esc(s.sessionId) + '</div>' +
+          '<div class="muted">' + esc(countText) + esc(depthText) + '</div>' +
+          '<div class="faint">开始 ' + esc(formatTime(s.startedAt)) + ' · 最后 ' +
+          esc(formatTime(s.lastAt)) + '</div>' +
+          '</div>' +
+          '<button class="btn secondary small" data-action="viewSession" data-session="' +
+          esc(s.sessionId) + '">查看记录</button>' +
+          '</div>';
+      }
+      sessionsEl.innerHTML = html;
+      currentTrackSessionId = sessions[0].sessionId;
+      highlightTrackSession(currentTrackSessionId);
+      loadTrackEvents(currentTrackSessionId);
+    } catch (e) {
+      sessionsEl.innerHTML = '<div class="message error">加载追踪失败：' + esc(e.message) + '</div>';
+    }
+  }
+
+  async function loadTrackEvents(sessionId) {
+    const eventsEl = document.getElementById('trackEvents');
+    if (!sessionId) return;
+    currentTrackSessionId = sessionId;
+    highlightTrackSession(sessionId);
+    eventsEl.innerHTML = '<div class="muted" style="margin-top:12px;">正在加载事件…</div>';
+    try {
+      const url = ADMIN + '/track?sessionId=' + encodeURIComponent(sessionId) +
+        (trackDetail ? '&detail=1' : '');
+      const body = await parseJsonResponse(await fetch(url, {
+        headers: { 'Authorization': 'Bearer ' + token }
+      }));
+      if (!body || body.code !== 0) throw new Error(body && body.message ? body.message : '加载事件失败');
+      currentTrackEvents = (body.data && body.data.events) || [];
+      renderTrackEvents();
+    } catch (e) {
+      eventsEl.innerHTML = '<div class="message error">加载事件失败：' + esc(e.message) + '</div>';
+    }
+  }
+
+  // ===================== 事件绑定 =====================
+
+  document.getElementById('loginForm').addEventListener('submit', doLogin);
+  document.getElementById('logoutBtn').addEventListener('click', doLogout);
+  document.getElementById('refreshReportsBtn').addEventListener('click', function () {
+    refreshReports(false);
+  });
+  document.getElementById('showResolved').addEventListener('change', renderReports);
+
+  document.getElementById('playerForm').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    const query = document.getElementById('playerQuery').value.trim();
+    if (!query) {
+      setMessage('playerMsg', '请输入玩家 UUID 或名字。', 'error');
+      return;
+    }
+    searchPlayer(query);
+  });
+
+  document.getElementById('reportList').addEventListener('click', function (ev) {
+    const btn = ev.target.closest('button[data-action]');
+    if (!btn) return;
+    const action = btn.getAttribute('data-action');
+    if (action === 'viewPlayer') {
+      const uuid = btn.getAttribute('data-uuid') || '';
+      document.getElementById('playerQuery').value = uuid;
+      searchPlayer(uuid);
+      document.getElementById('playerQuery').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    } else if (action === 'viewTracks') {
+      loadTracks(btn.getAttribute('data-uuid') || '',
+        btn.getAttribute('data-date') || '',
+        btn.getAttribute('data-replay') || '');
+      document.getElementById('trackPanel').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } else if (action === 'resolve' || action === 'ban' || action === 'reopen') {
+      submitReportAction(btn);
+    }
+  });
+
+  document.getElementById('reportList').addEventListener('input', function (ev) {
+    const el = ev.target.closest('textarea[data-note-id]');
+    if (!el) return;
+    noteDrafts[el.getAttribute('data-note-id')] = el.value;
+  });
+
+  document.getElementById('playerResult').addEventListener('click', function (ev) {
+    const btn = ev.target.closest('button[data-action]');
+    if (!btn) return;
+    const action = btn.getAttribute('data-action');
+    if (action === 'snapshot') {
+      showSnapshot(btn);
+    } else if (action === 'deleteRecord') {
+      deletePlayerRecord(btn);
+    } else if (action === 'deleteAllRecords') {
+      deleteAllPlayerRecords(btn);
+    } else if (action === 'tracks') {
+      loadTracks(btn.getAttribute('data-uuid') || '',
+        btn.getAttribute('data-date') || '',
+        btn.getAttribute('data-replay') || '');
+      document.getElementById('trackPanel').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } else if (action === 'unban') {
+      unbanPlayer(btn.getAttribute('data-uuid') || '', btn);
+    }
+  });
+
+  document.getElementById('refreshBansBtn').addEventListener('click', loadBans);
+  document.getElementById('banList').addEventListener('click', function (ev) {
+    const btn = ev.target.closest('button[data-action="unban"]');
+    if (!btn) return;
+    unbanPlayer(btn.getAttribute('data-uuid') || '', btn);
+  });
+
+  document.getElementById('trackSessions').addEventListener('click', function (ev) {
+    const btn = ev.target.closest('button[data-action="viewSession"]');
+    if (!btn) return;
+    loadTrackEvents(btn.getAttribute('data-session') || '');
+  });
+
+  document.getElementById('showTrackDetail').addEventListener('change', function () {
+    trackDetail = this.checked;
+    if (currentTrackSessionId) loadTrackEvents(currentTrackSessionId);
+  });
+  document.getElementById('showTrackRaw').addEventListener('change', function () {
+    trackRaw = this.checked;
+    renderTrackEvents();
+  });
+
+  // 封禁弹窗事件
+  document.getElementById('banCloseX').addEventListener('click', closeBanModal);
+  document.getElementById('banCancel').addEventListener('click', closeBanModal);
+  document.getElementById('banConfirm').addEventListener('click', confirmBan);
+  document.getElementById('banModal').addEventListener('click', function (ev) {
+    if (ev.target === this) closeBanModal();
+  });
+  document.getElementById('banDurationPreset').addEventListener('change', function () {
+    const custom = this.value === 'custom';
+    document.getElementById('banCustomRow').classList.toggle('hidden', !custom);
+    if (custom) setTimeout(() => document.getElementById('banCustomHours').focus(), 20);
+    updateBanPreview();
+  });
+  document.getElementById('banCustomHours').addEventListener('input', updateBanPreview);
+  document.getElementById('banReason').addEventListener('input', function () {
+    // 只用于维持输入状态，预览无需更新
+  });
+  document.addEventListener('keydown', function (ev) {
+    if (ev.key === 'Escape' && !document.getElementById('banModal').classList.contains('hidden')) {
+      closeBanModal();
+    }
+  });
+
+  verifySavedToken();
+})();
+</script>
+</body>
+</html>

@@ -192,6 +192,8 @@ public class DesktopLauncher {
 
 
 		config.setWindowSizeLimits(720, 400, -1, -1);
+		// 垂直同步（默认开启，可在 设置 → 显示设置 中开关）
+		config.useVsync(SPDSettings.vsync());
 		Point p = SPDSettings.windowResolution();
 		config.setWindowedMode(p.x, p.y);
 

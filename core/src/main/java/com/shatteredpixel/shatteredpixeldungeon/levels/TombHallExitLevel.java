@@ -75,7 +75,7 @@ public class TombHallExitLevel extends Level {
 
     @Override
     public void playLevelMusic(){
-        Music.playModeBGM(Assets.Music.TOMB_CACHE, true);
+        Music.playModeBGM(Assets.Music.TOMB_REACH, true);
     }
 
     @Override

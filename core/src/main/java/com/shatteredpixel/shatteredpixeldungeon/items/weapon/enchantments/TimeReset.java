@@ -34,66 +34,88 @@ public class TimeReset extends Weapon.Enchantment {
     @Override
     public int proc(Weapon weapon, Char attacker, Char defender, int damage ) {
         int level = Math.max( 0, weapon.buffedLvl() );
+        float power = procChanceMultiplier(attacker);
+
+        int scaryMin = Math.max(1, (int)(2f * power));
+        int scaryMax = Math.max(scaryMin + 1, (int)(6f * power));
 
         Buff.affect(defender, ScaryBuff.class).set((100), 1);
         ScaryBuff existingX = defender.buff(ScaryBuff.class);
         if (existingX != null) {
-            existingX.damgeScary(Random.Int((int) (2*procChanceMultiplier(attacker)), (int) (6*procChanceMultiplier(attacker))*level == 0 ? 1:level));
+            existingX.damgeScary(Random.Int(scaryMin, scaryMax) * Math.max(1, level));
         }
 
-        if(mobs.isEmpty() && !mobpos.isEmpty()){
-            mobpos.clear();
-        }
-        if(!mobs.isEmpty() && mobpos.isEmpty()){
-            mobs.clear();
+        if (mobs.isEmpty()) {
+            recordVisibleEnemies();
+            return damage;
         }
 
-        if(mobs.isEmpty() && mobpos.isEmpty()){
-            for(Mob mob : Dungeon.level.mobs.toArray(new Mob[0])){
-                if(Dungeon.level.heroFOV[mob.pos]){
-                    mobs.add(mob);
-                    mobpos.add(mob.pos);
+        for (int i = mobs.size() - 1; i >= 0; i--) {
+            Mob mob = mobs.get(i);
+            Integer oldPos = mobpos.get(i);
+
+            if (mob == null || oldPos == null || !mob.isAlive()
+                    || mob.pos < 0 || !Dungeon.level.heroFOV[mob.pos]) {
+                continue;
+            }
+
+            int currentPos = mob.pos;
+            if (oldPos >= 0 && oldPos < Dungeon.level.length() && oldPos != currentPos && Actor.findChar(oldPos) == null) {
+                appear(mob, oldPos);
+            } else {
+                Ballistica trajectory = new Ballistica(currentPos, currentPos + (currentPos - attacker.pos), Ballistica.MAGIC_BOLT);
+                WandOfBlastWave.throwChar(mob, trajectory, 2, false, false, this);
+            }
+
+            if (mob != defender) {
+                Buff.affect(mob, ScaryBuff.class).set((100), 1);
+                ScaryBuff existing = mob.buff(ScaryBuff.class);
+                if (existing != null) {
+                    existing.damgeScary(Math.max(1, Math.round(Random.Int(3, 5) * (power / 2f))));
                 }
             }
-        } else {
-            for(int m1 = mobs.size()-1; m1 > 0; m1--){
-                if(mobs.get(m1) != null && mobpos.get(m1) != null){
-                    if(Actor.findChar(mobpos.get(m1)) == null){
-                        appear(mobs.get(m1), mobpos.get(m1));
-                        Buff.affect( mobs.get(m1), ScaryBuff.class ).set( (100), 1 );
-                        ScaryBuff existing = mobs.get(m1).buff(ScaryBuff.class);
-                        if (existing != null){
-                            existing.damgeScary((int) (Random.Int(3,5)*(procChanceMultiplier(attacker)/2f)));
-                        }
-                    }
-                }
-            }
-            mobs.clear();
-            mobpos.clear();
         }
 
+        recordVisibleEnemies();
         return damage;
-
     }
 
-    public void appear( Char ch, int pos ) {
-        if (ch.invisible == 0) {
+    private void recordVisibleEnemies() {
+        mobs.clear();
+        mobpos.clear();
 
-            try {
-                ch.sprite.interruptMotion();
-                ch.move( pos );
-                ch.sprite.place( pos );
-                ch.sprite.alpha( 0 );
-                int target = ch.pos;
-                int oppositeAdjacent = target + (target - pos);
-                Ballistica trajectory = new Ballistica(target, oppositeAdjacent, Ballistica.MAGIC_BOLT);
-                WandOfBlastWave.throwChar(ch, trajectory, 2, false, false, this);
-
-                ch.sprite.parent.add( new AlphaTweener( ch.sprite, 1, 0.4f ) );
-            } catch (Exception e) {
-                //
+        for (Mob mob : Dungeon.level.mobs.toArray(new Mob[0])) {
+            if (mob.alignment == Char.Alignment.ENEMY && mob.isAlive() && mob.pos >= 0 && Dungeon.level.heroFOV[mob.pos]) {
+                mobs.add(mob);
+                mobpos.add(mob.pos);
             }
+        }
+    }
 
+    public void appear(Char ch, int pos) {
+        if (ch.invisible != 0 || ch.sprite == null) {
+            return;
+        }
+
+        int fromPos = ch.pos;
+        try {
+            ch.sprite.interruptMotion();
+            ch.move(pos);
+            ch.sprite.place(pos);
+            ch.sprite.alpha(0);
+
+            int oppositeAdjacent = pos + (pos - fromPos);
+            Ballistica trajectory = new Ballistica(
+                    pos, oppositeAdjacent, Ballistica.MAGIC_BOLT);
+            WandOfBlastWave.throwChar(
+                    ch, trajectory, 2, false, false, this);
+
+            if (ch.sprite.parent != null) {
+                ch.sprite.parent.add(
+                        new AlphaTweener(ch.sprite, 1, 0.4f));
+            }
+        } catch (Exception e) {
+                //
         }
 
     }

@@ -201,15 +201,8 @@ public class AscensionChallenge extends Buff {
 			return;
 		}
 
-		boolean found = false;
-		for (Class<?extends Mob> cls : modifiers.keySet()){
-			if (cls.isAssignableFrom(enemy.getClass())){
-				found = true;
-				break;
-			}
-		}
-		if (!found) return;
-
+		// 孤城/返程中的自定义 Mob（古墓、1 区、2 区等）同样受飞升诅咒影响，
+		// 击杀它们也应削减诅咒；只需排除被 AscensionBuffBlocker 标记（未强化）的敌人。
 		float oldStacks = chal.stacks;
 		if (enemy instanceof Ghoul || enemy instanceof RipperDemon){
 			chal.stacks -= 0.5f;
@@ -305,6 +298,8 @@ public class AscensionChallenge extends Buff {
 		} else {
 			if (Dungeon.depth == 1){
 				GLog.n(Messages.get(this, "almost"));
+				// 到达第 1 层后水晶之心的诅咒解除
+				Buff.detach(hero, AscensionChallenge.class);
 			} else if (stacks >= 8f){
 				GLog.n(Messages.get(this, "damage"));
 			} else if (stacks >= 6f){

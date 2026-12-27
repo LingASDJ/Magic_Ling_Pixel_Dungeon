@@ -27,7 +27,7 @@ public class Vampire extends Mob {
 
         HP = HT = 110;
         baseSpeed = 2f;
-        defenseSkill = Random.NormalIntRange(25,40);
+        defenseSkill = 36;
         EXP = 15;
         maxLvl = 35;
 
@@ -41,7 +41,7 @@ public class Vampire extends Mob {
 
     @Override
     public int attackSkill(Char target) {
-        return 40;
+        return 29;
     }
 
     @Override

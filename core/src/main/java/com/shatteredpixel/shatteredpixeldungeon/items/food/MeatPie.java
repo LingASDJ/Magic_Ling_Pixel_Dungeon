@@ -53,22 +53,34 @@ public class MeatPie extends Food {
 		if (Dungeon.isChallenged(Challenges.EXSG)) {
 			Buff.prolong(hero, Haste.class, 8f);
 
-			int region = Math.min(Statistics.deepestFloor / 5, foodLimit.length - 1);
-			// Can we get more STR from food?
-			if (Statistics.GetFoodLing < foodLimit[region]) {
-				// Random chance
-				if (Random.Float() > 0.25f + hero.STR / 50f) {
-					Statistics.GetFoodLing++;
-					hero.STR++;
-					hero.sprite.showStatus(CharSprite.POSITIVE, Messages.get(this, "eat_msg_1"));
-					GLog.p(Messages.get(this, "eat_msg_2"));
+			// Boss 层不属于任何“大层”的计数区间，只提供基础加成（急速/饱食），
+			// 避免在第 5 层 Boss 处提前进入下一区而多获得一轮力量。
+			if (Dungeon.bossLevel()) {
+				GLog.w(Messages.get(this, "eat_msg_4"));
+			} else {
+				int region = region();
+				// Can we get more STR from food?
+				if (Statistics.GetFoodLing < foodLimit[region]) {
+					// Random chance
+					if (Random.Float() > 0.25f + hero.STR / 50f) {
+						Statistics.GetFoodLing++;
+						hero.STR++;
+						hero.sprite.showStatus(CharSprite.POSITIVE, Messages.get(this, "eat_msg_1"));
+						GLog.p(Messages.get(this, "eat_msg_2"));
+					}
+				} else { // You reached the limit of STR from food.
+					GLog.w(Messages.get(this, "eat_msg_3", Statistics.GetFoodLing));
 				}
-			} else { // You reached the limit of STR from food.
-				GLog.w(Messages.get(this, "eat_msg_3", Statistics.GetFoodLing));
 			}
 		}
 		super.satisfy(hero);
 		Buff.affect(hero, WellFed.class).reset();
+	}
+
+	// 大层按 1-5、6-10、11-15、16-20、21-25 划分。
+	// 旧实现使用 deepestFloor / 5，会让第 5 层 Boss 落进第二区（上限 2）。
+	private static int region() {
+		return Math.min(Math.max(0, (Statistics.deepestFloor - 1) / 5), foodLimit.length - 1);
 	}
 
 	@Override
@@ -129,7 +141,7 @@ public class MeatPie extends Food {
 	public String desc() {
 		if (Dungeon.isChallenged(EXSG) && Dungeon.hero != null) {
 			Hero hero = Dungeon.hero;
-			int region = Math.min(Statistics.deepestFloor / 5, foodLimit.length - 1);
+			int region = region();
 			int maxStr = foodLimit[region];
 			int currentStr = Statistics.GetFoodLing;
 

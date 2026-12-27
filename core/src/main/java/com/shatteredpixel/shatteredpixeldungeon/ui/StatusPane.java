@@ -45,6 +45,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.Actor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Hunger;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LockedFloor;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.status.NightorDay;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.effects.CircleArc;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
 import com.shatteredpixel.shatteredpixeldungeon.levels.UnlessEndFlowerLevel;
@@ -398,7 +399,7 @@ public class StatusPane extends Component {
 			lanterfirevae.y= 142.0f;
 			lanterfirevae.visible = false;
 
-			buffs.setPos( x + 34, y + 13 );
+			buffs.setPos( x + 34, y + (hero.heroClass == HeroClass.SPELLSWORD ? 18 : 13) );
 
 			busy.x = x + 1;
 			busy.y = y + 33;
@@ -590,16 +591,11 @@ public class StatusPane extends Component {
 			lanterText.visible = false;
 		}
 
-		if (ClassPage() && Dungeon.depth == 0) {
+		if (ClassPage()) {
 			page.setPos(0, 40);
 			pageb.setPos(0, 1000);
 			bossselect.setPos(0, 52);
 			holidayselect.setPos(0, 78);
-		} else if(Dungeon.depth != 0 ){
-			page.setPos(0, 1000);
-			pageb.setPos(0, 1000);
-			bossselect.setPos(0, 1000);
-			holidayselect.setPos(0,1000);
 		} else {
 			page.setPos(0, 1000);
 			pageb.setPos(0, 40);

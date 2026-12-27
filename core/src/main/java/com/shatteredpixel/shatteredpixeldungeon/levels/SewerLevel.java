@@ -38,6 +38,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.extra.PinkFox;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.zero.Gudazi;
 import com.shatteredpixel.shatteredpixeldungeon.items.Amulet;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass;
+import com.shatteredpixel.shatteredpixeldungeon.items.quest.ChrisGiftItem;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfUpgrade;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfAnmy;
 import com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition;
@@ -230,7 +231,7 @@ public class SewerLevel extends RegularLevel {
 				}
 			});
 		} else if(transition.type == LevelTransition.Type.SURFACE) {
-			if (hero.belongings.getItem(Amulet.class) == null) {
+			if (hero.belongings.getItem(Amulet.class) == null && hero.belongings.getItem(ChrisGiftItem.class) == null) {
 				Game.runOnRenderThread(new Callback() {
 					@Override
 					public void call() {
@@ -238,18 +239,33 @@ public class SewerLevel extends RegularLevel {
 					}
 				});
             } else {
-				TimekeepersHourglass.timeFreeze timeFreeze = Dungeon.hero.buff(TimekeepersHourglass.timeFreeze.class);
-				if (timeFreeze != null) timeFreeze.disarmPresses();
-				Swiftthistle.TimeBubble timeBubble = Dungeon.hero.buff(Swiftthistle.TimeBubble.class);
-				if (timeBubble != null) timeBubble.disarmPresses();
-				InterlevelScene.mode = InterlevelScene.Mode.ASCEND;
-				InterlevelScene.curTransition = new LevelTransition();
-				InterlevelScene.curTransition.destDepth = depth-1;
-				InterlevelScene.curTransition.destType = LevelTransition.Type.REGULAR_EXIT;
-				InterlevelScene.curTransition.destBranch = 0;
-				InterlevelScene.curTransition.type = LevelTransition.Type.REGULAR_EXIT;
-				InterlevelScene.curTransition.centerCell = -1;
-				Game.switchScene(InterlevelScene.class);
+				if(hero.belongings.getItem(ChrisGiftItem.class) != null && hero.belongings.getItem(Amulet.class) == null){
+					TimekeepersHourglass.timeFreeze timeFreeze = Dungeon.hero.buff(TimekeepersHourglass.timeFreeze.class);
+					if (timeFreeze != null) timeFreeze.disarmPresses();
+					Swiftthistle.TimeBubble timeBubble = Dungeon.hero.buff(Swiftthistle.TimeBubble.class);
+					if (timeBubble != null) timeBubble.disarmPresses();
+					InterlevelScene.mode = InterlevelScene.Mode.DESCEND;
+					InterlevelScene.curTransition = new LevelTransition();
+					InterlevelScene.curTransition.destDepth = depth;
+					InterlevelScene.curTransition.destType = LevelTransition.Type.BRANCH_ENTRANCE;
+					InterlevelScene.curTransition.destBranch = 3;
+					InterlevelScene.curTransition.type = LevelTransition.Type.BRANCH_ENTRANCE;
+					InterlevelScene.curTransition.centerCell = -1;
+					Game.switchScene(InterlevelScene.class);
+				} else {
+					TimekeepersHourglass.timeFreeze timeFreeze = Dungeon.hero.buff(TimekeepersHourglass.timeFreeze.class);
+					if (timeFreeze != null) timeFreeze.disarmPresses();
+					Swiftthistle.TimeBubble timeBubble = Dungeon.hero.buff(Swiftthistle.TimeBubble.class);
+					if (timeBubble != null) timeBubble.disarmPresses();
+					InterlevelScene.mode = InterlevelScene.Mode.ASCEND;
+					InterlevelScene.curTransition = new LevelTransition();
+					InterlevelScene.curTransition.destDepth = depth-1;
+					InterlevelScene.curTransition.destType = LevelTransition.Type.REGULAR_EXIT;
+					InterlevelScene.curTransition.destBranch = 0;
+					InterlevelScene.curTransition.type = LevelTransition.Type.REGULAR_EXIT;
+					InterlevelScene.curTransition.centerCell = -1;
+					Game.switchScene(InterlevelScene.class);
+				}
             }
             return false;
         } else {

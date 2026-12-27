@@ -2,6 +2,7 @@ package com.shatteredpixel.shatteredpixeldungeon.levels.traps.tomb;
 
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChampionEnemy;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.MobSpawner;
@@ -25,6 +26,13 @@ public class MobSpawnTrap extends Trap {
 
     @Override
     public void activate() {
+
+        // 先清空本层敌人，再召唤新的一批（静默移除，不发经验/掉落/统计）
+        for (Mob mob : Dungeon.level.mobs.toArray(new Mob[0])) {
+            if (mob.alignment == Char.Alignment.ENEMY) {
+                mob.mpRemoveMirror();
+            }
+        }
 
         ArrayList<Class<? extends Mob>> mobPool = MobSpawner.getMobRotation(Dungeon.depth);
 

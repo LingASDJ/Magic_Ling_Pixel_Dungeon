@@ -3,6 +3,7 @@ package com.shatteredpixel.shatteredpixeldungeon.sprites;
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.QuickSlot;
+import com.shatteredpixel.shatteredpixeldungeon.SPDSettings;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroClass;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
@@ -130,6 +131,18 @@ public final class HeroSkins {
          */
         private boolean spiritBowFx;
 
+        /**
+         * 是否启用雪夜猎礼 SpiritBow 箭矢的雪夜拖尾（松绿金雪）。
+         * 目前由雪夜猎礼（女猎手 6 号皮肤）使用。
+         */
+        private boolean snowTrailFx;
+
+        /**
+         * 是否禁用角色自带的漂浮粒子（Speck.JET）。
+         * 某些皮肤飞行动画本身带动态（如圣诞皮的浮空循环），可关闭以免重复。
+         */
+        private boolean disableLevitationFx;
+
         // ---- 自定义 sprite 纹理与帧布局（供 MirrorSprite/PrismaticSprite 等克隆体使用） ----
         /** 游戏内精灵纹理路径；null 表示用默认职业 spritesheet */
         public final String texturePath;
@@ -231,6 +244,38 @@ public final class HeroSkins {
             return spiritBowFx;
         }
 
+        /** 该皮肤是否启用雪夜猎礼 SpiritBow 拖尾。 */
+        public boolean hasSnowTrailFx() {
+            return snowTrailFx;
+        }
+
+        /**
+         * 链式开启雪夜猎礼 SpiritBow 拖尾：箭矢射出后带上松绿金雪的雪夜光迹。
+         * 目前由雪夜猎礼使用。
+         *
+         * @return 当前配置，便于继续链式调用。
+         */
+        public SkinDef snowTrailFx() {
+            this.snowTrailFx = true;
+            return this;
+        }
+
+        /**
+         * 链式关闭角色自带的漂浮粒子（Speck.JET）。
+         * 适用于飞行动画自带动态的皮肤，例如圣诞皮。
+         *
+         * @return 当前配置，便于继续链式调用。
+         */
+        public SkinDef disableLevitationFx() {
+            this.disableLevitationFx = true;
+            return this;
+        }
+
+        /** 该皮肤是否仍然显示角色自带的漂浮粒子（默认显示）。 */
+        public boolean hasLevitationFx() {
+            return !disableLevitationFx;
+        }
+
         /** 注册大立绘 + 特殊 sprite + 头像的完整构造器。 */
         public static SkinDef full(String path, int w, int h,
                                    Supplier<HeroSprite> spriteFactory,
@@ -302,6 +347,111 @@ public final class HeroSkins {
         if (hero == null) return false;
         SkinDef def = get(hero.heroClass, hero.skinIndex());
         return def != null && def.hasSpiritBowFx();
+    }
+
+    /**
+     * 该英雄当前皮肤是否启用雪夜猎礼 SpiritBow 拖尾（箭矢松绿金雪光迹）。
+     *
+     * @param hero 目标英雄；null 返回 false。
+     * @return 启用返回 true。
+     */
+    public static boolean hasSnowTrailFx(Hero hero) {
+        if (hero == null) return false;
+        SkinDef def = get(hero.heroClass, hero.skinIndex());
+        return def != null && def.hasSnowTrailFx();
+    }
+
+    // ===================== 双形态模式（仅女猎手的双形态皮肤） =====================
+
+    /** 模式 1：按快捷栏里有没有 SpiritBow 决定形态（默认）。 */
+    public static final int FORM_MODE_BOW = 0;
+    /** 模式 2：近战用无弓帧、远程用持弓帧，其余动作用“常驻”形态。 */
+    public static final int FORM_MODE_COMBAT = 1;
+    /** 模式 3：每个动作由玩家自行指定用无弓帧还是持弓帧。 */
+    public static final int FORM_MODE_CUSTOM = 2;
+
+    public static final int ACTION_IDLE = 0;
+    public static final int ACTION_RUN = 1;
+    public static final int ACTION_ATTACK = 2;
+    public static final int ACTION_OPERATE = 3;
+    public static final int ACTION_FLY = 4;
+    public static final int ACTION_READ = 5;
+    public static final int ACTION_COUNT = 6;
+
+    private static final String KEY_FORM_MODE = "skin_form_mode";
+    private static final String KEY_FORM_REST = "skin_form_rest";
+    private static final String KEY_FORM_CUSTOM = "skin_form_custom";
+
+    /**
+     * 该皮肤是否支持三种形态模式。
+     * 目前只有女猎手的双形态皮肤（群星契约、雪夜猎礼）支持，其它角色/皮肤不提供三模式设置。
+     */
+    public static boolean supportsFormModes(HeroClass cls, int skinIndex) {
+        if (cls != HeroClass.HUNTRESS) return false;
+        SkinDef def = get(cls, skinIndex);
+        return def != null && def.hasAltForm();
+    }
+
+    public static int formMode() {
+        return SPDSettings.getInt(KEY_FORM_MODE, FORM_MODE_BOW);
+    }
+
+    public static void formMode(int mode) {
+        SPDSettings.put(KEY_FORM_MODE, Math.max(0, Math.min(2, mode)));
+    }
+
+    /** 模式 2 的常驻形态：true = 持弓，false = 无弓。 */
+    public static boolean formRest() {
+        return SPDSettings.getInt(KEY_FORM_REST, 0) != 0;
+    }
+
+    public static void formRest(boolean value) {
+        SPDSettings.put(KEY_FORM_REST, value ? 1 : 0);
+    }
+
+    /** 模式 3：某一动作是否指定为持弓形态。 */
+    public static boolean customForm(int action) {
+        return (SPDSettings.getInt(KEY_FORM_CUSTOM, 0) & (1 << action)) != 0;
+    }
+
+    public static void customForm(int action, boolean value) {
+        int mask = SPDSettings.getInt(KEY_FORM_CUSTOM, 0);
+        mask = value ? (mask | (1 << action)) : (mask & ~(1 << action));
+        SPDSettings.put(KEY_FORM_CUSTOM, mask);
+    }
+
+    /**
+     * 按当前形态模式计算某一动作应当使用的形态序号。
+     *
+     * @param hero         目标英雄
+     * @param action       {@link #ACTION_IDLE} 等动作常量
+     * @param attackRanged 本次攻击是否为远程（只在攻击动作、模式 2 下使用）
+     * @return 0 = 默认/无弓，1 = 备用/持弓
+     */
+    public static int formFor(Hero hero, int action, boolean attackRanged) {
+        int mode = formMode();
+        if (mode == FORM_MODE_COMBAT) {
+            if (action == ACTION_ATTACK) {
+                return attackRanged ? 1 : 0;
+            }
+            return formRest() ? 1 : 0;
+        }
+        if (mode == FORM_MODE_CUSTOM) {
+            return customForm(action) ? 1 : 0;
+        }
+        return formIndex(hero);
+    }
+
+    /**
+     * 当前英雄的皮肤是否显示角色自带的漂浮粒子（默认显示）。
+     *
+     * @param hero 目标英雄；null 时按默认皮肤处理，返回 true。
+     * @return 显示返回 true。
+     */
+    public static boolean hasLevitationFx(Hero hero) {
+        if (hero == null) return true;
+        SkinDef def = get(hero.heroClass, hero.skinIndex());
+        return def == null || def.hasLevitationFx();
     }
 
     /**
@@ -391,6 +541,60 @@ public final class HeroSkins {
     }
 
     /**
+     * 界面中头像占用的统一槽位尺寸。默认头像为 12×15，居中放在该槽位内；
+     * 自定义头像等比缩放到槽位内，避免因尺寸差异撑乱布局，也避免压得过小。
+     */
+    public static final float AVATAR_SLOT_SIZE = 16f;
+
+    /** 职业护甲（ClassArmor）在英雄精灵图中的外观 tier。 */
+    public static final int CLASS_ARMOR_TIER = 7;
+
+    /**
+     * 每日挑战 / 每日排行榜使用的英雄头像。
+     *
+     * <p>结算时带有皮肤则优先显示皮肤（自定义立绘或皮肤外观），
+     * 其次显示结算时的护甲外观；两者都没有时回退到职业的 ClassArmor 外观，
+     * 避免出现未穿护甲的光身英雄。</p>
+     *
+     * @param cls       英雄职业；null 时按战士处理。
+     * @param armorTier 结算时的护甲外观 tier；0 表示无数据。
+     * @param skin      结算时的皮肤索引；0 表示默认皮肤。
+     * @return 对应的英雄头像。
+     */
+    public static Image dailyAvatar(HeroClass cls, int armorTier, int skin) {
+        if (cls == null) cls = HeroClass.WARRIOR;
+        if (skin > 0) {
+            Image custom = avatarFor(cls, skin);
+            if (custom != null) return custom;
+            int skinTier = listSkinTier(skin);
+            if (skinTier > 0) return HeroSprite.avatar(cls, skinTier);
+        }
+        if (armorTier > 0) return HeroSprite.avatar(cls, armorTier);
+        return HeroSprite.avatar(cls, CLASS_ARMOR_TIER);
+    }
+
+    /**
+     * 将头像等比缩放到指定尺寸范围内。
+     *
+     * <p>自定义皮肤的小头像原始尺寸各不相同（如 20×22、28×19、26×17），
+     * 而界面布局默认按统一的头像槽位预留空间。所有需要对齐头像占位的界面
+     * 都应先调用本方法，避免自定义头像撑乱标题、名字和行内元素的位置。</p>
+     *
+     * @param avatar 要缩放的头像；null 时直接返回 null。
+     * @param maxW   允许的最大宽度。
+     * @param maxH   允许的最大高度。
+     * @return 传入的同一个 Image，便于链式调用。
+     */
+    public static Image fitAvatar(Image avatar, float maxW, float maxH) {
+        if (avatar == null) return null;
+        float width = avatar.width();
+        float height = avatar.height();
+        if (width <= 0 || height <= 0) return avatar;
+        avatar.scale.set(Math.min(maxW / width, maxH / height));
+        return avatar;
+    }
+
+    /**
      * 联机房间/玩家列表行用的小头像：特殊皮肤优先用注册头像，
      * 普通皮肤按 skinIndex 映射到职业精灵的对应 tier 帧。
      *
@@ -426,6 +630,7 @@ public final class HeroSkins {
             case 3:  return 10;
             case 4:  return 13;
             case 5:  return 14;
+            case 6:  return 15;
             default: return 0;
         }
     }
@@ -552,20 +757,22 @@ public final class HeroSkins {
                 4, 20, 8, 15
         ).form(FormRule.quickslotMissing(SpiritBow.class)).spiritBowFx().titleEffect(TextEffect.GALAXY));
 
-        // 女猎手 5 号皮肤「雪夜猎礼」（作者 chocosuki）：agift 大立绘 + hunter_chris 游戏内精灵
-        register(HeroClass.HUNTRESS, 5, SkinDef.full(
-                "splashes/skin/huntress_agift.png", 80, 112,
-                HunterChrisSprite::new,
+        // 女猎手 6 号皮肤「雪夜猎礼」：xmas 精灵表（26x21，帧 0-48 无弓 / 49-97 持弓）
+        register(HeroClass.HUNTRESS, 6, SkinDef.full(
+                "splashes/skin/huntress_xmas.png", 80, 112,
+                XmasHuntressSprite::new,
                 () -> {
-                    Image img = new Image(Assets.Sprites.HUNTER_CHRIS);
-                    img.frame(0, 0, 18, 18);
+                    Image img = new Image(Assets.Sprites.XMAS);
+                    img.frame(0, 0, 26, 21);
                     return img;
                 },
-                Assets.Sprites.HUNTER_CHRIS, 18, 18,
-                new int[]{0, 0, 0, 1, 0, 0, 1, 1},
-                new int[]{2, 3, 4, 5, 6, 7},
-                new int[]{8, 9, 10, 11, 12, 12},
-                new int[]{13, 14, 15, 0}
-        ));
+                Assets.Sprites.XMAS, 26, 21,
+                new int[]{0, 1, 2, 3, 4, 5, 0, 1, 2, 3, 4, 5, 0, 1, 2, 3, 4, 5, 0, 1, 2, 3, 4, 5,
+                        6, 7, 8, 9, 10, 11, 8, 9, 10, 11, 12},
+                new int[]{13, 14, 15, 16, 17, 18, 19, 20},
+                new int[]{21, 22, 23, 24, 25, 26, 27},
+                new int[]{28, 29, 30, 31, 32, 33, 34},
+                6, 20, 10, 24
+        ).form(FormRule.quickslotHas(SpiritBow.class)).disableLevitationFx().snowTrailFx().titleEffect(TextEffect.FIRE));
     }
 }

@@ -181,38 +181,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.wands.WandOfWarding;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.hightwand.WandOfBlueFuck;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.hightwand.WandOfHightHunderStorm;
 import com.shatteredpixel.shatteredpixeldungeon.items.wands.hightwand.WandOfVenom;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.BloodthirstyThorn;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.BoomSword;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Dagger;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Dairikyan;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.DragonShiled;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.EndingBlade;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.FireFishSword;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.FiveRen;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Gauntlet;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Glaive;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Gloves;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.IceFishSword;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.IceLingSword;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.JunglePoison;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.KingSword;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.LifeTreeSword;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.LockSword;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagicTorch;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MeleeWeapon;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MerchantSword;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Rapier;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.RedBloodMoon;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.SDBSword;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Sai;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Seekingspear;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Shovel;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Spear;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.VoidSword;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.WashCrime;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.WhiteBlastSword;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.WornShortsword;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.*;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.fiveend.BloodDagger;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.fiveend.ElectrifiedFlail;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.fiveend.Lance;
@@ -563,9 +532,10 @@ public class Generator {
 					Gloves.class,
 					Dagger.class,
 					MagesStaff.class,
-					Rapier.class
+					Rapier.class,
+					ImperialExorcism.class
 			};
-			WEP_T1.probs = new float[]{2, 2, 2, 0, 2};
+			WEP_T1.probs = new float[]{2, 2, 2, 0, 2, 0};
 
 			WEP_T2.classes = new Class<?>[]{
 					RitualSword.class,
@@ -861,7 +831,8 @@ public class Generator {
 					0,  // 支援信号套组
 					1,  // 天界画笔
 					0, // 镀金铁锤
-					Statistics.egretDefeated ? 1 : 0 //万魂幡
+					(SPDSettings.isItemUnlock(SoulBanner.class.getSimpleName())
+							|| Statistics.egretDefeated) ? 1 : 0 //万魂幡
 			};
 			ARTIFACT.probs = ARTIFACT.defaultProbs.clone();
 
@@ -1239,6 +1210,8 @@ public class Generator {
 	//enforces uniqueness of artifacts throughout a run.
 	public static Artifact randomArtifact() {
 
+		refreshSoulBannerUnlock();
+
 		Category cat = Category.ARTIFACT;
 
 		if (cat.defaultProbs != null && cat.seed != null){
@@ -1261,6 +1234,34 @@ public class Generator {
 		cat.probs[i]--;
 		return (Artifact) Reflection.newInstance((Class<? extends Artifact>) cat.classes[i]).random();
 
+	}
+
+	private static void refreshSoulBannerUnlock() {
+		String unlockKey = SoulBanner.class.getSimpleName();
+
+		if (SPDSettings.isItemUnlock(unlockKey) || Statistics.egretDefeated) {
+			if (!SPDSettings.isItemUnlock(unlockKey)) {
+				SPDSettings.unlockItem(unlockKey);
+			}
+			unlockArtifact(SoulBanner.class);
+		}
+	}
+
+	public static void unlockArtifact(Class<? extends Artifact> artifactClass) {
+		Category cat = Category.ARTIFACT;
+		if (cat.classes == null || cat.defaultProbs == null || cat.probs == null) {
+			return;
+		}
+
+		for (int i = 0; i < cat.classes.length; i++) {
+			if (cat.classes[i] == artifactClass && cat.defaultProbs[i] <= 0f) {
+				cat.defaultProbs[i] = 1f;
+				if (cat.probs[i] <= 0f) {
+					cat.probs[i] = 1f;
+				}
+				return;
+			}
+		}
 	}
 
 	public static Prop randomProp() {

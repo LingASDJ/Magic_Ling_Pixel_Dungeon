@@ -11,8 +11,9 @@ import com.shatteredpixel.shatteredpixeldungeon.services.daily.DailyImpl;
 import com.shatteredpixel.shatteredpixeldungeon.services.daily.DailyService;
 import com.shatteredpixel.shatteredpixeldungeon.services.daily.DailyUtils;
 import com.shatteredpixel.shatteredpixeldungeon.services.daily.LeaderboardData;
-import com.shatteredpixel.shatteredpixeldungeon.sprites.HeroSprite;
+import com.shatteredpixel.shatteredpixeldungeon.sprites.HeroSkins;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Button;
+import com.shatteredpixel.shatteredpixeldungeon.ui.IconButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Icons;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RenderedTextBlock;
 import com.shatteredpixel.shatteredpixeldungeon.ui.Window;
@@ -42,7 +43,7 @@ public class WndLeaderboardEntry extends Window {
             // WndRanking's StatsTab queries CollectRankings; initialize it like
             // RankingsScene does before opening a record.
             CollectRankings.INSTANCE.load();
-            ShatteredPixelDungeon.scene().addToFront(new WndRanking(rec));
+            ShatteredPixelDungeon.scene().addToFront(new WndRanking(rec, entry));
             return true;
         } catch (Throwable t) {
             return false;
@@ -142,11 +143,17 @@ public class WndLeaderboardEntry extends Window {
         Bundle data;
         Bundle stats;
         boolean reconstructBadges;
+        int resolvedSkin = entry.skin;
+        int resolvedArmorTier = entry.armorTier;
         try {
             data = Bundle.fromString(entry.gameData);
             if (data == null || data.isNull()) return null;
             Bundle hero = data.getBundle("hero");
             if (hero == null || hero.isNull() || !hero.contains("class")) return null;
+
+            // 旧服务端没有返回皮肤/护甲字段时，从结算快照中还原最终外观
+            resolvedSkin = resolveSkin(entry, hero);
+            resolvedArmorTier = resolveArmorTier(entry, hero);
 
             // The detail window title uses hero.name(); use the same multiplayer
             // name shown in the leaderboard row.
@@ -188,7 +195,8 @@ public class WndLeaderboardEntry extends Window {
         // must show exactly the same number as the list.
         rec.authoritativeScore = entry.score;
         rec.heroClass = entry.heroClass == null ? HeroClass.WARRIOR : entry.heroClass;
-        rec.armorTier = entry.armorTier;
+        rec.armorTier = resolvedArmorTier;
+        rec.skin = resolvedSkin;
         rec.herolevel = entry.heroLevel;
         rec.depth = entry.depth;
         rec.daily = true;
@@ -207,23 +215,43 @@ public class WndLeaderboardEntry extends Window {
         float pos = MARGIN;
 
         // Selected hero avatar at the top-left, player name to its right.
-        Image avatar = HeroSprite.avatar(entry.heroClass, entry.armorTier);
+        Bundle hero = heroBundle(entry);
+        Image avatar = HeroSkins.dailyAvatar(entry.heroClass,
+                resolveArmorTier(entry, hero), resolveSkin(entry, hero));
+        HeroSkins.fitAvatar(avatar, HeroSkins.AVATAR_SLOT_SIZE, HeroSkins.AVATAR_SLOT_SIZE);
         avatar.x = MARGIN;
         avatar.y = pos;
         add(avatar);
 
+        // 右上角举报按钮
+        IconButton reportBtn = new IconButton(Icons.get(Icons.WARNING)) {
+            @Override
+            protected void onClick() {
+                super.onClick();
+                WndReportPlayer.open(entry);
+            }
+
+            @Override
+            public String hoverText() {
+                return Messages.get(WndLeaderboardEntry.class, "report");
+            }
+        };
+        reportBtn.setRect(WIDTH - MARGIN - 16, MARGIN, 16, 16);
+        add(reportBtn);
+
         float textX = MARGIN + avatar.width() + 4;
+        float contentRight = WIDTH - MARGIN - 18;
         RenderedTextBlock name = PixelScene.renderTextBlock(
                 entry.playerName == null ? "" : entry.playerName, 9);
         name.hardlight(TITLE_COLOR);
-        name.maxWidth((int) Math.max(1, WIDTH - textX - MARGIN));
+        name.maxWidth((int) Math.max(1, contentRight - textX));
         name.setPos(textX, pos);
         add(name);
 
         float headerBottom = Math.max(avatar.y + avatar.height(), name.bottom());
         if (entry.playerId != null && !entry.playerId.isEmpty()) {
             final String playerId = entry.playerId;
-            final int uuidWidth = (int) Math.max(1, WIDTH - textX - MARGIN);
+            final int uuidWidth = (int) Math.max(1, contentRight - textX);
             final RenderedTextBlock uuid = PixelScene.renderTextBlock(
                     Messages.get(this, "uuid") + ": " + playerId + " "
                             + Messages.get(this, "uuid_copy_hint"), 6);
@@ -259,6 +287,69 @@ public class WndLeaderboardEntry extends Window {
         pos = addRow("won", Messages.get(this, entry.won ? "yes" : "no"), pos);
 
         resize(WIDTH, (int) Math.ceil(pos) + MARGIN);
+    }
+
+    /** 解析结算快照中的英雄 Bundle；没有快照时返回 null。 */
+    private static Bundle heroBundle(LeaderboardData.Entry entry) {
+        if (entry == null || entry.gameData == null || entry.gameData.isEmpty()) return null;
+        try {
+            Bundle data = Bundle.fromString(entry.gameData);
+            if (data == null || data.isNull()) return null;
+            return data.getBundle("hero");
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    /** 结算皮肤：优先接口字段，其次从结算快照的 hero.skin 读取。 */
+    private static int resolveSkin(LeaderboardData.Entry entry, Bundle hero) {
+        if (entry != null && entry.skin > 0) return entry.skin;
+        if (hero != null && !hero.isNull() && hero.contains("skin")) {
+            return Math.max(0, hero.getInt("skin"));
+        }
+        return 0;
+    }
+
+    /** 结算护甲外观：优先接口字段，其次从结算快照读取；无数据返回 0。 */
+    private static int resolveArmorTier(LeaderboardData.Entry entry, Bundle hero) {
+        if (entry != null && entry.armorTier > 0) return entry.armorTier;
+        return armorTierFromHero(hero);
+    }
+
+    /** 从英雄快照的装备中解析护甲外观 tier；ClassArmor 固定为 7。 */
+    private static int armorTierFromHero(Bundle hero) {
+        if (hero == null || hero.isNull()) return 0;
+
+        if (hero.contains("tier")) {
+            int tier = hero.getInt("tier");
+            if (tier > 0) return tier;
+        }
+
+        Bundle belongings = hero.getBundle("belongings");
+        Bundle armor = (belongings != null && !belongings.isNull())
+                ? belongings.getBundle("armor") : null;
+        if (armor == null || armor.isNull()) {
+            armor = hero.getBundle("armor"); // 兼容旧格式
+        }
+        if (armor == null || armor.isNull()) return 0;
+
+        // ClassArmor 存档时会写入 armortier，英雄外观统一使用 ClassArmor tier
+        if (armor.contains("armortier")) return HeroSkins.CLASS_ARMOR_TIER;
+
+        String className = armor.getString("__className");
+        if (className == null) return 0;
+        int dot = className.lastIndexOf('.');
+        String simple = dot >= 0 ? className.substring(dot + 1) : className;
+        switch (simple) {
+            case "ClothArmor": return 1;
+            case "LeatherArmor": return 2;
+            case "MailArmor": return 3;
+            case "ScaleArmor": return 4;
+            case "PlateArmor": return 5;
+            case "LamellarArmor": return 6;
+            case "AncityArmor": return 8;
+            default: return 0;
+        }
     }
 
     private float addRow(String key, String value, float y) {

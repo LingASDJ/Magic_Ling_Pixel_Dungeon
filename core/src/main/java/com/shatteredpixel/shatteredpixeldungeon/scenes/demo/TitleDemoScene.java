@@ -106,6 +106,7 @@ import com.shatteredpixel.shatteredpixeldungeon.windows.WndBag;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndHardNotification;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndMessage;
 import com.shatteredpixel.shatteredpixeldungeon.windows.WndSettings;
+import com.watabou.glwrap.Blending;
 import com.watabou.input.KeyEvent;
 import com.watabou.input.PointerEvent;
 import com.watabou.noosa.BitmapText;
@@ -2379,7 +2380,23 @@ public class TitleDemoScene extends GameScene {
 		title.x = (w - title.width()) / 2f;
 		title.y = 12;
 
-
+		Image signs = new Image( BannerSprites.get( BannerSprites.Type.PIXEL_DUNGEON_SIGNS ) ) {
+			private float time = 0;
+			@Override
+			public void update() {
+				super.update();
+				am = Math.max(0f, (float)Math.sin(time += Game.elapsed));
+				if (time >= 1.5f * Math.PI) time = 0;
+			}
+			@Override
+			public void draw() {
+				Blending.setLightMode();
+				super.draw();
+				Blending.setNormalMode();
+			}
+		};
+		signs.x = title.x + (title.width() - signs.width()) / 2f;
+		signs.y = title.y;
 
 		// 左右两把剑：和 TitleScene 一样的旋转入场动画
 		BannerSprites.Type swordType = BannerSprites.Type.SWORD;
@@ -2430,8 +2447,10 @@ public class TitleDemoScene extends GameScene {
 		swordRight.center(title.center());
 		titleBanner.add(swordRight);
 
-		// 剑在标题背后，标题压在最上层
 		titleBanner.add(title);
+		titleBanner.add(signs);
+		// 剑在标题背后，标题压在最上层
+
 
 		Flare flare = new Flare(7, 128) {
 			private float time1 = 0;

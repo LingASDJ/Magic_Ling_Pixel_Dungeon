@@ -47,6 +47,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.blobs.Blob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AscensionChallenge;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChampionEnemy;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.DailyTracker;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ClearBleesdGoodBuff.BlessAnmy;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ClearBleesdGoodBuff.BlessGoRead;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ClearBleesdGoodBuff.BlessGoodSTR;
@@ -122,6 +123,7 @@ import com.shatteredpixel.shatteredpixeldungeon.levels.nosync.SkyGooBossLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.Room;
 import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.special.SpecialRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.spical.GalaxyKeyBossLevel;
+import com.shatteredpixel.shatteredpixeldungeon.levels.tomb.AbyssBzmdrBossLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.tomb.PalePalaceBossLevel;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.CursingTrap;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap;
@@ -131,6 +133,7 @@ import com.shatteredpixel.shatteredpixeldungeon.plants.Plant;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.demo.TitleDemoScene;
 import com.shatteredpixel.shatteredpixeldungeon.services.daily.DailyUtils;
 import com.shatteredpixel.shatteredpixeldungeon.services.multiplayer.MultiplayerImpl;
+import com.shatteredpixel.shatteredpixeldungeon.services.news.News;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.CharSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.DiscardedItemSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.HeroSkins;
@@ -158,6 +161,7 @@ import com.shatteredpixel.shatteredpixeldungeon.ui.InventoryPane;
 import com.shatteredpixel.shatteredpixeldungeon.ui.LootIndicator;
 import com.shatteredpixel.shatteredpixeldungeon.ui.ManaPane;
 import com.shatteredpixel.shatteredpixeldungeon.ui.MenuPane;
+import com.shatteredpixel.shatteredpixeldungeon.ui.NewsTicker;
 import com.shatteredpixel.shatteredpixeldungeon.ui.QuickSlotButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.ResumeIndicator;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RightClickMenu;
@@ -1131,9 +1135,24 @@ public class GameScene extends PixelScene {
 		if (scene != null) scene.effects.add( effect );
 	}
 
+	/** 判断特效是否仍属于当前 GameScene 的特效层（用于退出重进/场景重建后恢复常驻特效）。 */
+	public static boolean isEffectInCurrentScene( Visual effect ) {
+		return scene != null && effect != null && effect.parent == scene.effects;
+	}
+
 	/** 把自定义的 Group（例如持续粒子发射器）挂到特效层，随场景一起销毁 */
 	public static void effectGroup( Group effect ) {
 		if (scene != null) scene.effects.add( effect );
+	}
+
+	/** 把自定义的 Group 挂到迷雾之上的特效层，用于需要跨未探索区域显示的特效 */
+	public static void effectGroupOverFog( Group effect ) {
+		if (scene != null) scene.overFogEffects.add( effect );
+	}
+
+	/** 把视觉特效挂到地面层（角色与物品之下），用于脚下的影子、法阵之类 */
+	public static void effectOnFloor( Visual effect ) {
+		if (scene != null) scene.floorEmitters.add( effect );
 	}
 
 	public static void effectOverFog( Visual effect ) {
@@ -1229,11 +1248,11 @@ public class GameScene extends PixelScene {
 	public static void updateMap() {
 		// 切屏/生成新关卡期间 Dungeon.level 可能已被清空，此时更新地图会空指针
 		if (scene != null && Dungeon.level != null) {
-			scene.tiles.updateMap();
-			scene.visualGrid.updateMap();
-			scene.terrainFeatures.updateMap();
-			scene.raisedTerrain.updateMap();
-			scene.walls.updateMap();
+			if (scene.tiles != null) scene.tiles.updateMap();
+			if (scene.visualGrid != null) scene.visualGrid.updateMap();
+			if (scene.terrainFeatures != null) scene.terrainFeatures.updateMap();
+			if (scene.raisedTerrain != null) scene.raisedTerrain.updateMap();
+			if (scene.walls != null) scene.walls.updateMap();
 			updateFog();
 		}
 	}
@@ -1241,11 +1260,11 @@ public class GameScene extends PixelScene {
 	public static void updateMap( int cell ) {
 		// 切屏/生成新关卡期间 Dungeon.level 可能已被清空，此时更新地图会空指针
 		if (scene != null && Dungeon.level != null) {
-			scene.tiles.updateMapCell( cell );
-			scene.visualGrid.updateMapCell( cell );
-			scene.terrainFeatures.updateMapCell( cell );
-			scene.raisedTerrain.updateMapCell( cell );
-			scene.walls.updateMapCell( cell );
+			if (scene.tiles != null) scene.tiles.updateMapCell( cell );
+			if (scene.visualGrid != null) scene.visualGrid.updateMapCell( cell );
+			if (scene.terrainFeatures != null) scene.terrainFeatures.updateMapCell( cell );
+			if (scene.raisedTerrain != null) scene.raisedTerrain.updateMapCell( cell );
+			if (scene.walls != null) scene.walls.updateMapCell( cell );
 			//update adjacent cells too
 			updateFog( cell, 1 );
 		}
@@ -1515,6 +1534,9 @@ public class GameScene extends PixelScene {
 			return;
 		}
 
+		// 每日挑战：确保实时追踪 buff 已挂载（读档/换层后也能恢复）
+		DailyTracker.ensure(Dungeon.hero);
+
 		//全新音乐系统 2025.4.21
 		if(Dungeon.level.locked){
 if (!demoMode) Dungeon.level.playBossMusic();
@@ -1674,9 +1696,6 @@ if (!demoMode) Dungeon.level.playLevelMusic();
 
 		for (Mob mob : Dungeon.level.mobs) {
 			addMobSprite( mob );
-			if (Statistics.amuletObtained) {
-				mob.beckon( Dungeon.hero.pos );
-			}
 		}
 
 		raisedTerrain = new RaisedTerrainTilemap();
@@ -1697,6 +1716,11 @@ if (!demoMode) Dungeon.level.playLevelMusic();
 
 		add( emitters );
 		add( effects );
+
+		// 退出重进/读档重建场景时，恢复BZMDR战后紫色传送门特效
+		if (Dungeon.level instanceof AbyssBzmdrBossLevel) {
+			((AbyssBzmdrBossLevel) Dungeon.level).ensurePortalFxForScene();
+		}
 
 		gases = new Group();
 		add( gases );
@@ -1740,11 +1764,16 @@ if (!demoMode) Dungeon.level.playLevelMusic();
 
 		manaPane = new ManaPane();
 		manaPane.camera = uiCamera;
-		//放在屏幕左侧线圈出的竖直区域里，垂直居中
-		float paneRegionTop = PixelScene.uiCamera.height * 0.30f;
-		float paneRegionHeight = PixelScene.uiCamera.height * 0.29f;
-		manaPane.setPos(0, PixelScene.align(
-				paneRegionTop + (paneRegionHeight - ManaPane.PANE_H) / (Dungeon.depth == 0 ? 0.85f : 2f)) );
+		if (SPDSettings.interfaceSize() > 0) {
+			// 大界面（底部状态栏）里饥饿条下方没有空位，保留屏幕左侧的位置
+			float paneRegionTop = PixelScene.uiCamera.height * 0.30f;
+			float paneRegionHeight = PixelScene.uiCamera.height * 0.29f;
+			manaPane.setPos(0, PixelScene.align(
+					paneRegionTop + (paneRegionHeight - ManaPane.PANE_H) / (Dungeon.depth == 0 ? 0.85f : 2f)) );
+		} else {
+			// 小界面：面板已顺时针旋转 90° 成水平，放在饥饿条(hg)下方，魔力条与饥饿条左对齐
+			manaPane.setPos(30f - ManaPane.BAR_X, 8f + 4f);
+		}
 		add(manaPane);
 
 		boss = new BossHealthBar();
@@ -1814,6 +1843,17 @@ if (!demoMode) Dungeon.level.playLevelMusic();
 		}
 
 		layoutTags();
+
+		// 获得护身符后怪物会主动追击。必须等地形/墙体/光雾与 UI 全部创建完成后再 beckon，
+		// 否则 Boss 的 notice()->seal()->GameScene.updateMap() 会在 raisedTerrain 等尚未初始化时
+		// 触发空指针（返程进入 BZMDR 层、或读档回到已激活 Boss 的楼层时尤其容易遇到）。
+		if (Statistics.amuletObtained) {
+			for (Mob mob : Dungeon.level.mobs) {
+				if (mob != null && mob.isAlive()) {
+					mob.beckon( Dungeon.hero.pos );
+				}
+			}
+		}
 
 		switch (InterlevelScene.mode) {
 			case RESURRECT:
@@ -2247,6 +2287,16 @@ if (!demoMode) Dungeon.level.playLevelMusic();
 		if (!invVisible) toggleInvPane();
 		fadeIn();
 
+		// runNews：实时轮询并在屏幕 1/4 处横向轮播（主菜单演示场景不显示）
+		if (!demoMode && News.supportsNews()) {
+			if (SPDSettings.news()) {
+				News.checkForNews();
+			}
+			NewsTicker ticker = new NewsTicker();
+			ticker.camera = uiCamera;
+			add(ticker);
+		}
+
 		//re-show WndResurrect if needed
 		// 观战中不要弹死亡界面（否则每次观战层重建都会盖住画面）。
 		if (!demoMode && !Dungeon.hero.isAlive() && !Mp.get().isSpectating()){
@@ -2267,6 +2317,12 @@ if (!demoMode) Dungeon.level.playLevelMusic();
 				//（祭坛流程下“观战”按钮可进入观战，退出后回到这里）。
 				gameOver();
 			}
+		}
+
+		// 墨菲斯 Boss 层：场景与 UI 全部就绪后自动播放梦魇开场
+		// （梦雾 → 古堡苏醒/群眼与血月 → 巨眼睁开/梦神降临 → 梦醒；无需玩家先移动，已开战存档会自动跳过）
+		if (Dungeon.level instanceof MorpheusBossLevel) {
+			((MorpheusBossLevel) Dungeon.level).ensureIntroForScene();
 		}
 
 	}
@@ -2379,7 +2435,17 @@ if (!demoMode) level.playLevelMusic();
 
 
 	public static void bossSlain() {
+		bossSlain(true);
+	}
+
+	/** 不显示 BossSlain 结束标题/音效，只做必要战后清理（BZMDR 使用）。 */
+	public static void bossSlainQuiet() {
+		bossSlain(false);
+	}
+
+	private static void bossSlain(boolean showTitle) {
 		if (Dungeon.hero.isAlive()) {
+			if (showTitle) {
 			Banner bossSlain = new Banner( BannerSprites.get( BannerSprites.Type.BOSS_SLAIN ) );
 			bossSlain.show( 0xFFFFFF, 0.3f, 5f );
 			scene.showBanner( bossSlain );
@@ -2509,6 +2575,8 @@ if (!demoMode) level.playLevelMusic();
 			}
 			//Boss死亡后的处理Logo,不在Switch中就是默认的Logo。
 
+			}
+			if (!showTitle) Statistics.GetFoodLing = 0;
 			if(lanterfireactive && Dungeon.branch == 0 && Dungeon.bossLevel() || Dungeon.branch == 6 || Statistics.bossRushMode && Dungeon.sbbossLevel()){
 				cure( Dungeon.hero );
 			}
@@ -2528,7 +2596,7 @@ if (!demoMode) level.playLevelMusic();
 
 			Statistics.soulsSpawn = false;
 
-			Sample.INSTANCE.play( Assets.Sounds.BOSS );
+			if (showTitle) Sample.INSTANCE.play( Assets.Sounds.BOSS );
 
 			//金蝶重置
 			if(Statistics.RandMode){

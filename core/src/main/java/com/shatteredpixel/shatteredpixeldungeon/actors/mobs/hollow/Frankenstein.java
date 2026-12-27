@@ -32,7 +32,7 @@ public class Frankenstein extends Mob {
         baseSpeed = 1.2f;
         HP = HT = 100;
         EXP = 15;
-        defenseSkill = Random.NormalIntRange(20,40);
+        defenseSkill = 28;
         maxLvl = 34;
         properties.add(Char.Property.HOLLOW);
     }
@@ -141,7 +141,7 @@ public class Frankenstein extends Mob {
 
     @Override
     public int attackSkill(Char target) {
-        return 35; // Fixed attack skill
+        return 32; // Fixed attack skill
     }
 
     @Override

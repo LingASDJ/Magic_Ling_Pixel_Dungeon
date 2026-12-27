@@ -36,7 +36,6 @@ import static com.shatteredpixel.shatteredpixeldungeon.Statistics.seedCustom;
 import static com.shatteredpixel.shatteredpixeldungeon.Statistics.youNoItem;
 import static com.shatteredpixel.shatteredpixeldungeon.Statistics.zeroItemLevel;
 import static com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent.FIEND_CHOKE;
-import static com.shatteredpixel.shatteredpixeldungeon.actors.hero.spellsoword.OverlimitForm.magicDamageMultiplier;
 import static com.shatteredpixel.shatteredpixeldungeon.levels.RegularLevel.holiday;
 import static java.lang.Math.min;
 
@@ -95,7 +94,6 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ElementalBuff.Damag
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ElementalBuff.Immunities.ScaryImmunitiesBuff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.FlavourBuff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Foresight;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.FrostBite;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.FrostImbueEX;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.GreaterHaste;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.HalomethaneBurning;
@@ -132,6 +130,9 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.PropBuff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Recharging;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Regeneration;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.RoseShiled;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.AnkhGrace;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.bosses.tumulus.BZMDR;
+import com.shatteredpixel.shatteredpixeldungeon.effects.BzmdrRoseShatterFx;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Slow;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Smashed;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.SnipersMark;
@@ -149,7 +150,15 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.duelist.Ch
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.duelist.ElementalStrike;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.huntress.NaturesPower;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.abilities.warrior.Endure;
-import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spellsoword.*;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spellsoword.ArcaneSwordSaintUltimate;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spellsoword.KineticCharge;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spellsoword.MagicPower;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spellsoword.OverlimitFocus;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spellsoword.OverlimitForm;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spellsoword.SwordInsight;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spellsoword.SwordMoves;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spellsoword.SwordParry;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.spellsoword.SwordWill;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.BloodBat;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.DM100;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.MagicGirlDead;
@@ -171,6 +180,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Shopkeeper;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.zero.WhiteLingLand;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.zero.fiveyears.BzmdrNewYears;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.zero.normal.DogDogMusic;
+import com.shatteredpixel.shatteredpixeldungeon.custom.buffs.AbsoluteBlindness;
 import com.shatteredpixel.shatteredpixeldungeon.custom.buffs.ZeroDefense;
 import com.shatteredpixel.shatteredpixeldungeon.custom.ch.GameTracker;
 import com.shatteredpixel.shatteredpixeldungeon.custom.testmode.CustomPlayer;
@@ -283,10 +293,10 @@ import com.shatteredpixel.shatteredpixeldungeon.items.weapon.SpiritBow;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Crossbow;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.EndingBlade;
+import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.ImperialExorcism;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagesStaff;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.MagicTorch;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.RedBloodMoon;
-import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.ImperialExorcism;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.RoundShield;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Sai;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.melee.Scimitar;
@@ -427,6 +437,9 @@ public class Hero extends Char {
 	public LinkedHashMap<Talent, Talent> metamorphedTalents = new LinkedHashMap<>();
 
 	public int attackSkill = 10;
+
+	/** 上一次攻击是否为远程（供双形态皮肤的“近战/远程”形态模式读取）。 */
+	public volatile boolean lastAttackRanged = false;
 	private int defenseSkill = 5;
 
 	public boolean ready = false;
@@ -597,6 +610,9 @@ public class Hero extends Char {
 	 */
 	public static Object lastDeathCause = null;
 
+	/** 是否已经走过 Hero.reallyDie 的完整死亡结算（掉落/GameOver/删档），防止失败兜底重复执行。 */
+	public boolean deathFinalized = false;
+
 	public Hero() {
 		super();
 
@@ -607,9 +623,12 @@ public class Hero extends Char {
 
 		visibleEnemies = new ArrayList<>();
 		lastDeathCause = null;
+		deathFinalized = false;
 	}
 
 	public static void reallyDie( Object cause ) {
+
+		if (hero != null) hero.deathFinalized = true;
 
 		int length = level.length();
 		int[] map = level.map;
@@ -1017,6 +1036,8 @@ public class Hero extends Char {
 		//temporarily set the hero's weapon to the missile weapon being used
 		//TODO improve this!
 		belongings.thrownWeapon = wep;
+		// 远程射击一律按远程处理（部分投射物可能不经过 attackingWeapon 判定）
+		lastAttackRanged = true;
 		boolean hit = attack( enemy );
 		Invisibility.dispel();
 		belongings.thrownWeapon = null;
@@ -1646,6 +1667,10 @@ public class Hero extends Char {
 	}
 
 	public boolean canAttack(Char enemy){
+		return canAttack(enemy, false);
+	}
+
+	public boolean canAttack(Char enemy, boolean ignoreBlockers){
 		if (enemy == null || pos == enemy.pos || !Actor.chars().contains(enemy)) {
 			return false;
 		}
@@ -1664,7 +1689,7 @@ public class Hero extends Char {
 		KindOfWeapon wep = hero.belongings.attackingWeapon();
 
 		if (wep != null){
-			return wep.canReach(this, enemy.pos);
+			return wep.canReach(this, enemy.pos, ignoreBlockers);
 		} else {
 			return false;
 		}
@@ -1960,22 +1985,7 @@ public class Hero extends Char {
 			immunities.remove(HellBurning.class);
 		}
 
-		// 灵触延伸+1：超魔武装期间视野+2
-		int spiritVision = 0;
-		if (subClass == HeroSubClass.OVERLIMIT_MAGIC_WARRIOR
-				&& buff(OverlimitForm.class) != null
-				&& pointsInTalent(Talent.SPIRIT_TOUCH) >= 1){
-			spiritVision = 2;
-			viewDistance = level.viewDistance + spiritVision;
-		}
-
-		BzmdrNewYears.BzmdrGift bzmdrGift = hero.belongings.getItem(BzmdrNewYears.BzmdrGift.class);
-		if(bzmdrGift != null && buff(LighS.class) == null){
-			viewDistance = level.viewDistance + Statistics.BzmdrCJHeroViewDistance + spiritVision;
-		} else if (buff(LighS.class) != null){
-			viewDistance = level.viewDistance + Statistics.BzmdrCJHeroViewDistance + LighS.DISTANCE + spiritVision;
-		}
-
+		refreshViewDistance();
 		MageHand.MageHandControl m = hero.belongings.getItem(MageHand.MageHandControl.class);
 		if(m != null){
 			for (Mob mob : level.mobs.toArray(new Mob[0])) {
@@ -2915,6 +2925,10 @@ public class Hero extends Char {
 				Buff.affect(this, Barrier.class).setShield(3);
 				Buff.affect(this, Talent.AggressiveBarrierCooldown.class, 50f);
 			}
+			// 在攻击动画开始前更新“本次是否远程”，供双形态皮肤的形态模式使用
+			KindOfWeapon attackWep = belongings == null ? null : belongings.attackingWeapon();
+			lastAttackRanged = attackWep instanceof SpiritBow || attackWep instanceof MissileWeapon
+					|| (belongings != null && belongings.weapon() instanceof SpiritBow);
 			sprite.attack( enemy.pos );
 			Mp.get().onLocalHeroAttackAnim(enemy.pos);
 
@@ -2969,10 +2983,11 @@ public class Hero extends Char {
 		}
 
 		KindOfWeapon wep;
+		KindOfWeapon attackWeapon = belongings.attackingWeapon();
 		if (RingOfForce.fightingUnarmed(this) && !RingOfForce.unarmedGetsWeaponEnchantment(this)){
 			wep = null;
 		} else {
-			wep = belongings.attackingWeapon();
+			wep = attackWeapon;
 			if(buff(MagicPower.MagicPowerIceMagic.class) != null){
 				// 冰澪附魔：35% 概率施加 5 回合冻伤
 				if (Random.Float() < 0.35f) {
@@ -2982,8 +2997,8 @@ public class Hero extends Char {
 		}
 
 		// 剑意：近战攻击会消耗全部剑意（伤害加成已在 damageRoll 中结算）
-		if (subClass == HeroSubClass.ARCANE_SWORD_SAINT && wep != null
-				&& !(wep instanceof MissileWeapon)) {
+		if (subClass == HeroSubClass.ARCANE_SWORD_SAINT
+				&& !(attackWeapon instanceof MissileWeapon)) {
 			SwordWill will = buff(SwordWill.class);
 			if (will != null && will.getWill() > 0) {
 				float spent = will.spendAll();
@@ -3070,6 +3085,8 @@ public class Hero extends Char {
 		// 武器可以声明本次攻击无视目标护甲的点数
 		int armorIgnore = 0;
 		KindOfWeapon wep = belongings == null ? null : belongings.attackingWeapon();
+		// 记录本次攻击是近战还是远程，供双形态皮肤的形态模式使用
+		lastAttackRanged = wep instanceof SpiritBow || wep instanceof MissileWeapon;
 		if (wep instanceof Weapon) {
 			armorIgnore = ((Weapon) wep).armorIgnore( enemy, type );
 		}
@@ -3083,6 +3100,7 @@ public class Hero extends Char {
 			type = DamageType.MAGIC;
 		}
 		KindOfWeapon attackingWith = belongings == null ? null : belongings.attackingWeapon();
+		lastAttackRanged = attackingWith instanceof SpiritBow || attackingWith instanceof MissileWeapon;
 		boolean applyMagicMeleeBonus = hasTalent(Talent.MAGICDAMAGE_MELEE) && !(attackingWith instanceof MissileWeapon);
 		boolean hit = super.attack(enemy, dmgMulti, dmgBonus, accMulti, type,armorIgnore);
 
@@ -3171,6 +3189,57 @@ public class Hero extends Char {
 
 		return super.defenseProc( enemy, damage );
 	}
+	// 识破
+	public boolean triggerSwordInsight(Char attacker) {
+		if (buff(SwordInsight.class) == null) {
+			return false;
+		}
+
+		Buff.detach(this, SwordInsight.class);
+
+		boolean ultimate = buff(ArcaneSwordSaintUltimate.class) != null;
+		int stop = ultimate
+				? SwordMoves.INSIGHT_ULT_STOP_DURATION
+				: SwordMoves.INSIGHT_STOP_DURATION;
+
+		Buff.affect(this, Swiftthistle.TimeBubble.class).reset(stop);
+		// 识破成功奖励剑意
+		Buff.affect(this, SwordWill.class).addWill(SwordMoves.INSIGHT_SUCCESS_WILL_GAIN);
+		if (sprite != null) {
+			sprite.showStatus(0xA0E8FF, Messages.get(SwordMoves.class, "insight_will_gain",
+					SwordMoves.INSIGHT_SUCCESS_WILL_GAIN));
+		}
+		GLog.i(Messages.get(this, "insight_dodge"));
+		SwordMoves.fxInsightTrigger(this, ultimate, attacker);
+		return true;
+	}
+	// 振刀
+	public boolean triggerSwordParry(Char enemy, DamageType type) {
+		SwordParry parry = buff(SwordParry.class);
+
+		if (parry == null || enemy == null || enemy == this || !isAlive()) {
+			return false;
+		}
+		boolean ultimate = buff(ArcaneSwordSaintUltimate.class) != null;
+		boolean adjacent = Dungeon.level.adjacent(enemy.pos, pos);
+		boolean melee = enemy != this && ((type == DamageType.PHYSICAL && (adjacent || enemy instanceof Mob)) || (type == null && adjacent));
+		if (!ultimate && !melee) {
+			return false;
+		}
+
+		int counter = Random.NormalIntRange(STR, STR * 2);
+		if (ultimate) {
+			counter *= SwordMoves.PARRY_ULT_DAMAGE_MULT;
+		}
+		SwordMoves.fxParryCounter(this, enemy, ultimate);
+		enemy.damage(counter, this, DamageType.PHYSICAL);
+		if (!ultimate) {
+			Buff.affect(enemy, Paralysis.class, SwordMoves.PARRY_PARALYSIS_DURATION);
+		} else if (!melee) {
+			Buff.affect(enemy, Vertigo.class, SwordMoves.PARRY_ULT_HEX_DURATION);
+		}
+		return true;
+	}
 
 	@Override
 	public void damage( int dmg, Object src ) {
@@ -3193,19 +3262,6 @@ public class Hero extends Char {
 				|| (type == null && src instanceof Bleeding))) {
 			return;
 		}
-		//识破与振刀
-		if (dmg > 0 && src instanceof Char && src != this
-				&& buff(SwordInsight.class) != null) {
-			Buff.detach(this, SwordInsight.class);
-
-			int stop = buff(ArcaneSwordSaintUltimate.class) != null
-					? SwordMoves.INSIGHT_ULT_STOP_DURATION
-					: SwordMoves.INSIGHT_STOP_DURATION;
-
-			Buff.affect(this, Swiftthistle.TimeBubble.class).reset(stop);
-			GLog.i(Messages.get(this, "insight_dodge"));
-			return;
-		}
 
 		SwordParry parry = buff(SwordParry.class);
 		if (parry != null) {
@@ -3221,6 +3277,7 @@ public class Hero extends Char {
 					int counter = Random.NormalIntRange(STR, STR * 2);
 					if (ultimate) counter *= SwordMoves.PARRY_ULT_DAMAGE_MULT;
 
+					SwordMoves.fxParryCounter(this, enemy, ultimate);
 					enemy.damage(counter, this, DamageType.PHYSICAL);
 					if (!ultimate) {
 						Buff.affect(enemy, Paralysis.class, SwordMoves.PARRY_PARALYSIS_DURATION);
@@ -3415,6 +3472,13 @@ public class Hero extends Char {
 		// 掩护会完全抵消本次伤害，必须在 super.damage() 前拦截。
 		if (dmg > 0 && MageHand.coverHero(this, src)) {
 			return;
+		}
+
+		// BZMDR：玫瑰卷轴的护盾会被直接斩碎（着色器）；随后伤害照常结算（BZMDR 穿透无敌）
+		if (src instanceof BZMDR && buff(RoseShiled.class) != null) {
+			Buff.detach(this, RoseShiled.class);
+			final int shatterCell = pos;
+			Game.runOnRenderThread(() -> BzmdrRoseShatterFx.play(shatterCell));
 		}
 
 		super.damage( dmg, src , type);
@@ -4392,6 +4456,9 @@ public class Hero extends Char {
 		// 优先级：不朽花环 > 创世神之心 > 祝福十字架。
 		Ankh ankh = null;
 
+		// BZMDR：不朽花环借用外来者的力量在这里无效
+		BZMDR.nullifyHeroWreath(this);
+
 		UnlessFlower unlessFlower = hero.belongings.getItem(UnlessFlower.class);
 
 		if(unlessFlower != null){
@@ -4419,7 +4486,6 @@ public class Hero extends Char {
 			reallyDie( cause );
 			return;
 		}
-
 
 
 		for (Mob mob : Dungeon.level.mobs.toArray(new Mob[0])) {
@@ -4479,6 +4545,9 @@ public class Hero extends Char {
 
 		// ============== 十字章复活逻辑（顺序不变：MIME → 祝福 → 普通） ==============
 		else if (ankh != null) {
+			if (!ankh.isBlessed() && !(ankh instanceof UnlessFlower) && !(ankh instanceof MIME.GOLD_FIVE)) {
+				BZMDR.onHeroUnblessedAnkh(this);
+			}
 			interrupt();
 			resting = false;
 
@@ -4508,6 +4577,8 @@ public class Hero extends Char {
 				this.HP = HT / 4;
 				PotionOfHealing.cure(this);
 				Buff.prolong(this, Invulnerability.class, Invulnerability.DURATION);
+				// 祝福十字架的短暂保护：BZMDR 同一轮连斩/多段伤害不能立刻把刚复活的英雄再次击杀
+				Buff.prolong(this, AnkhGrace.class, 1f);
 				SpellSprite.show(this, SpellSprite.ANKH);
 				GameScene.flash(0x80FFFF40);
 				Sample.INSTANCE.play(Assets.Sounds.TELEPORT);
@@ -4876,6 +4947,11 @@ public class Hero extends Char {
 
 	@Override
 	public boolean isInvulnerable(Class effect) {
+		// BZMDR 穿无敌：其攻击/技能无视玩家的无敌与玫瑰结界（玫瑰结界在受伤时直接斩碎）；
+		// 唯一例外是祝福十字架复活后的短暂 AnkhGrace，避免刚复活就被同轮连斩再次击杀。
+		if (effect == BZMDR.class) {
+			return buff(AnkhGrace.class) != null;
+		}
 		return super.isInvulnerable(effect) || buff(Invulnerability.class) != null || buff(Invulnerability.GodDied.class) != null || buff(RoseShiled.class) != null || this.buff(RoseShiled.class) != null;
 	}
 
@@ -5187,5 +5263,44 @@ public class Hero extends Char {
 
 	public interface Doom {
 		void onDeath();
+	}
+	//修复提灯与点了灵触延伸的超魔武装的视野冲突
+	public void refreshViewDistance() {
+		if (level == null || buff(AbsoluteBlindness.class) != null) {
+			return;
+		}
+
+		int distance = level.viewDistance;
+
+		int lightDistance = 0;
+		if (buff(Light.class) != null) {
+			lightDistance = Math.max(lightDistance, Light.DISTANCE);
+		}
+		if (buff(LighS.class) != null) {
+			lightDistance = Math.max(lightDistance, LighS.DISTANCE);
+		}
+		if (buff(MagicTorch.MagicLight.class) != null) {
+			lightDistance = Math.max(
+					lightDistance, MagicTorch.MagicLight.DISTANCE);
+		}
+		distance = Math.max(distance, lightDistance);
+
+		// 灵触延伸+1：超魔武装期间视野+2
+		if (subClass == HeroSubClass.OVERLIMIT_MAGIC_WARRIOR
+				&& buff(OverlimitForm.class) != null
+				&& pointsInTalent(Talent.SPIRIT_TOUCH) >= 1) {
+			distance += 2;
+		}
+
+		if (belongings.getItem(BzmdrNewYears.BzmdrGift.class) != null
+				|| buff(LighS.class) != null) {
+			distance += Statistics.BzmdrCJHeroViewDistance;
+		}
+
+		if (CelestialBrush.isEquippedAndCursed()) {
+			distance--;
+		}
+
+		viewDistance = Math.max(0, distance);
 	}
 }

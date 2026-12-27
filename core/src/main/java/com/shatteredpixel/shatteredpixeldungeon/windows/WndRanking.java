@@ -28,6 +28,7 @@ import com.badlogic.gdx.utils.Clipboard;
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Badges;
 import com.shatteredpixel.shatteredpixeldungeon.Challenges;
+import com.shatteredpixel.shatteredpixeldungeon.Chrome;
 import com.shatteredpixel.shatteredpixeldungeon.Conducts;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.QuickSlot;
@@ -40,11 +41,13 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
 import com.shatteredpixel.shatteredpixeldungeon.custom.CollectRankings;
 import com.shatteredpixel.shatteredpixeldungeon.custom.messages.M;
+import com.shatteredpixel.shatteredpixeldungeon.custom.utils.NetIcons;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.trinkets.Trinket;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Level;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.PixelScene;
+import com.shatteredpixel.shatteredpixeldungeon.services.daily.LeaderboardData;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.HeroSkins;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.HeroSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ItemSprite;
@@ -59,6 +62,7 @@ import com.shatteredpixel.shatteredpixeldungeon.ui.ItemSlot;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RedButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RenderedTextBlock;
 import com.shatteredpixel.shatteredpixeldungeon.ui.ScrollPane;
+import com.shatteredpixel.shatteredpixeldungeon.ui.StyledButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.TalentButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.TalentsPane;
 import com.shatteredpixel.shatteredpixeldungeon.utils.DungeonSeed;
@@ -89,6 +93,10 @@ public class WndRanking extends WndTabbed {
 
     private String gameID;
     private Rankings.Record record;
+    /** 从每日/周排行榜打开时保留原始条目，用于右上角举报。 */
+    private LeaderboardData.Entry reportEntry;
+    /** 举报按钮只在第一个选项卡（统计）显示。 */
+    private StyledButton reportButton;
     Clipboard clipboard;
 
     // 查看他人记录时，原版排行榜详情会把 Dungeon/Statistics/Badges.local
@@ -160,8 +168,13 @@ public class WndRanking extends WndTabbed {
     }
 
     public WndRanking(final Rankings.Record rec) {
+        this(rec, null);
+    }
+
+    public WndRanking(final Rankings.Record rec, LeaderboardData.Entry reportEntry) {
 
         super();
+        this.reportEntry = reportEntry;
         contentHeight = HEIGHT + uuidRowExtraHeight(rec.playerId);
         resize(WIDTH, contentHeight);
         clipboard = Gdx.app.getClipboard();
@@ -304,6 +317,41 @@ public class WndRanking extends WndTabbed {
             StatsTab tab = new StatsTab();
             add(tab);
         }
+
+        addReportButton();
+    }
+
+    /** 每日/周排行榜详情右上角的举报按钮。 */
+    private void addReportButton() {
+        if (reportEntry == null) return;
+        reportButton = new StyledButton(Chrome.Type.WINDOW,Messages.get(WndLeaderboardEntry.class, "report", 5)) {
+            @Override
+            protected void onClick() {
+                super.onClick();
+                WndReportPlayer.open(reportEntry);
+            }
+
+            @Override
+            public String hoverText() {
+                return Messages.get(WndLeaderboardEntry.class, "report");
+            }
+        };
+        reportButton.icon(NetIcons.get(NetIcons.ALERT));
+        reportButton.setRect(WIDTH - 36, 0, 40, 20);
+        add(reportButton);
+        updateReportButtonVisibility();
+    }
+
+    @Override
+    public void select(Tab tab) {
+        super.select(tab);
+        updateReportButtonVisibility();
+    }
+
+    private void updateReportButtonVisibility() {
+        if (reportButton == null) return;
+        boolean firstTab = tabs.isEmpty() || selected == null || tabs.indexOf(selected) == 0;
+        reportButton.visible = reportButton.active = firstTab;
     }
 
     private class RankingTab extends IconTab {
@@ -324,6 +372,21 @@ public class WndRanking extends WndTabbed {
         }
     }
 
+    /** 当前记录的英雄头像；每日记录按最终皮肤/护甲解析，并为缺失数据回退到 ClassArmor。 */
+    private Image recordAvatar() {
+        Image avatar;
+        if (record.daily) {
+            avatar = HeroSkins.dailyAvatar(record.heroClass, record.armorTier, record.skin);
+        } else {
+            avatar = HeroSkins.avatarFor(record.heroClass, record.skin);
+            if (avatar == null) {
+                avatar = HeroSprite.avatar(record.heroClass, record.armorTier);
+            }
+        }
+        HeroSkins.fitAvatar(avatar, HeroSkins.AVATAR_SLOT_SIZE, HeroSkins.AVATAR_SLOT_SIZE);
+        return avatar;
+    }
+
     private class StatsTab extends Group {
 
         private int GAP = 4;
@@ -333,13 +396,7 @@ public class WndRanking extends WndTabbed {
 
             String name = Dungeon.hero == null ? "" : Dungeon.hero.className();
             IconTitle title = new IconTitle();
-            Image customAvatar =
-                    com.shatteredpixel.shatteredpixeldungeon.sprites.HeroSkins.avatarFor(
-                            record.heroClass, record.skin);
-            title.icon(
-                    customAvatar != null
-                            ? customAvatar
-                            : HeroSprite.avatar(record.heroClass, record.armorTier));
+            title.icon(recordAvatar());
             if (Dungeon.hero == null) {
                 // 对局数据无法还原时显示错误占位，避免用 null hero 崩溃
                 title.label(Messages.get(WndRanking.class, "error"));
@@ -357,7 +414,7 @@ public class WndRanking extends WndTabbed {
             }
 
             title.color(16777028);
-            title.setRect(0.0F, 0.0F, 115.0F, 0.0F);
+            title.setRect(0.0F, 0.0F, WIDTH - (reportEntry != null ? 18 : 0), 0.0F);
             add(title);
             float pos = title.bottom() + GAP;
 
@@ -854,14 +911,10 @@ public class WndRanking extends WndTabbed {
             camera = WndRanking.this.camera;
 
             IconTitle title = new IconTitle();
-            Image customAvatar = HeroSkins.avatarFor(record.heroClass, record.skin);
-            title.icon(
-                    customAvatar != null
-                            ? customAvatar
-                            : HeroSprite.avatar(record.heroClass, record.armorTier));
+            title.icon(recordAvatar());
             title.label(
                     Messages.get(WndChallenges.class, "titlerank", Challenges.activeChallenges()));
-            title.setRect(WIDTH / 6f, 0, WIDTH, 0);
+            title.setRect(WIDTH / 6f, 0, WIDTH - (reportEntry != null ? 18 : 0), 0);
             add(title);
 
             WndRKChallenges wc =
