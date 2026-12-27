@@ -21,6 +21,7 @@
 
 package com.shatteredpixel.shatteredpixeldungeon;
 
+import com.badlogic.gdx.Gdx;
 import com.shatteredpixel.shatteredpixeldungeon.custom.seedfinder.SeedFindLogScene;
 import com.shatteredpixel.shatteredpixeldungeon.custom.utils.Constants;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Languages;
@@ -739,6 +740,20 @@ public class SPDSettings extends GameSettings {
 
 	public static boolean windowMaximized(){
 		return getBoolean( KEY_WINDOW_MAXIMIZED, false );
+	}
+
+	// 垂直同步（桌面端）：开启后渲染与显示器刷新率同步，减少画面撕裂与细节像素抖动；可在 设置 → 显示设置 中开关
+	public static final String KEY_VSYNC = "vsync";
+
+	public static void vsync( boolean value ){
+		put( KEY_VSYNC, value );
+		if (DeviceCompat.isDesktop() && Gdx.graphics != null){
+			Gdx.graphics.setVSync( value );
+		}
+	}
+
+	public static boolean vsync(){
+		return getBoolean( KEY_VSYNC, true );
 	}
 
 	public static void ClassUI(boolean value) {
