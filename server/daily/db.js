@@ -26,6 +26,13 @@ const ENTRY_COLUMNS_BASE = `
 const REPLAY_ENTRY_COLUMNS = ENTRY_COLUMNS_BASE;
 const ENTRY_COLUMNS = ENTRY_COLUMNS_BASE + ', daily_replay';
 
+// 行为追查默认只展示这些关键节点；旧版逐回合的 turn/action/damage 需要显式查看。
+const TRACK_KEY_TYPES = [
+  'run_start', 'session_resume', 'depth_change', 'checkpoint',
+  'item_use', 'pickup', 'drop', 'throw', 'run_end', 'session_end'
+];
+const TRACK_KEY_SQL = TRACK_KEY_TYPES.map(t => `'${t}'`).join(',');
+
 function weeklyCachePut(weekStart, value) {
   weeklyCache.delete(weekStart);
   weeklyCache.set(weekStart, value);
@@ -1261,8 +1268,11 @@ function getTrackSessions(playerId, date, replay, limit = 50) {
   const id = normalizePlayerId(playerId);
   if (!id) return [];
   let sql = `SELECT session_id, date, replay, COUNT(*) AS events,
+                    SUM(CASE WHEN type IN (${TRACK_KEY_SQL}) THEN 1 ELSE 0 END) AS key_events,
+                    MAX(CASE WHEN type = 'run_end' THEN 1 ELSE 0 END) AS has_run_end,
                     MIN(seq) AS first_seq, MAX(seq) AS last_seq,
-                    MIN(client_time) AS started_at, MAX(client_time) AS last_at
+                    MIN(client_time) AS started_at, MAX(client_time) AS last_at,
+                    MAX(depth) AS max_depth
              FROM track_events WHERE player_id = ?`;
   const params = [id];
   if (date) {
@@ -1286,6 +1296,9 @@ function getTrackSessions(playerId, date, replay, limit = 50) {
       date: row.date,
       replay: row.replay === 1,
       events: row.events,
+      keyEvents: Number(row.key_events) || 0,
+      runEnded: row.has_run_end === 1,
+      maxDepth: row.max_depth == null ? null : Number(row.max_depth),
       firstSeq: row.first_seq,
       lastSeq: row.last_seq,
       startedAt: row.started_at,
@@ -1296,15 +1309,20 @@ function getTrackSessions(playerId, date, replay, limit = 50) {
   return sessions;
 }
 
-/** 读取一个追踪会话的全部事件（按 seq 升序）。 */
-function getTrackEvents(sessionId, limit = 20000) {
+/**
+ * 读取一个追踪会话的事件（按 seq 升序）。
+ * compact=true 时只返回关键节点，过滤旧版逐回合 turn/action/damage。
+ */
+function getTrackEvents(sessionId, limit = 20000, compact = false) {
   const sid = String(sessionId == null ? '' : sessionId).trim();
   if (!sid) return [];
   const cap = Math.max(1, Math.min(100000, Number(limit) || 20000));
-  const stmt = db.prepare(`
+  let sql = `
     SELECT id, player_id, date, replay, session_id, seq, client_time, turn, depth, type, data
-    FROM track_events WHERE session_id = ? ORDER BY seq ASC LIMIT ?
-  `);
+    FROM track_events WHERE session_id = ?`;
+  if (compact) sql += ` AND type IN (${TRACK_KEY_SQL})`;
+  sql += ' ORDER BY seq ASC LIMIT ?';
+  const stmt = db.prepare(sql);
   stmt.bind([sid, cap]);
   const events = [];
   while (stmt.step()) {
@@ -1359,5 +1377,6 @@ module.exports = {
   findPlayerRecords,
   appendTrackEvents,
   getTrackSessions,
-  getTrackEvents
+  getTrackEvents,
+  TRACK_KEY_TYPES
 };

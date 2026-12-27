@@ -169,6 +169,53 @@ function waitForServer() {
     });
     assert.notStrictEqual(r.body.code, 1003, 'unban lifts the submit block');
 
+    // 关键行为追查：默认过滤旧版逐回合详细事件，并返回关键事件统计。
+    const trackSession = 'track-admin-route-session';
+    r = await request('POST', '/track', {
+      playerId: 'uuid-route-1', date: '2026-12-05', replay: false, sessionId: trackSession,
+      events: [
+        { seq: 1, type: 'run_start', time: 1000, turn: 0, depth: 1,
+          data: { heroClass: 'WARRIOR' } },
+        { seq: 2, type: 'turn', time: 2000, turn: 10, depth: 1, data: { hp: 10 } },
+        { seq: 3, type: 'action', time: 3000, turn: 11, depth: 1,
+          data: { action: 'Move' } },
+        { seq: 4, type: 'checkpoint', time: 4000, turn: 100, depth: 2,
+          data: { hp: 8 } },
+        { seq: 5, type: 'damage', time: 5000, turn: 101, depth: 2,
+          data: { damage: 3 } },
+        { seq: 6, type: 'item_use', time: 6000, turn: 102, depth: 2,
+          data: { item: { name: '治疗药水' } } },
+        { seq: 7, type: 'run_end', time: 7000, turn: 120, depth: 2,
+          data: { won: false } }
+      ]
+    });
+    assert.strictEqual(r.body.code, 0, 'track upload succeeds');
+
+    r = await request('GET',
+        '/admin/tracks?uuid=uuid-route-1&date=2026-12-05&replay=0', null, TOKEN);
+    assert.strictEqual(r.body.code, 0);
+    const trackSessionMeta = r.body.data.sessions.find(
+        (s) => s.sessionId === trackSession);
+    assert.ok(trackSessionMeta, 'track session is listed');
+    assert.strictEqual(trackSessionMeta.events, 7, 'all events counted');
+    assert.strictEqual(trackSessionMeta.keyEvents, 4, 'only key events counted');
+    assert.strictEqual(trackSessionMeta.runEnded, true, 'run_end marks session ended');
+    assert.strictEqual(trackSessionMeta.maxDepth, 2, 'max depth summarized');
+
+    r = await request('GET', '/admin/track?sessionId=' +
+        encodeURIComponent(trackSession), null, TOKEN);
+    assert.strictEqual(r.body.code, 0);
+    assert.strictEqual(r.body.data.compact, true, 'admin track defaults to compact');
+    assert.deepStrictEqual(r.body.data.events.map((e) => e.type),
+        ['run_start', 'checkpoint', 'item_use', 'run_end'],
+        'compact view hides legacy turn/action/damage');
+
+    r = await request('GET', '/admin/track?sessionId=' +
+        encodeURIComponent(trackSession) + '&detail=1', null, TOKEN);
+    assert.strictEqual(r.body.code, 0);
+    assert.strictEqual(r.body.data.compact, false, 'detail mode returns all events');
+    assert.strictEqual(r.body.data.events.length, 7, 'detail view keeps legacy logs');
+
     console.log('test-admin-routes: OK');
   } catch (e) {
     console.error(e);

@@ -267,7 +267,7 @@ PORT=28773 node app.js     # 默认端口 28773，默认 HTTPS
   `"selfReportTest": true`，此时服务端允许举报自己，仅用于测试举报/审核流程。
 - 举报写入 `reports` 表，状态为 `pending`，管理页会显示“某某 UUID 被举报”的提醒。
 
-### 实时追踪
+### 关键行为追踪
 
 `POST /track`（无需令牌）
 
@@ -283,8 +283,9 @@ PORT=28773 node app.js     # 默认端口 28773，默认 HTTPS
 }
 ```
 
-- 客户端每日挑战追踪 buff 会实时上传回合状态、英雄动作、物品使用、拾取/丢弃、
-  伤害、换层与结算等事件；单批最多 200 条、2MB。
+- 客户端每日挑战追踪 buff 只上传关键节点：开局、换层、物品使用、拾取/丢弃/投掷、
+  每 100 回合检查点、恢复/结束会话与结算；不再上传逐回合动作和伤害事件。单批最多 200 条、2MB。
+- 历史数据中的旧版 `turn` / `action` / `damage` 仍保留可查，但管理页默认隐藏。
 - 事件按 `(player_id, date, replay, session_id, seq)` 去重，客户端重试安全。
 
 ### 玩家数据查询
@@ -297,7 +298,8 @@ PORT=28773 node app.js     # 默认端口 28773，默认 HTTPS
 ### 网页
 
 - `/` 或 `/index.html`：中文玩家数据查询页，可查看玩家成绩与结算快照。
-- `/admin.html`：中文管理后台，管理员令牌登录后可查看举报提醒、玩家数据与实时追踪时间线。
+- `/admin.html`：中文管理后台，管理员令牌登录后可查看举报提醒、玩家数据与关键行为追查时间线；
+  追踪面板默认只显示关键事件，可切换查看旧版详细日志和事件原始数据。
   - 举报默认只显示“待核实”卡片，已处理（已核实/已驳回）的卡片默认隐藏，可通过开关显示。
   - 封禁操作会弹出表单，必须填写封禁理由和封禁时间（预设时长 / 永久 / 自定义小时数）。
   - 管理页“封禁名单”以及查询到的封禁玩家卡片都提供“解除封禁”按钮，可直接调用 `/admin/remove` 解禁。
@@ -335,7 +337,7 @@ PORT=28773 node app.js     # 默认端口 28773，默认 HTTPS
 - `GET  /MLPD/api/v1/daily/admin/reports?status=pending|verified|dismissed|all&uuid=...`
 - `POST /MLPD/api/v1/daily/admin/report/resolve` body `{ "id": 1, "status": "verified|dismissed|pending", "note": "..." }`
 - `GET  /MLPD/api/v1/daily/admin/tracks?uuid=...&date=...&replay=0|1`
-- `GET  /MLPD/api/v1/daily/admin/track?sessionId=...`
+- `GET  /MLPD/api/v1/daily/admin/track?sessionId=...[&detail=1]`（默认只返回关键事件；`detail=1` 返回含旧版动作/伤害的完整事件）
 
 UUID 会统一去空格并转小写后保存/查询。
 
@@ -412,5 +414,5 @@ node admin.js check <uuid>
 `meta` 表记录一次性迁移标记（`daily_score_repair_v1` / `daily_score_repair_v2` / `daily_score_repair_v3`）。
 
 `reports` 表保存玩家举报（目标 UUID、举报人、榜单记录、理由、处理状态与备注、时间）。
-`track_events` 表保存每日挑战实时追踪事件，按 `(player_id, date, replay, session_id, seq)`
-唯一索引去重。
+`track_events` 表保存每日挑战关键行为追踪事件（旧版逐回合事件仍兼容保留），按
+`(player_id, date, replay, session_id, seq)` 唯一索引去重。

@@ -29,7 +29,7 @@
       <div class="card auth-card">
         <div class="auth-icon">⌘</div>
         <h2>管理员登录</h2>
-        <p class="lead">登录后可查看玩家举报、玩家数据与每日挑战实时追踪。</p>
+        <p class="lead">登录后可查看玩家举报、玩家数据与每日挑战关键行为追查。</p>
         <form id="loginForm" class="search-row">
           <input id="loginToken" class="field" type="password"
                  placeholder="请输入管理员令牌" autocomplete="off">
@@ -122,11 +122,24 @@
     <section class="card" id="trackPanel">
       <div class="card-head">
         <div class="titles">
-          <h2><span class="section-icon">◉</span>实时追踪记录</h2>
-          <span class="sub">每日挑战期间自动记录回合、行动、物品、伤害等完整事件。</span>
+          <h2><span class="section-icon">◉</span>关键行为追查</h2>
+          <span class="sub">默认只显示开局、换层、物品、结算与每 100 回合检查点；逐回合动作/伤害不再记录。</span>
+        </div>
+        <div class="row track-switches">
+          <label class="switch">
+            <input id="showTrackDetail" type="checkbox">
+            <span class="track"></span>
+            <span>显示旧版详细日志</span>
+          </label>
+          <label class="switch">
+            <input id="showTrackRaw" type="checkbox">
+            <span class="track"></span>
+            <span>显示原始数据</span>
+          </label>
         </div>
       </div>
-      <div id="trackTitle" class="muted">选择一条玩家成绩或举报后查看追踪记录。</div>
+      <div class="track-hint">关键事件用于核查作弊和异常行为。旧版逐回合动作/伤害日志默认收起，需要时可勾选“显示旧版详细日志”。</div>
+      <div id="trackTitle" class="muted">选择一条玩家成绩或举报后查看关键行为追查。</div>
       <div id="trackSessions" style="margin-top:10px;"></div>
       <div id="trackEvents"></div>
       <div id="trackMsg" class="message"></div>
@@ -195,10 +208,22 @@
     5: '板甲', 6: '札甲', 7: '职业护甲', 8: '远古护甲'
   };
   const EVENT_NAMES = {
-    run_start: '开始', session_resume: '恢复会话', session_end: '结束会话',
-    turn: '回合', action: '行动', item_use: '使用物品', pickup: '拾取',
-    drop: '丢弃', throw: '投掷', damage: '伤害', depth_change: '切换楼层',
-    run_end: '结算'
+    run_start: '开局', session_resume: '继续会话', session_end: '会话结束',
+    checkpoint: '检查点', turn: '回合快照（旧版）', action: '行动（旧版）',
+    item_use: '使用物品', pickup: '拾取', drop: '丢弃', throw: '投掷',
+    damage: '伤害（旧版）', depth_change: '切换楼层', run_end: '结算'
+  };
+  const DETAIL_EVENT_TYPES = new Set(['turn', 'action', 'damage']);
+  const ACTION_NAMES = {
+    Move: '移动', PickUp: '拾取', OpenChest: '打开箱子', Buy: '购买',
+    BuyIce: '购买', BuyRush: '购买', Interact: '交互', Unlock: '解锁',
+    LvlTransition: '上下楼', Mine: '挖开障碍', Alchemy: '炼金', Attack: '攻击'
+  };
+  const ITEM_ACTION_NAMES = {
+    USE: '使用', EQUIP: '装备', UNEQUIP: '卸下', DROP: '丢弃', THROW: '投掷',
+    EAT: '食用', DRINK: '饮用', READ: '阅读', ZAP: '施放', LIGHT: '点燃',
+    LIGHTTHROW: '投掷点燃', BREW: '炼金', WEAR: '穿戴', REMOVE: '移除',
+    ACTIVATE: '激活', CHARGE: '充能', APPLY: '使用', CAST: '施放'
   };
   const STATUS_NAMES = { pending: '待核实', verified: '已核实', dismissed: '已驳回' };
 
@@ -208,6 +233,11 @@
   let reportsRequestRunning = false;
   let activeBanReport = null;
   const noteDrafts = {};
+  let currentTrackSessions = [];
+  let currentTrackSessionId = '';
+  let currentTrackEvents = [];
+  let trackDetail = false;
+  let trackRaw = false;
 
   function esc(value) {
     return String(value == null ? '' : value)
@@ -387,7 +417,7 @@
         esc(r.targetPlayerId) + '">查看玩家</button>' +
         '<button class="btn secondary small" data-action="viewTracks" data-uuid="' +
         esc(r.targetPlayerId) + '" data-date="' + esc(r.date) + '" data-replay="' +
-        esc(r.source === 'replay' ? '1' : '0') + '">实时追踪</button>' +
+        esc(r.source === 'replay' ? '1' : '0') + '">行为追查</button>' +
         '<button class="btn ok small" data-action="resolve" data-status="verified" data-id="' +
         esc(r.id) + '">核实通过</button>' +
         '<button class="btn danger small" data-action="ban" data-id="' + esc(r.id) +
@@ -401,7 +431,7 @@
         esc(r.targetPlayerId) + '">查看玩家</button>' +
         '<button class="btn secondary small" data-action="viewTracks" data-uuid="' +
         esc(r.targetPlayerId) + '" data-date="' + esc(r.date) + '" data-replay="' +
-        esc(r.source === 'replay' ? '1' : '0') + '">实时追踪</button>' +
+        esc(r.source === 'replay' ? '1' : '0') + '">行为追查</button>' +
         '<button class="btn secondary small" data-action="reopen" data-id="' + esc(r.id) +
         '">重新打开</button>' +
         '</div>';
@@ -721,7 +751,7 @@
         '<td class="actions">' +
         '<button class="btn secondary small" data-action="tracks" data-uuid="' + esc(playerId) +
         '" data-date="' + esc(r.date || '') + '" data-replay="' +
-        esc(source === 'replay' ? '1' : '0') + '">追踪</button> ' +
+        esc(source === 'replay' ? '1' : '0') + '">行为追查</button> ' +
         '<button class="btn secondary small" data-action="snapshot" data-id="' + esc(r.id || 0) +
         '" data-source="' + esc(source) + '">快照</button>' +
         '</td></tr>';
@@ -797,46 +827,124 @@
     }
   }
 
-  // ===================== 实时追踪 =====================
+  // ===================== 关键行为追查 =====================
+
+  function eventItemName(d) {
+    return (d.item && (d.item.name || d.item.class)) || '未知物品';
+  }
+
+  function eventActionLabel(d) {
+    if (!d) return '';
+    if (d.actionName) return d.actionName;
+    const raw = String(d.action || '');
+    return ITEM_ACTION_NAMES[raw.toUpperCase()] || raw;
+  }
+
+  function eventSummaryState(d) {
+    const parts = [];
+    if (d.hp != null) parts.push('生命 ' + d.hp + '/' + (d.ht == null ? '—' : d.ht));
+    if (d.shield) parts.push('护盾 ' + d.shield);
+    if (d.level != null) parts.push('等级 ' + d.level);
+    if (d.gold != null) parts.push('金币 ' + d.gold);
+    return parts.join('，');
+  }
 
   function summarizeEvent(ev) {
     const d = ev.data || {};
+    const state = () => eventSummaryState(d);
     switch (ev.type) {
       case 'run_start':
-        return '职业 ' + heroName(d.heroClass) + '，种子 ' + (d.seed == null ? '—' : d.seed) +
-          '，皮肤 ' + (d.skin || 0) + '，' + (d.replay ? '重玩' : '首次挑战');
+        return '职业 ' + heroName(d.heroClass) + ' · 种子 ' + (d.seed == null ? '—' : d.seed) +
+          ' · ' + (d.replay ? '重玩' : '首次挑战') + ' · ' + state();
+      case 'session_resume':
+        return '从存档继续 · ' + state();
+      case 'session_end':
+        return '暂停或退出会话 · ' + state();
+      case 'checkpoint':
+        return '每 100 回合检查点 · ' + state();
       case 'turn':
-        return '生命 ' + (d.hp == null ? '—' : d.hp + '/' + d.ht) +
-          (d.shield ? '（护盾 ' + d.shield + '）' : '') +
-          '，层数 ' + (d.depth == null ? '—' : d.depth) +
-          '，等级 ' + (d.level == null ? '—' : d.level) +
-          '，金币 ' + (d.gold == null ? '—' : d.gold);
-      case 'action':
-        return (d.action || '未知行动') + (d.result ? '（成功）' : '（未完成）') +
-          (d.dst ? ' → 目标格 ' + d.dst : '') +
-          (d.target ? ' → 目标 ' + (d.target.class || '') + ' HP ' + d.target.hp + '/' + d.target.ht : '');
+        return '旧版逐回合快照 · ' + state();
+      case 'action': {
+        const action = ACTION_NAMES[d.action] || d.action || '未知行动';
+        return action + (d.result ? '（成功）' : '（未完成）') +
+          (d.dst ? ' · 目标格 ' + d.dst : '') +
+          (d.target ? ' · 目标 ' + (d.target.class || '') +
+            ' HP ' + d.target.hp + '/' + d.target.ht : '');
+      }
       case 'item_use':
-        return '物品 ' + ((d.item && d.item.name) || (d.item && d.item.class) || '未知') +
-          '，动作 ' + (d.action || '—');
+        return eventItemName(d) + (eventActionLabel(d) ? ' · ' + eventActionLabel(d) : '') +
+          ' · ' + state();
       case 'pickup':
-        return '拾取 ' + ((d.item && d.item.name) || (d.item && d.item.class) || '未知');
+        return '拾取 ' + eventItemName(d);
       case 'drop':
       case 'throw':
-        return (ev.type === 'throw' ? '投掷 ' : '丢弃 ') +
-          ((d.item && d.item.name) || (d.item && d.item.class) || '未知');
+        return (ev.type === 'throw' ? '投掷 ' : '丢弃 ') + eventItemName(d);
       case 'damage':
-        return '目标 ' + ((d.victim && d.victim.class) || '未知') + ' 受到 ' + (d.damage || 0) +
-          ' 点' + (d.type ? '（' + d.type + '）' : '') + '伤害，来源 ' +
-          ((d.source && d.source.class) || '未知') + '，HP ' + (d.hpBefore == null ? '—' : d.hpBefore) +
-          ' → ' + (d.hpAfter == null ? '—' : d.hpAfter);
+        return '旧版伤害记录 · 目标 ' + ((d.victim && d.victim.class) || '未知') +
+          ' 受到 ' + (d.damage || 0) + ' 点' + (d.type ? '（' + d.type + '）' : '') +
+          '伤害 · 来源 ' + ((d.source && d.source.class) || '未知') +
+          ' · HP ' + (d.hpBefore == null ? '—' : d.hpBefore) + ' → ' +
+          (d.hpAfter == null ? '—' : d.hpAfter);
       case 'depth_change':
-        return '从第 ' + (d.from == null ? '—' : d.from) + ' 层到第 ' + (d.to == null ? '—' : d.to) + ' 层';
+        return '第 ' + (d.from == null ? '—' : d.from) + ' 层 → 第 ' +
+          (d.to == null ? '—' : d.to) + ' 层 · ' + state();
       case 'run_end':
-        return (d.won ? '通关' : '结束') + '，生命 ' + (d.hp == null ? '—' : d.hp + '/' + d.ht) +
-          '，层数 ' + (d.depth == null ? '—' : d.depth);
+        return (d.won ? '通关' : '结束') + ' · ' + state();
       default:
-        return d.summary || '';
+        return d.summary || '—';
     }
+  }
+
+  function highlightTrackSession(sessionId) {
+    document.querySelectorAll('#trackSessions .track-session-card').forEach(card => {
+      card.classList.toggle('active', card.getAttribute('data-session') === sessionId);
+    });
+  }
+
+  function renderTrackEvents() {
+    const eventsEl = document.getElementById('trackEvents');
+    if (!currentTrackSessionId) {
+      eventsEl.innerHTML = '';
+      return;
+    }
+    if (!currentTrackEvents.length) {
+      eventsEl.innerHTML = '<div class="empty-state"><div class="big">◌</div>' +
+        '<div>' + (trackDetail ? '该会话没有事件。' :
+          '该会话没有关键事件；请勾选“显示旧版详细日志”查看完整记录。') +
+        '</div></div>';
+      return;
+    }
+    const session = currentTrackSessions.find(s => s.sessionId === currentTrackSessionId);
+    const mode = trackDetail ? '完整事件时间线（含旧版日志）' : '关键行为时间线';
+    const totalText = session && session.events != null
+      ? ' · 该会话共 ' + esc(session.events) + ' 条日志' : '';
+    const hiddenText = !trackDetail && session && session.events > currentTrackEvents.length
+      ? '（已隐藏 ' + (session.events - currentTrackEvents.length) + ' 条旧版详细日志）' : '';
+    let html = '<div class="row between" style="margin:14px 0 8px;">' +
+      '<h3 style="margin:0;">' + mode + '</h3>' +
+      '<span class="muted">会话 ' + esc(currentTrackSessionId) + ' · 当前显示 ' +
+      currentTrackEvents.length + ' 条' + totalText + hiddenText + '</span></div>';
+    html += '<div class="table-wrap"><table><thead><tr>' +
+      '<th>时间</th><th>游戏时长</th><th>层数</th><th>事件</th><th>说明</th>' +
+      '</tr></thead><tbody>';
+    for (const ev of currentTrackEvents) {
+      const legacy = DETAIL_EVENT_TYPES.has(ev.type);
+      const summary = summarizeEvent(ev) || '—';
+      const rawHtml = trackRaw
+        ? '<details class="track-raw"><summary>原始数据</summary><pre>' +
+          esc(JSON.stringify(ev.data, null, 2)) + '</pre></details>'
+        : '';
+      html += '<tr>' +
+        '<td>' + esc(formatTime(ev.time)) + '</td>' +
+        '<td>' + esc(ev.turn == null ? '—' : formatDuration(ev.turn)) + '</td>' +
+        '<td>' + esc(ev.depth == null ? '—' : ev.depth) + '</td>' +
+        '<td><span class="event-type' + (legacy ? ' legacy' : '') + '">' +
+        esc(eventName(ev.type)) + '</span></td>' +
+        '<td><div>' + esc(summary) + '</div>' + rawHtml + '</td>' +
+        '</tr>';
+    }
+    html += '</tbody></table></div>';
+    eventsEl.innerHTML = html;
   }
 
   async function loadTracks(uuid, date, replay) {
@@ -846,6 +954,15 @@
     title.textContent = '玩家 ' + uuid + ' · 日期 ' + (date || '全部') +
       (replay === '1' || replay === true ? ' · 重玩榜' :
         (replay === '0' || replay === false ? ' · 每日榜' : ' · 全部榜单'));
+    currentTrackSessions = [];
+    currentTrackSessionId = '';
+    currentTrackEvents = [];
+    trackDetail = false;
+    trackRaw = false;
+    const detailToggle = document.getElementById('showTrackDetail');
+    const rawToggle = document.getElementById('showTrackRaw');
+    if (detailToggle) detailToggle.checked = false;
+    if (rawToggle) rawToggle.checked = false;
     eventsEl.innerHTML = '';
     sessionsEl.innerHTML = '<div class="muted">正在加载追踪会话…</div>';
     setMessage('trackMsg', '');
@@ -859,6 +976,7 @@
       }));
       if (!body || body.code !== 0) throw new Error(body && body.message ? body.message : '加载追踪失败');
       const sessions = (body.data && body.data.sessions) || [];
+      currentTrackSessions = sessions;
       if (sessions.length === 0) {
         sessionsEl.innerHTML = '<div class="empty-state"><div class="big">◌</div>' +
           '<div>该玩家在当前筛选条件下没有追踪记录。</div></div>';
@@ -866,21 +984,36 @@
       }
       let html = '';
       for (const s of sessions) {
-        html += '<div class="track-session-card">' +
+        const ended = s.runEnded
+          ? '<span class="badge ok">已结算</span>'
+          : '<span class="badge pending">未结算</span>';
+        let countText;
+        if (s.keyEvents == null) {
+          countText = s.events + ' 条日志';
+        } else if (s.keyEvents === s.events) {
+          countText = s.keyEvents + ' 条关键事件';
+        } else {
+          countText = '关键事件 ' + s.keyEvents + ' 条 / 全部日志 ' + s.events + ' 条';
+        }
+        const depthText = s.maxDepth == null ? '' : ' · 最高第 ' + s.maxDepth + ' 层';
+        html += '<div class="track-session-card" data-session="' + esc(s.sessionId) + '">' +
           '<div class="info">' +
-          '<div class="sid">' + esc(s.sessionId) + '</div>' +
-          '<div class="muted">' + esc(s.date || '—') + ' · ' +
-          esc(sourceName(s.replay ? 'replay' : 'daily')) + ' · ' +
-          esc(s.events) + ' 条事件（' + esc(s.firstSeq) + '~' + esc(s.lastSeq) + '）</div>' +
+          '<div class="row" style="gap:6px;">' + ended +
+          '<span class="badge">' + esc(sourceName(s.replay ? 'replay' : 'daily')) + '</span>' +
+          '<span class="muted">' + esc(s.date || '—') + '</span></div>' +
+          '<div class="sid">会话 ' + esc(s.sessionId) + '</div>' +
+          '<div class="muted">' + esc(countText) + esc(depthText) + '</div>' +
           '<div class="faint">开始 ' + esc(formatTime(s.startedAt)) + ' · 最后 ' +
           esc(formatTime(s.lastAt)) + '</div>' +
           '</div>' +
           '<button class="btn secondary small" data-action="viewSession" data-session="' +
-          esc(s.sessionId) + '">查看事件</button>' +
+          esc(s.sessionId) + '">查看记录</button>' +
           '</div>';
       }
       sessionsEl.innerHTML = html;
-      loadTrackEvents(sessions[0].sessionId);
+      currentTrackSessionId = sessions[0].sessionId;
+      highlightTrackSession(currentTrackSessionId);
+      loadTrackEvents(currentTrackSessionId);
     } catch (e) {
       sessionsEl.innerHTML = '<div class="message error">加载追踪失败：' + esc(e.message) + '</div>';
     }
@@ -888,38 +1021,19 @@
 
   async function loadTrackEvents(sessionId) {
     const eventsEl = document.getElementById('trackEvents');
+    if (!sessionId) return;
+    currentTrackSessionId = sessionId;
+    highlightTrackSession(sessionId);
     eventsEl.innerHTML = '<div class="muted" style="margin-top:12px;">正在加载事件…</div>';
     try {
-      const body = await parseJsonResponse(await fetch(ADMIN + '/track?sessionId=' +
-        encodeURIComponent(sessionId), { headers: { 'Authorization': 'Bearer ' + token } }));
+      const url = ADMIN + '/track?sessionId=' + encodeURIComponent(sessionId) +
+        (trackDetail ? '&detail=1' : '');
+      const body = await parseJsonResponse(await fetch(url, {
+        headers: { 'Authorization': 'Bearer ' + token }
+      }));
       if (!body || body.code !== 0) throw new Error(body && body.message ? body.message : '加载事件失败');
-      const events = (body.data && body.data.events) || [];
-      if (events.length === 0) {
-        eventsEl.innerHTML = '<div class="empty-state"><div class="big">◌</div>' +
-          '<div>该会话没有事件。</div></div>';
-        return;
-      }
-      let html = '<div class="row between" style="margin:14px 0 8px;">' +
-        '<h3 style="margin:0;">事件时间线</h3>' +
-        '<span class="muted">会话 ' + esc(sessionId) + ' · 共 ' + events.length + ' 条</span>' +
-        '</div>';
-      html += '<div class="table-wrap"><table><thead><tr>' +
-        '<th>序号</th><th>时间</th><th>回合</th><th>层数</th><th>类型</th><th>内容</th>' +
-        '</tr></thead><tbody>';
-      for (const ev of events) {
-        html += '<tr>' +
-          '<td>' + esc(ev.seq) + '</td>' +
-          '<td>' + esc(formatTime(ev.time)) + '</td>' +
-          '<td>' + esc(ev.turn == null ? '—' : Number(ev.turn).toFixed(2)) + '</td>' +
-          '<td>' + esc(ev.depth == null ? '—' : ev.depth) + '</td>' +
-          '<td><span class="event-type">' + esc(eventName(ev.type)) + '</span></td>' +
-          '<td>' + esc(summarizeEvent(ev)) +
-          '<details><summary>完整数据</summary><pre>' + esc(JSON.stringify(ev.data, null, 2)) +
-          '</pre></details></td>' +
-          '</tr>';
-      }
-      html += '</tbody></table></div>';
-      eventsEl.innerHTML = html;
+      currentTrackEvents = (body.data && body.data.events) || [];
+      renderTrackEvents();
     } catch (e) {
       eventsEl.innerHTML = '<div class="message error">加载事件失败：' + esc(e.message) + '</div>';
     }
@@ -996,6 +1110,15 @@
     const btn = ev.target.closest('button[data-action="viewSession"]');
     if (!btn) return;
     loadTrackEvents(btn.getAttribute('data-session') || '');
+  });
+
+  document.getElementById('showTrackDetail').addEventListener('change', function () {
+    trackDetail = this.checked;
+    if (currentTrackSessionId) loadTrackEvents(currentTrackSessionId);
+  });
+  document.getElementById('showTrackRaw').addEventListener('change', function () {
+    trackRaw = this.checked;
+    renderTrackEvents();
   });
 
   // 封禁弹窗事件

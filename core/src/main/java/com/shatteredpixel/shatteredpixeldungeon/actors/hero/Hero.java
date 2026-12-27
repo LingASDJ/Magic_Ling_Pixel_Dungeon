@@ -86,7 +86,6 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ClearBleesdGoodBuff
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Combo;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Corrosion;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.DeadSoul;
-import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.DailyTracker;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Dread;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Drowsy;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ElementalBuff.BaseBuff.DeathBuff;
@@ -2202,7 +2201,6 @@ public class Hero extends Char {
 		}
 
 		boolean actResult;
-		HeroAction trackerAction = curAction;
 		if (curAction == null) {
 
 			if (resting) {
@@ -2260,10 +2258,6 @@ public class Hero extends Char {
 			} else {
 				actResult = false;
 			}
-		}
-
-		if (trackerAction != null) {
-			DailyTracker.onHeroAction(this, trackerAction, actResult);
 		}
 
 		if(hasTalent(Talent.BARKSKIN) && level.map[pos] == Terrain.FURROWED_GRASS){

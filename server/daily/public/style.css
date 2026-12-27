@@ -614,8 +614,21 @@ details[open] summary { margin-bottom: 4px; }
   transition: border-color 0.2s ease, background 0.2s ease;
 }
 .track-session-card:hover { border-color: var(--border-strong); background: rgba(99, 203, 255, 0.05); }
+.track-session-card.active { border-color: var(--accent); background: rgba(99, 203, 255, 0.08); }
 .track-session-card .sid { font-family: var(--mono); font-size: 11px; color: #c8d8f0; word-break: break-all; }
 .track-session-card .info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.track-hint {
+  margin: 10px 0 6px;
+  padding: 9px 12px;
+  border: 1px dashed rgba(99, 203, 255, 0.22);
+  border-radius: 10px;
+  background: rgba(99, 203, 255, 0.04);
+  color: #9fb6d4;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.track-switches { gap: 14px; }
+.track-session-card .row { flex-wrap: wrap; }
 
 .event-type {
   display: inline-block;
@@ -627,6 +640,13 @@ details[open] summary { margin-bottom: 4px; }
   font-size: 11px;
   white-space: nowrap;
 }
+.event-type.legacy {
+  background: rgba(160, 175, 195, 0.08);
+  border-color: rgba(160, 175, 195, 0.18);
+  color: #9fb0c7;
+}
+.track-raw { margin-top: 5px; }
+.track-raw pre { max-height: 260px; overflow: auto; }
 
 .modal-overlay {
   position: fixed;

@@ -188,13 +188,17 @@ router.get('/tracks', (req, res) => {
   }
 });
 
-/** GET /admin/track?sessionId=... 单个追踪会话的完整事件 */
+/**
+ * GET /admin/track?sessionId=...&detail=0|1
+ * 默认只返回关键节点；detail=1 返回包含旧版逐回合动作/伤害的完整事件。
+ */
 router.get('/track', (req, res) => {
   try {
     const sessionId = String(req.query.sessionId == null ? '' : req.query.sessionId).trim();
     if (!sessionId || sessionId.length > 128) return fail(res, 'sessionId 无效');
-    const events = getTrackEvents(sessionId, 50000);
-    res.json({ code: 0, message: 'ok', data: { sessionId, events } });
+    const detail = String(req.query.detail == null ? '' : req.query.detail) === '1';
+    const events = getTrackEvents(sessionId, 50000, !detail);
+    res.json({ code: 0, message: 'ok', data: { sessionId, compact: !detail, events } });
   } catch (e) {
     console.error('读取追踪事件失败:', e);
     fail(res, '服务器错误');
