@@ -133,6 +133,7 @@ import com.shatteredpixel.shatteredpixeldungeon.plants.Plant;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.demo.TitleDemoScene;
 import com.shatteredpixel.shatteredpixeldungeon.services.daily.DailyUtils;
 import com.shatteredpixel.shatteredpixeldungeon.services.multiplayer.MultiplayerImpl;
+import com.shatteredpixel.shatteredpixeldungeon.services.news.News;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.CharSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.DiscardedItemSprite;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.HeroSkins;
@@ -160,6 +161,7 @@ import com.shatteredpixel.shatteredpixeldungeon.ui.InventoryPane;
 import com.shatteredpixel.shatteredpixeldungeon.ui.LootIndicator;
 import com.shatteredpixel.shatteredpixeldungeon.ui.ManaPane;
 import com.shatteredpixel.shatteredpixeldungeon.ui.MenuPane;
+import com.shatteredpixel.shatteredpixeldungeon.ui.NewsTicker;
 import com.shatteredpixel.shatteredpixeldungeon.ui.QuickSlotButton;
 import com.shatteredpixel.shatteredpixeldungeon.ui.ResumeIndicator;
 import com.shatteredpixel.shatteredpixeldungeon.ui.RightClickMenu;
@@ -2284,6 +2286,16 @@ if (!demoMode) Dungeon.level.playLevelMusic();
 
 		if (!invVisible) toggleInvPane();
 		fadeIn();
+
+		// runNews：实时轮询并在屏幕 1/4 处横向轮播（主菜单演示场景不显示）
+		if (!demoMode && News.supportsNews()) {
+			if (SPDSettings.news()) {
+				News.checkForNews();
+			}
+			NewsTicker ticker = new NewsTicker();
+			ticker.camera = uiCamera;
+			add(ticker);
+		}
 
 		//re-show WndResurrect if needed
 		// 观战中不要弹死亡界面（否则每次观战层重建都会盖住画面）。
