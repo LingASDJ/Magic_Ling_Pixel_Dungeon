@@ -218,6 +218,13 @@ public class WndSelectSkin extends Window {
     }
 
     @Override
+    public void onBackPressed() {
+        // 拖动列表后即使在窗口外松手，也只是结束滚动，不应被遮罩误判为点击外部关闭。
+        if (skinList != null && (skinList.isDragging() || skinList.wasDragging())) return;
+        super.onBackPressed();
+    }
+
+    @Override
     public void hide() {
         SPDSettings.setHeroSkin(heroClass.ordinal(), selectedSkin);
         Char target = Dungeon.hero;
