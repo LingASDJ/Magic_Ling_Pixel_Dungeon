@@ -173,9 +173,7 @@ public abstract class Char extends Actor {
 		MAGIC,
 		REAL,
 		Element,
-		HG,
-		/** 真实伤害：跳过护甲/减伤/护盾等结算，用于祭坛雷击。 */
-		TRUE
+		HG
 	}
 
 	public Alignment alignment;
@@ -432,6 +430,10 @@ public abstract class Char extends Actor {
 		else if (hit( this, enemy, accMulti, false, type )) {
 			// dr:damage reduction , 护甲减免 , 调用受击方由受击方掷出
 			int dr = Math.round(enemy.drRoll() * AscensionChallenge.statModifier(enemy));
+			// 破绽：防御减半
+			if (enemy.buff(Expose.class) != null) {
+				dr = Math.round(dr * 0.5f);
+			}
 			// 英雄(玩家)专属判定
 			if (this instanceof Hero){
 				// 先把this从char转成hero,因为char不具备belongings字段
@@ -784,6 +786,10 @@ public abstract class Char extends Actor {
 	public static boolean hit(Char attacker, Char defender, float accMulti, boolean magic, DamageType type) {
 		float acuStat = attacker.attackSkill( defender );
 		float defStat = defender.defenseSkill( attacker );
+		// 破绽：闪避减半
+		if (defender.buff(Expose.class) != null) {
+			defStat *= 0.5f;
+		}
 		// 打断玩家动作
 		if (defender instanceof Hero && ((Hero) defender).damageInterrupt){
 			((Hero) defender).interrupt();
@@ -1092,10 +1098,13 @@ public abstract class Char extends Actor {
 		if (!isAlive() || dmg < 0) {
 			return;
 		}
-		// 严格真实伤害（DamageType.TRUE，目前仅祭坛天谴使用）：跳过一切增伤/减伤/护盾/免疫，按传入数值扣血。
-		final boolean exactTrue = (type == DamageType.TRUE);
+		// 破绽：受到的所有伤害增加 8% × 层数
+		Expose expose = buff(Expose.class);
+		if (expose != null && dmg > 0) {
+			dmg = Math.round(dmg * (1f + 0.08f * expose.layers()));
+		}
 		FrostBite bite = buff(FrostBite.class);
-		if (!exactTrue && bite != null && bite.covers(this)) {
+		if (bite != null && bite.covers(this)) {
 			dmg = Math.round(dmg * (1f + bite.bonusDamage()));
 		}
 
@@ -1114,18 +1123,18 @@ public abstract class Char extends Actor {
 				str = "非玩家";
 			}
 			if (type == DamageType.Element) GLog.n(str + "受到元素伤害");
-			if (type == DamageType.REAL || type == DamageType.TRUE) GLog.i(str + "受到真实伤害");
+			if (type == DamageType.REAL) GLog.i(str + "受到真实伤害");
 			if (type == DamageType.PHYSICAL) GLog.w(str + "受到物理伤害");
 			if (type == DamageType.MAGIC) GLog.pink(str + "受到魔法伤害");
 		}
 
 
-		if(!exactTrue && isInvulnerable(src.getClass())){
+		if(isInvulnerable(src.getClass())){
 			sprite.showStatus(CharSprite.POSITIVE, Messages.get(this, "invulnerable"));
 			return;
 		}
 
-		if (type != DamageType.TRUE && !(src instanceof LifeLink) && buff(LifeLink.class) != null){
+		if (!(src instanceof LifeLink) && buff(LifeLink.class) != null){
 			HashSet<LifeLink> links = buffs(LifeLink.class);
 			for (LifeLink link : links.toArray(new LifeLink[0])){
 				if (Actor.findById(link.object) == null){
@@ -1164,33 +1173,33 @@ public abstract class Char extends Actor {
 			Buff.detach(this, MagicalSleep.class);
 		}
 		//片影惊鸿的伤害增益
-		if (!exactTrue && sourceHero != null
+		if (sourceHero != null
 				&& this != sourceHero
 				&& alignment == Alignment.ENEMY) {
 			dmg = Math.round(
 					dmg * Talent.phantomFlashDamageMultiplier(sourceHero)
 			);
 		}
-		if (!exactTrue && this.buff(Doom.class) != null && !isImmune(Doom.class)){
+		if (this.buff(Doom.class) != null && !isImmune(Doom.class)){
 			dmg *= 1.67f;
 		}
 
-		if (!exactTrue && alignment != Alignment.ALLY && this.buff(DeathMark.DeathMarkTracker.class) != null){
+		if (alignment != Alignment.ALLY && this.buff(DeathMark.DeathMarkTracker.class) != null){
 			dmg *= 1.25f;
 		}
 
-		if (!exactTrue && buff(TowerGods.Double_AttackUP_Palf.class) != null){
+		if(buff(TowerGods.Double_AttackUP_Palf.class) != null){
 			dmg *= 2;
-		} else if (!exactTrue && buff(TowerGods.AttackUP_Palf.class) != null){
+		} else if(buff(TowerGods.AttackUP_Palf.class) != null){
 			dmg *= 1.5f;
 		}
 
 		// 末日节杖武技的最终增伤效果
-		if(!exactTrue && buff(DoomsdayScepterVulnerable.class) != null){
+		if(buff(DoomsdayScepterVulnerable.class) != null){
 			dmg *= 1.5f;
 		}
 
-		if (!exactTrue && buff(Sickle.HarvestBleedTracker.class) != null){
+		if (buff(Sickle.HarvestBleedTracker.class) != null){
 			buff(Sickle.HarvestBleedTracker.class).detach();
 
 			if (!isImmune(Bleeding.class)){
@@ -1207,12 +1216,10 @@ public abstract class Char extends Actor {
 		}
 
 		/*** 伤害减免 ***/
-		if (!exactTrue) {
-			Hero attackerHero = (src instanceof Hero) ? (Hero) src : null;
-			boolean magicDamage = isMagicDamage(src, type);
-			boolean ignoreMagicResist = magicDamage && OverlimitForm.ignoresMagicResist(sourceHero);
-			dmg = processDamageReduction(dmg, src, attackerHero, magicDamage, ignoreMagicResist);
-		}
+		Hero attackerHero = (src instanceof Hero) ? (Hero) src : null;
+		boolean magicDamage = isMagicDamage(src, type);
+		boolean ignoreMagicResist = magicDamage && OverlimitForm.ignoresMagicResist(sourceHero);
+		dmg = processDamageReduction(dmg, src, attackerHero, magicDamage, ignoreMagicResist);
 		/*** 伤害减免 ***/
 
 
@@ -1221,9 +1228,9 @@ public abstract class Char extends Actor {
 
 		Artifact artR = hero.belongings.artifact instanceof CapeOfThorns ? hero.belongings.artifact : null;
 		artR = hero.belongings.misc instanceof CapeOfThorns ? (Artifact) hero.belongings.misc : artR;
-		if(!exactTrue && artR != null && artR.cursed && src != hero && this ==hero ){
+		if(artR != null && artR.cursed && src != hero && this ==hero ){
 			Buff.affect( hero, Bleeding.class ).set( (float) dmg /5 );
-		} else if(thornsTime != null && type != DamageType.TRUE){
+		} else if(thornsTime != null){
 			Artifact art = thornsTime.getEquippedArtifact();
 			if (art != null) {
 				float drPct = thornsTime.damageReductionPercent();
@@ -1248,7 +1255,7 @@ public abstract class Char extends Actor {
 		}
 		int shielded = dmg;
 		//FIXME: when I add proper damage properties, should add an IGNORES_SHIELDS property to use here.
-		if (!(src instanceof Hunger) && type != DamageType.REAL && type != DamageType.TRUE){
+		if (!(src instanceof Hunger) && !(type == DamageType.REAL)){
 			for (ShieldBuff s : buffs(ShieldBuff.class)){
 				dmg = s.absorbDamage(dmg);
 				if (dmg == 0) break;
@@ -1258,7 +1265,7 @@ public abstract class Char extends Actor {
 
 		// ========== 酩酊大醉的延时伤害实现 ==========
 		Smashed smashed = buff(Smashed.class);
-		if (type != DamageType.TRUE && smashed != null && dmg > 0 && !(src instanceof Viscosity.DeferedDamage)) {
+		if (smashed != null && dmg > 0 && !(src instanceof Viscosity.DeferedDamage)) {
 			int delayed = (int)(dmg * smashed.damageDelayMultiplier);
 			if (delayed > 0) {
 				Buff.affect(this, Viscosity.DeferedDamage.class).prolong(delayed);
@@ -1266,10 +1273,14 @@ public abstract class Char extends Actor {
 			}
 		}
 		// 蚀骨寒意增伤
-		if (!exactTrue && dmg > 0) {
+		if (dmg > 0) {
 			EternalFrost.onDamage(this);
 		}
 		HP -= dmg;
+		// 破绽：受到任意伤害后减少 1 层
+		if (dmg > 0 && buff(Expose.class) != null) {
+			buff(Expose.class).onDamaged();
+		}
 
 		// 异界同战：共享 Boss 的实际扣血上报给房主，由共享血量统一结算。
 		if (dmg > 0 && this instanceof Mob && ((Mob) this).mpCrossBoss) {
@@ -1283,7 +1294,7 @@ public abstract class Char extends Actor {
 			}
 		}
 
-		if (!exactTrue && HP > 0 && buff(Grim.GrimTracker.class) != null){
+		if (HP > 0 && buff(Grim.GrimTracker.class) != null){
 
 			float finalChance = buff(Grim.GrimTracker.class).maxChance;
 			finalChance *= (float)Math.pow( ((HT - HP) / (float)HT), 2);
@@ -1320,7 +1331,7 @@ public abstract class Char extends Actor {
 				icon = FloatingText.PHYS_DMG;
 			} else if(type == DamageType.MAGIC){
 				icon = FloatingText.MAGIC_DMG;
-            } else if(type == DamageType.REAL || type == DamageType.TRUE){
+            } else if(type == DamageType.REAL){
 				icon = FloatingText.TRUE_DAMAGE;
 			}
 

@@ -1,6 +1,8 @@
 package com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ElementalBuff.BaseBuff;
 
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ElementalBuff.ElementalBuff;
+import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
 import com.shatteredpixel.shatteredpixeldungeon.effects.IconFloatingText;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.CharSprite;
@@ -78,6 +80,47 @@ public class DeathBuff extends ElementalBuff {
             isLocked = true;
             lockTimer = LOCK_DURATION;
         }
+    }
+
+    /**
+     * 生死符咒：反转当前的死亡损伤进度（0% 与 100% 互换）。
+     * 反转后进度归零时移除死亡损伤；达到上限时按满层规则进入锁定。
+     *
+     * @return 反转后的死亡损伤进度（0~100）
+     */
+    public static int reverse(Hero hero) {
+        if (hero == null) {
+            return level;
+        }
+        int reversed = CAP - Math.max(0, Math.min(CAP, level));
+        DeathBuff buff = hero.buff(DeathBuff.class);
+
+        if (reversed <= 0) {
+            level = 0;
+            if (buff != null) {
+                buff.isLocked = false;
+                buff.lockTimer = 0;
+                buff.decayTimer = 0;
+                Buff.detach(hero, DeathBuff.class);
+            }
+            return 0;
+        }
+
+        if (buff == null) {
+            buff = Buff.affect(hero, DeathBuff.class);
+        }
+        if (buff == null) {
+            return level;
+        }
+        level = reversed;
+        buff.decayTimer = 0;
+        buff.isLocked = false;
+        buff.lockTimer = 0;
+        if (level >= CAP) {
+            buff.isLocked = true;
+            buff.lockTimer = LOCK_DURATION;
+        }
+        return level;
     }
 
     @Override

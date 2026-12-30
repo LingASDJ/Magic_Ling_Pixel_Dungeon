@@ -199,6 +199,14 @@ public class Statistics {
 	public static int spawnersAlive;
 
 	public static int spawnersTombTownAlive;
+
+	/** 古墓死亡晶塔状态：按层数取位（1 << depth）。Alive = 未拆除，Destroyed = 已拆除。 */
+	public static int tombTowerAliveMask;
+	public static int tombTowerDestroyedMask;
+
+	/** 镀金铁锤「辉耀锻造术」学习状态：巨魔铁匠处学习解锁辉耀，恶魔铁匠处学习解锁进修。 */
+	public static boolean shiningForgeLearned;
+	public static boolean shiningForgeAdvanced;
 	
 	public static float duration;
 	
@@ -408,6 +416,11 @@ public class Statistics {
 	private static final String SPAWNERS	= "spawnersAlive";
 
 	private static final String SPAWNTOWNERS	= "spawnersTownrsAlive";
+
+	private static final String TOMB_TOWER_ALIVE_MASK		= "tombTowerAliveMask";
+	private static final String TOMB_TOWER_DESTROYED_MASK	= "tombTowerDestroyedMask";
+	private static final String SHINING_FORGE_LEARNED	= "shiningForgeLearned";
+	private static final String SHINING_FORGE_ADVANCED	= "shiningForgeAdvanced";
 	
 	private static final String DURATION	= "duration";
 
@@ -814,6 +827,12 @@ public class Statistics {
 
 		spawnersTombTownAlive = 0;
 
+		tombTowerAliveMask = 0;
+		tombTowerDestroyedMask = 0;
+
+		shiningForgeLearned = false;
+		shiningForgeAdvanced = false;
+
 		duration	= 0;
 
         qualifiedForNoKilling = false;
@@ -1162,6 +1181,10 @@ public class Statistics {
 
 		bundle.put( SPAWNERS,	spawnersAlive );
 		bundle.put( SPAWNTOWNERS, spawnersTombTownAlive);
+		bundle.put( TOMB_TOWER_ALIVE_MASK, tombTowerAliveMask );
+		bundle.put( TOMB_TOWER_DESTROYED_MASK, tombTowerDestroyedMask );
+		bundle.put( SHINING_FORGE_LEARNED, shiningForgeLearned );
+		bundle.put( SHINING_FORGE_ADVANCED, shiningForgeAdvanced );
 		
 		bundle.put( DURATION,	duration );
 
@@ -1498,6 +1521,10 @@ public class Statistics {
 
 		spawnersAlive   = bundle.getInt( SPAWNERS );
 		spawnersTombTownAlive = bundle.getInt( SPAWNTOWNERS );
+		tombTowerAliveMask = bundle.getInt( TOMB_TOWER_ALIVE_MASK );
+		tombTowerDestroyedMask = bundle.getInt( TOMB_TOWER_DESTROYED_MASK );
+		shiningForgeLearned = bundle.getBoolean( SHINING_FORGE_LEARNED );
+		shiningForgeAdvanced = bundle.getBoolean( SHINING_FORGE_ADVANCED );
 		
 		duration		= bundle.getFloat( DURATION );
 

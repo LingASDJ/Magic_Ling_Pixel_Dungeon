@@ -1073,6 +1073,7 @@ public class ItemSpriteSheet {
     public static final int GraveMeat = QUEST+29;
     public static final int FrozenGraveMeat = QUEST+28;
     public static final int CookGraveMeat = QUEST+30;
+    public static final int LIFE_DEATH_TALISMAN = QUEST+31;
 
     static{
         assignItemRect(Dragon_Lei,   9, 14);
@@ -1110,6 +1111,7 @@ public class ItemSpriteSheet {
         assignItemRect(FrozenGraveMeat,  14,13);
         assignItemRect(GraveMeat,  14,13);
         assignItemRect(CookGraveMeat,  12,13);
+        assignItemRect(LIFE_DEATH_TALISMAN,  14,14);
     }
 
     //传奇武器
@@ -1697,6 +1699,16 @@ public class ItemSpriteSheet {
     static
     {
         assignItemRect(SHOPKEEPERSWORD,               14,16);
+    }
+
+    // 古墓新物品图标格（items.png 中已绘制有对应美术）
+    public static final int SOUL_ESSENCE            = FOOD+30;
+    public static final int SOUL_CALLING_CRYSTAL    = FOOD+31;
+
+    static
+    {
+        assignItemRect(SOUL_ESSENCE,             12, 12);
+        assignItemRect(SOUL_CALLING_CRYSTAL,     13, 13);
     }
 
 

@@ -1644,13 +1644,13 @@ public abstract class Mob extends Char {
 			EXP /= 2;
 		}
 
-		if (properties.contains(Property.NECRO)) {
-			for (Mob mob : Dungeon.level.mobs) {
+		// 死亡晶塔光环：9x9范围内的亡灵死亡时，永久削减晶塔自身 0~5 防御
+		if (properties.contains(Property.NECRO) || properties.contains(Property.UNDEAD)) {
+			for (Mob mob : Dungeon.level.mobs.toArray(new Mob[0])) {
 				if (mob instanceof DeadTowerRoom.DeadTower && mob.isAlive()) {
 					DeadTowerRoom.DeadTower tower = (DeadTowerRoom.DeadTower) mob;
 					if (Dungeon.level.distance(this.pos, tower.pos) <= 4) {
-						int reduceDef = Random.NormalIntRange(0, 5);
-						this.defenseSkill = Math.max(0, this.defenseSkill - reduceDef);
+						tower.getDamageDroll(Random.NormalIntRange(0, 5));
 					}
 				}
 			}
