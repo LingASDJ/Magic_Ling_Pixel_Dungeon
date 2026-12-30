@@ -742,12 +742,14 @@ public class SPDSettings extends GameSettings {
 		return getBoolean( KEY_WINDOW_MAXIMIZED, false );
 	}
 
-	// 垂直同步（桌面端）：开启后渲染与显示器刷新率同步，减少画面撕裂与细节像素抖动；可在 设置 → 显示设置 中开关
+	// 垂直同步（桌面端 / 安卓端）：开启后渲染与显示器刷新率同步，减少画面撕裂与细节像素抖动；可在 设置 → 显示设置 中开关
 	public static final String KEY_VSYNC = "vsync";
 
 	public static void vsync( boolean value ){
 		put( KEY_VSYNC, value );
-		if (DeviceCompat.isDesktop() && Gdx.graphics != null){
+		// 桌面端由 LWJGL3 直接生效；安卓端 libGDX 的 AndroidGraphics.setVSync 是空实现，
+		// 由 AndroidLauncher 中自定义的 AndroidGraphics 通过 EGL swap interval 实现
+		if ((DeviceCompat.isDesktop() || DeviceCompat.isAndroid()) && Gdx.graphics != null){
 			Gdx.graphics.setVSync( value );
 		}
 	}
