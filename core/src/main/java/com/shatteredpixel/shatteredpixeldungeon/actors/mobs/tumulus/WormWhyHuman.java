@@ -4,7 +4,6 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
-import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.WormWhyHumanSprite;
 import com.watabou.utils.Bundle;
 import com.watabou.utils.Random;
@@ -29,12 +28,11 @@ public class WormWhyHuman extends Mob {
     @Override
     public void move(int step) {
         super.move(step);
+        // 经过水地块或污泥地块（SALT_WATER）时，永久失去 0~7 点防御
         if(Dungeon.level.map[pos] == Terrain.WATER || Dungeon.level.map[pos] == Terrain.SALT_WATER){
-            if(drRoll > 0){
-                int s = Random.NormalIntRange(1,7);
-                drRoll -= s;
-                totalDr += s;
-            }
+            int s = Math.min(drRoll, Random.NormalIntRange(0,7));
+            drRoll -= s;
+            totalDr += s;
         }
     }
 
@@ -45,17 +43,12 @@ public class WormWhyHuman extends Mob {
 
     @Override
     public int attackSkill( Char target ) {
-        return 8;
+        return 25;
     }
 
     @Override
     public int drRoll() {
         return Random.NormalIntRange(0, Math.max(drRoll,0));
-    }
-
-    @Override
-    public String description() {
-        return Messages.get(this, "desc", Math.max(drRoll, 0), totalDr);
     }
 
     private static final String DR = "drRoll";
