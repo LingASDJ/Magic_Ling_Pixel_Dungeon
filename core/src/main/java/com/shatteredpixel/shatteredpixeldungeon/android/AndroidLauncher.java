@@ -9,6 +9,9 @@ import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
+import android.opengl.EGL14;
+import android.opengl.EGLDisplay;
+import android.opengl.EGLSurface;
 import android.opengl.GLSurfaceView;
 import android.os.Build;
 import android.os.Bundle;
@@ -224,6 +227,56 @@ public class AndroidLauncher extends AndroidApplication {
     protected AndroidGraphics createGraphics(AndroidApplicationConfiguration config) {
         return new AndroidGraphics(this, config,
                 config.resolutionStrategy == null ? new FillResolutionStrategy() : config.resolutionStrategy) {
+
+            // 垂直同步（V-Sync）：libGDX 的 AndroidGraphics.setVSync 是空实现，
+            // 这里通过 EGL 的 swap interval 让「设置 → 显示设置 → 垂直同步」在安卓端真正生效：
+            // 1 = 跟随屏幕刷新率（默认），0 = 关闭（不限帧率）。
+            private volatile boolean vsyncWanted = SPDSettings.vsync();
+            private int vsyncApplied = -1; // -1 未应用，0 关闭，1 开启；仅 GL 线程访问
+
+            @Override
+            public void setVSync(boolean vsync) {
+                vsyncWanted = vsync;
+            }
+
+            @Override
+            public void onSurfaceCreated(javax.microedition.khronos.opengles.GL10 gl, javax.microedition.khronos.egl.EGLConfig eglConfig) {
+                super.onSurfaceCreated(gl, eglConfig);
+                // 新建的 EGL 上下文/表面会回到默认 swap interval，需要重新应用
+                vsyncApplied = -1;
+            }
+
+            @Override
+            public void onSurfaceChanged(javax.microedition.khronos.opengles.GL10 gl, int width, int height) {
+                super.onSurfaceChanged(gl, width, height);
+                // 切后台恢复时可能只重建 EGLSurface（不再触发 onSurfaceCreated），同样重新应用
+                vsyncApplied = -1;
+            }
+
+            @Override
+            public void onDrawFrame(javax.microedition.khronos.opengles.GL10 gl) {
+                applyVSync();
+                super.onDrawFrame(gl);
+            }
+
+            private void applyVSync() {
+                int want = vsyncWanted ? 1 : 0;
+                if (vsyncApplied == want) {
+                    return;
+                }
+                try {
+                    EGLDisplay display = EGL14.eglGetCurrentDisplay();
+                    EGLSurface surface = EGL14.eglGetCurrentSurface(EGL14.EGL_DRAW);
+                    if (display != null && display != EGL14.EGL_NO_DISPLAY
+                            && surface != null && surface != EGL14.EGL_NO_SURFACE) {
+                        EGL14.eglSwapInterval(display, want);
+                    }
+                } catch (Throwable ignored) {
+                    // 个别设备/驱动不支持时保持系统默认行为，不影响游戏
+                }
+                vsyncApplied = want;
+            }
+
             @Override
             protected GLSurfaceView20 createGLSurfaceView(AndroidApplicationBase application, ResolutionStrategy resolutionStrategy) {
                 if (!checkGL20()) throw new GdxRuntimeException("libGDX requires OpenGL ES 2.0");
