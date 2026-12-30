@@ -165,7 +165,9 @@ public class AutoFlyBlade extends MagicFlyBlade {
         lastHitId = -1;
         returnBuff = null;
 
-        Hero hero = Dungeon.hero;
+        // 用实际投掷者，而不是 Dungeon.hero：联机共享回合里投掷可能以
+        // 访客代理/远端身份结算，用房主英雄会让飞刃飞回房主身上。
+        Hero hero = curUser instanceof Hero ? (Hero) curUser : null;
         MagicPower magicPower = hero == null ? null : hero.buff(MagicPower.class);
         if (magicPower == null || magicPower.getMagic() < 1) {
             super.onThrow(cell);
@@ -189,8 +191,8 @@ public class AutoFlyBlade extends MagicFlyBlade {
 
         // 回收 buff 先挂上（这样即使中途场景切换也不会把飞刃弄丢），
         // 但会等弹射动画全部结束再开始飞回
-        MagicPowerReBack reBack = Buff.affect(Dungeon.hero, MagicPowerReBack.class);
-        reBack.setup(this, cell, Dungeon.hero.pos, entryDepth, entryBranch, hitTargetId);
+        MagicPowerReBack reBack = Buff.affect(hero, MagicPowerReBack.class);
+        reBack.setup(this, cell, hero.pos, entryDepth, entryBranch, hitTargetId);
         reBack.waitForBounce();
         returnBuff = reBack;
         magicPower.usedMagic(1, false);
@@ -234,7 +236,9 @@ public class AutoFlyBlade extends MagicFlyBlade {
      */
     private void chainBounce(final Char from) {
         MagicPowerReBack buff = returnBuff;
-        Hero hero = Dungeon.hero;
+        // 回收/弹射归属实际投掷者（联机下可能是访客代理）
+        Hero hero = pendingSpendUser != null ? pendingSpendUser
+                : (curUser instanceof Hero ? (Hero) curUser : null);
         if (buff == null || from == null || hero == null || !hero.isAlive()
                 || bounces >= 4
                 || Game.switchingScene()
@@ -299,7 +303,8 @@ public class AutoFlyBlade extends MagicFlyBlade {
     private Char findNextTarget(Char from) {
         Char best = null;
         int bestDist = Integer.MAX_VALUE;
-        Hero hero = Dungeon.hero;
+        Hero hero = pendingSpendUser != null ? pendingSpendUser
+                : (curUser instanceof Hero ? (Hero) curUser : null);
         boolean passWalls = canPassWalls(hero);
         for (Char ch : Actor.chars()) {
             if (ch == from || !ch.isAlive()) continue;
