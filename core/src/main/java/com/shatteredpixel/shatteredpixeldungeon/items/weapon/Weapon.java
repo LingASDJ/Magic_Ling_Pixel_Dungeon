@@ -92,6 +92,13 @@ import java.util.Arrays;
 abstract public class Weapon extends KindOfWeapon {
 	// 一个暂时没有用处的开关属性
 	public boolean isShining=false;
+	// 辉耀增辉（镀金铁锤）
+	public int gildCount = 0;
+	public int gildDamageBonus = 0;
+	public float gildAccBonus = 0f;
+	public int gildStrReduction = 0;
+	public ArrayList<Enchantment> gildEnchantments = new ArrayList<>();
+	public Fragile gildCrystalCurse = null;
 	// 命中率倍率
 	public float    ACC = 1f;	// Accuracy modifier
 	// 攻击间隔倍率
@@ -254,6 +261,30 @@ abstract public class Weapon extends KindOfWeapon {
 			}
 		}
 
+		if (gildCount > 0 || gildDamageBonus > 0 || gildAccBonus > 0f || gildStrReduction > 0
+				|| (gildEnchantments != null && !gildEnchantments.isEmpty()) || gildCrystalCurse != null) {
+			info += "\n\n" + Messages.get(Weapon.class, "gild_header", gildCount);
+			if (gildDamageBonus > 0) {
+				info += "\n" + Messages.get(Weapon.class, "gild_damage", gildDamageBonus);
+			}
+			if (gildAccBonus > 0f) {
+				info += "\n" + Messages.get(Weapon.class, "gild_accuracy", String.format(java.util.Locale.ROOT, "%.1f", gildAccBonus));
+			}
+			if (gildStrReduction > 0) {
+				info += "\n" + Messages.get(Weapon.class, "gild_strength", gildStrReduction);
+			}
+			if (gildEnchantments != null) {
+				for (Enchantment ench : gildEnchantments) {
+					if (ench != null) {
+						info += "\n" + Messages.get(Weapon.class, "gild_enchant", ench.name());
+					}
+				}
+			}
+			if (gildCrystalCurse != null) {
+				info += "\n" + Messages.get(Weapon.class, "gild_crystal_curse");
+			}
+		}
+
 		return info;
 	}
 
@@ -263,6 +294,18 @@ abstract public class Weapon extends KindOfWeapon {
 	public int procEnchantmentOnly(Char attacker, Char defender, int damage) {
 		if (enchantment != null && attacker.buff(MagicImmune.class) == null) {
 			damage = enchantment.proc(this, attacker, defender, damage);
+		}
+		// 辉耀额外附魔（不影响已有附魔、可共存）
+		if (gildEnchantments != null && attacker.buff(MagicImmune.class) == null) {
+			for (Enchantment ench : gildEnchantments) {
+				if (ench != null) {
+					damage = ench.proc(this, attacker, defender, damage);
+				}
+			}
+		}
+		// 镀金铁锤诅咒：晶化诅咒
+		if (gildCrystalCurse != null && attacker.buff(MagicImmune.class) == null) {
+			damage = gildCrystalCurse.proc(this, attacker, defender, damage);
 		}
 
 		return damage;
@@ -299,6 +342,12 @@ abstract public class Weapon extends KindOfWeapon {
 		bundle.put( AUGMENT, augment );
 		bundle.put( IMPERIAL_BLADE, imperialBlade );
 		bundle.put("is_shining",isShining);
+		bundle.put("gild_count", gildCount);
+		bundle.put("gild_damage", gildDamageBonus);
+		bundle.put("gild_acc", gildAccBonus);
+		bundle.put("gild_str", gildStrReduction);
+		bundle.put("gild_enchantments", gildEnchantments);
+		bundle.put("gild_crystal_curse", gildCrystalCurse);
 	}
 	
 	@Override
@@ -320,6 +369,21 @@ abstract public class Weapon extends KindOfWeapon {
 		augment = bundle.getEnum(AUGMENT, Augment.class);
 		if (bundle.contains("is_shining")){
 			isShining=bundle.getBoolean("is_shining");
+		}
+		gildCount = bundle.getInt("gild_count");
+		gildDamageBonus = bundle.getInt("gild_damage");
+		gildAccBonus = bundle.getFloat("gild_acc");
+		gildStrReduction = bundle.getInt("gild_str");
+		gildEnchantments = new ArrayList<>();
+		if (bundle.contains("gild_enchantments")) {
+			for (Bundlable b : bundle.getCollection("gild_enchantments")) {
+				if (b instanceof Enchantment) {
+					gildEnchantments.add((Enchantment) b);
+				}
+			}
+		}
+		if (bundle.contains("gild_crystal_curse")) {
+			gildCrystalCurse = (Fragile) bundle.get("gild_crystal_curse");
 		}
 	}
 	
@@ -363,7 +427,7 @@ abstract public class Weapon extends KindOfWeapon {
 		}
 
 		// 武器本身的命中值
-		float ACC = this.ACC;
+		float ACC = this.ACC + gildAccBonus;
 
 		// 妄为诅咒
 		if (owner.buff(Wayward.WaywardBuff.class) != null && enchantment instanceof Wayward){
@@ -441,13 +505,20 @@ abstract public class Weapon extends KindOfWeapon {
 			if (imperialBlade != null && imperialBlade.enchantment instanceof Projecting) {
 				bonus += Math.round(imperialBlade.enchantment.procChanceMultiplier(owner));
 			}
+			if (gildEnchantments != null) {
+				for (Enchantment ench : gildEnchantments) {
+					if (ench instanceof Projecting) {
+						bonus += Math.round(ench.procChanceMultiplier(owner));
+					}
+				}
+			}
 			return reach + bonus;
 		}
 		return reach;
 	}
 
 	public int STRReq(){
-		return STRReq(level());
+		return Math.max(0, STRReq(level()) - gildStrReduction);
 	}
 
 	public abstract int STRReq(int lvl);
@@ -472,6 +543,12 @@ abstract public class Weapon extends KindOfWeapon {
 	}
 	
 	public Item upgrade(boolean enchant ) {
+
+		// 辉耀：升级消除额外附魔，并返还对应的增辉次数
+		if (gildEnchantments != null && !gildEnchantments.isEmpty()) {
+			gildCount = Math.max(0, gildCount - gildEnchantments.size());
+			gildEnchantments.clear();
+		}
 
 		if (enchant){
 			if (enchantment == null){
@@ -563,6 +640,11 @@ abstract public class Weapon extends KindOfWeapon {
 	public boolean hasEnchant(Class<? extends Enchantment> type, Char owner) {
 		if (owner == null || owner.buff(MagicImmune.class) != null) {return false;}
 		if (enchantment != null && enchantment.getClass() == type) {return true;}
+		if (gildEnchantments != null) {
+			for (Enchantment ench : gildEnchantments) {
+				if (ench != null && ench.getClass() == type) return true;
+			}
+		}
 		return imperialBlade != null && imperialBlade.enchantment != null && imperialBlade.enchantment.getClass() == type;
 	}
 	
