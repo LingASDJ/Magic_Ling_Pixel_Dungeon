@@ -317,7 +317,7 @@ public class WndSettings extends WndTabbed {
 				add( chkSaver );
 			}
 
-			if (DeviceCompat.isDesktop()) {
+			if (DeviceCompat.isDesktop() || DeviceCompat.isAndroid()) {
 				chkVsync = new CheckBox( Messages.get(this, "vsync") ) {
 					@Override
 					protected void onClick() {
@@ -406,6 +406,10 @@ public class WndSettings extends WndTabbed {
 				chkFullscreen.setRect(0, bottom + GAP, width/2-1, BTN_HEIGHT);
 				chkSaver.setRect(chkFullscreen.right()+ GAP, bottom + GAP, width/2-1, BTN_HEIGHT);
 				bottom = chkFullscreen.bottom();
+				if (chkVsync != null) {
+					chkVsync.setRect(0, bottom + GAP, width, BTN_HEIGHT);
+					bottom = chkVsync.bottom();
+				}
 			} else if (width > 200 && chkVsync != null) {
 				chkFullscreen.setRect(0, bottom + GAP, width/2-1, BTN_HEIGHT);
 				chkVsync.setRect(chkFullscreen.right()+ GAP, bottom + GAP, width/2-1, BTN_HEIGHT);
