@@ -140,7 +140,9 @@ public class Egret extends Boss implements DeathListener {
 
     {
         initProperty();
-        initBaseStatus(0, 0, 20, 15, 800, 0, 8);
+        // 每个未拆除的死亡晶塔提供 200 最大生命值
+        int towerCount = Math.max(0, Statistics.spawnersTombTownAlive);
+        initBaseStatus(0, 0, 20, 15, 800 + 200 * towerCount, 0, 8);
         initStatus(30);
         spriteClass = EgretSprite.class;
         immunities.add(Bleeding.class);
@@ -340,7 +342,13 @@ public class Egret extends Boss implements DeathListener {
 
     @Override
     public int drRoll() {
-        return super.drRoll() + drBonus;
+        int dr = super.drRoll() + drBonus;
+        int towerCount = Math.max(0, Statistics.spawnersTombTownAlive);
+        // 每个未拆除的死亡晶塔提供 0~2 防御
+        for (int i = 0; i < towerCount; i++) {
+            dr += Random.NormalIntRange(0, 2);
+        }
+        return dr;
     }
 
     /**

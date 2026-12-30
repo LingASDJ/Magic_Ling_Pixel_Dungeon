@@ -199,6 +199,11 @@ public class Statistics {
 	public static int spawnersAlive;
 
 	public static int spawnersTombTownAlive;
+
+	/** 古墓死亡晶塔状态：按层数取位（1 << depth）。Alive = 未拆除，Destroyed = 已拆除。 */
+	public static int tombTowerAliveMask;
+	public static int tombTowerDestroyedMask;
+
 	
 	public static float duration;
 	
@@ -408,6 +413,9 @@ public class Statistics {
 	private static final String SPAWNERS	= "spawnersAlive";
 
 	private static final String SPAWNTOWNERS	= "spawnersTownrsAlive";
+
+	private static final String TOMB_TOWER_ALIVE_MASK		= "tombTowerAliveMask";
+	private static final String TOMB_TOWER_DESTROYED_MASK	= "tombTowerDestroyedMask";
 	
 	private static final String DURATION	= "duration";
 
@@ -814,6 +822,10 @@ public class Statistics {
 
 		spawnersTombTownAlive = 0;
 
+		tombTowerAliveMask = 0;
+		tombTowerDestroyedMask = 0;
+
+
 		duration	= 0;
 
         qualifiedForNoKilling = false;
@@ -1162,6 +1174,8 @@ public class Statistics {
 
 		bundle.put( SPAWNERS,	spawnersAlive );
 		bundle.put( SPAWNTOWNERS, spawnersTombTownAlive);
+		bundle.put( TOMB_TOWER_ALIVE_MASK, tombTowerAliveMask );
+		bundle.put( TOMB_TOWER_DESTROYED_MASK, tombTowerDestroyedMask );
 		
 		bundle.put( DURATION,	duration );
 
@@ -1498,6 +1512,8 @@ public class Statistics {
 
 		spawnersAlive   = bundle.getInt( SPAWNERS );
 		spawnersTombTownAlive = bundle.getInt( SPAWNTOWNERS );
+		tombTowerAliveMask = bundle.getInt( TOMB_TOWER_ALIVE_MASK );
+		tombTowerDestroyedMask = bundle.getInt( TOMB_TOWER_DESTROYED_MASK );
 		
 		duration		= bundle.getFloat( DURATION );
 
