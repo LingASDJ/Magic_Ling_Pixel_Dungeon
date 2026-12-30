@@ -105,6 +105,8 @@ public class ShatteredNews extends NewsService {
 							Game.reportException(e);
 						}
 						article.summary = xmlArticle.get("summary");
+						// accepts both an entry attribute (runNews="true") and a child element (<runNews>true</runNews>)
+						article.runNews = Boolean.parseBoolean(xmlArticle.get("runNews", "false").trim());
 						article.URL = xmlArticle.getChildByName("link").getAttribute("href");
 						if (!preferHTTPS) {
 							article.URL = article.URL.replace("https://", "http://");

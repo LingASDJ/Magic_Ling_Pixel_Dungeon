@@ -14030,7 +14030,7 @@ public class Mp {
         for (int cell : cells) {
             if (cell == Dungeon.hero.pos) {
                 Dungeon.hero.damage(Math.max(1, Math.round(Dungeon.hero.HT * 0.2f)),
-                        Mp.get(), Char.DamageType.TRUE);
+                        Mp.get(), Char.DamageType.REAL);
                 break;
             }
         }
@@ -15116,8 +15116,8 @@ public class Mp {
                 thief.mobUID = thief.id() > 0 ? thief.id()
                         : (int) (System.nanoTime() & 0x7fffffff);
             }
-            thief.soulOwnerId = p.id;
-            thief.soulOwnerUuid = partyClaimKey(p);
+//            thief.soulOwnerId = p.id;
+//            thief.soulOwnerUuid = partyClaimKey(p);
             final byte[] payload = encodeInt(thief.mobUID);
             SYNC_SEND_EXECUTOR.execute(() -> {
                 try {

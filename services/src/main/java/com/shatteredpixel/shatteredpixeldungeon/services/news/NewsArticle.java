@@ -33,6 +33,9 @@ public class NewsArticle {
 
 	public String URL;
 
+	//if true, the article is shown once as a scrolling ticker in GameScene
+	public boolean runNews;
+
 	//the icon is stored as a string here so it can be decoded to an image later
 	//See News.java for supported formats
 	public String icon;
