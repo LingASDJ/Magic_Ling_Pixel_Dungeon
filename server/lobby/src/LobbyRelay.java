@@ -1,3 +1,4 @@
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
@@ -33,11 +34,14 @@ import java.util.logging.Handler;
 import java.util.logging.Level;
 import java.util.logging.LogRecord;
 import java.util.logging.Logger;
+import java.util.zip.GZIPInputStream;
 
 /**
  * 魔棱地牢联机版 —— 大厅 / 转发服务器（A 模式）。
  *
- * <p>只做房间配对与双向字节转发，不解析游戏帧、不保存玩家存档、不记录聊天内容。
+ * <p>只做房间配对与双向字节转发，不保存玩家存档、不记录聊天内容。
+ * 为关闭 1.0 测试内容，会只读镜像房主→访客的 VERSION / ROOM_STATE 帧，
+ * 识别房主联机协议、客户端版本代码与房间模式；转发字节不做任何修改。
  * 房主仍然是游戏世界的权威端，现有联机协议（STATE/POS/CHAT 等）完全不变。</p>
  *
  * <p>生活周期：{@link #start()} 绑定并启动监听；{@link #stop()} 关闭所有房间与监听。
@@ -73,6 +77,27 @@ public final class LobbyRelay {
     private static final int DEFAULT_RATE_LIMIT_PER_MINUTE = 10;
     /** 默认每 IP 每分钟 LIST 次数上限（客户端约每 2 秒轮询一次）。 */
     private static final int DEFAULT_LIST_RATE_LIMIT_PER_MINUTE = 120;
+    /** 允许建房的最低联机协议版本；低于此值只开放各自为战。 */
+    private static final int MIN_ALLOWED_PROTOCOL = 160;
+    /** 发行失误的客户端版本代码；即使协议达标也只开放各自为战。 */
+    private static final long BLOCKED_CLIENT_VERSION_CODE = 2026122700L;
+    /** 测试内容关闭时反馈给房主的信息。 */
+    private static final String TEST_CONTENT_CLOSED_MESSAGE =
+            "1.0测试内容，由于先前错误发行才可游玩，目前已经关闭。";
+    /** 默认拒绝后保留控制连接用于展示关闭提示的秒数（0=立即关闭）。 */
+    private static final int DEFAULT_REJECT_NOTICE_SECONDS = 15;
+    /** 游戏帧：房主 → 访客的版本握手（协议 + 客户端版本代码 + 版本名）。 */
+    private static final int FRAME_VERSION = 25;
+    /** 游戏帧：房主 → 访客的房间状态（含玩法模式；v5 起位于固定偏移）。 */
+    private static final int FRAME_ROOM_STATE = 40;
+    /** 游戏房主侧压缩标志位。 */
+    private static final int FRAME_COMPRESSED_FLAG = 0x80;
+    /** 游戏单帧最大长度（与客户端 MAX_FRAME 一致）。 */
+    private static final int FRAME_MAX_LENGTH = 64 * 1024 * 1024;
+    /** 只镜像不超过此长度的版本/房间状态帧，避免为业务大帧分配内存。 */
+    private static final int FRAME_INSPECT_LIMIT = 1024 * 1024;
+    /** 房间模式：各自为战（0），唯一对旧协议/问题版本代码放行的模式。 */
+    private static final int MODE_SOLO = 0;
 
     private final Map<String, Room> rooms = new ConcurrentHashMap<>();
     private final SecureRandom random = new SecureRandom();
@@ -99,6 +124,7 @@ public final class LobbyRelay {
     private int guestWaitSeconds = DEFAULT_GUEST_WAIT_SECONDS;
     private int rateLimitPerMinute = DEFAULT_RATE_LIMIT_PER_MINUTE;
     private int listRateLimitPerMinute = DEFAULT_LIST_RATE_LIMIT_PER_MINUTE;
+    private int rejectNoticeSeconds = DEFAULT_REJECT_NOTICE_SECONDS;
 
     private ServerSocket lobbyServer;
     private ServerSocket dataServer;
@@ -160,6 +186,8 @@ public final class LobbyRelay {
         guestWaitSeconds = intProp("guest_wait_seconds", DEFAULT_GUEST_WAIT_SECONDS);
         rateLimitPerMinute = intProp("rate_limit_per_minute", DEFAULT_RATE_LIMIT_PER_MINUTE);
         listRateLimitPerMinute = intProp("list_rate_limit_per_minute", DEFAULT_LIST_RATE_LIMIT_PER_MINUTE);
+        rejectNoticeSeconds = intProp("reject_notice_seconds", DEFAULT_REJECT_NOTICE_SECONDS);
+        if (rejectNoticeSeconds < 0) rejectNoticeSeconds = 0;
         if (maxPlayers < 2) maxPlayers = 2;
         if (maxRooms < 1) maxRooms = 1;
         setupLogging(config.getProperty("log_level", "INFO"));
@@ -345,7 +373,139 @@ public final class LobbyRelay {
             return;
         }
         log.info("room " + room.code + " created by " + ip + " (" + room.hostName + ")");
+        if (room.closed) return;
         runHostControl(room, socket);
+    }
+
+    /**
+     * 只读解析房主发给访客的 VERSION 游戏帧，记录房主的联机协议与客户端版本代码。
+     *
+     * @param room 所在房间。
+     * @param payload 帧载荷：int 协议版本、int 客户端版本代码、后续版本名。
+     */
+    private void onHostVersionFrame(Room room, byte[] payload) {
+        if (payload.length < 8) return;
+        int protocol = readIntBigEndian(payload, 0);
+        int versionCode = readIntBigEndian(payload, 4);
+        boolean learned = false;
+        synchronized (room) {
+            if (!room.hostVersionKnown) {
+                room.hostProtocol = protocol;
+                room.hostVersionCode = versionCode;
+                room.hostVersionKnown = true;
+                learned = true;
+            }
+        }
+        if (learned) {
+            log.info("room " + room.code + " host handshake protocol=" + protocol
+                    + " versionCode=" + versionCode);
+        }
+        checkModeRestriction(room);
+    }
+
+    /**
+     * 只读解析房主发给访客的 ROOM_STATE 游戏帧，记录房间模式。
+     * 模式字段自格式 v5 起存在，位于载荷偏移 28。
+     *
+     * @param room 所在房间。
+     * @param payload 帧载荷：格式版本、存档信息、inGame、模式等。
+     */
+    private void onHostRoomStateFrame(Room room, byte[] payload) {
+        if (payload.length < 4) return;
+        int format = readIntBigEndian(payload, 0);
+        int mode = MODE_SOLO;
+        if (format >= 5) {
+            if (payload.length < 32) return;
+            mode = readIntBigEndian(payload, 28);
+        }
+        boolean changed;
+        synchronized (room) {
+            changed = !room.hostModeKnown || room.hostRoomMode != mode;
+            room.hostModeKnown = true;
+            room.hostRoomMode = mode;
+        }
+        if (changed) {
+            log.info("room " + room.code + " host room mode=" + mode
+                    + " (format " + format + ")");
+        }
+        checkModeRestriction(room);
+    }
+
+    /**
+     * 版本限制检查：房主协议低于 160 或客户端版本代码为 2026122700 时，
+     * 只开放各自为战（模式 0）；联合对抗（1）与异界同战（2）关闭。
+     *
+     * @param room 房间。
+     */
+    private void checkModeRestriction(Room room) {
+        int protocol;
+        int versionCode;
+        int mode;
+        synchronized (room) {
+            if (!room.hostVersionKnown || !room.hostModeKnown) return;
+            protocol = room.hostProtocol;
+            versionCode = room.hostVersionCode;
+            mode = room.hostRoomMode;
+        }
+        if (mode == MODE_SOLO) return;
+        if (protocol >= MIN_ALLOWED_PROTOCOL && versionCode != BLOCKED_CLIENT_VERSION_CODE) {
+            return;
+        }
+        rejectRoom(room, "host protocol=" + protocol + " versionCode=" + versionCode
+                + " mode=" + mode + " (only SOLO allowed)");
+    }
+
+    /**
+     * 关闭不符合要求的房间并反馈关闭信息。
+     *
+     * <p>先向房主写入关闭信息，再将房间移出房间列表并断开访客；控制连接按
+     * {@code reject_notice_seconds} 短暂保留，让客户端有机会展示反馈信息。</p>
+     *
+     * @param room 需要关闭的房间。
+     * @param reason 写入日志的原因。
+     */
+    private void rejectRoom(Room room, String reason) {
+        Socket control;
+        synchronized (room) {
+            if (room.closed || room.rejected) return;
+            room.rejected = true;
+            control = room.control;
+            room.control = null;
+        }
+        log.info("room " + room.code + " rejected: " + reason);
+        if (control != null) {
+            try {
+                writeLine(control, "ERR " + TEST_CONTENT_CLOSED_MESSAGE);
+            } catch (IOException ignored) {
+                // 房主已断开也继续关闭房间。
+            }
+        }
+        closeRoom(room, "rejected: " + reason);
+        if (control != null) closeRejectedSocketLater(control);
+    }
+
+    /**
+     * 拒绝后延迟关闭房主控制连接，让客户端有机会展示反馈信息。
+     *
+     * <p>不在这里读取控制连接，避免与房主控制线程同时读同一个 socket。</p>
+     *
+     * @param socket 已拒绝的房主控制连接。
+     */
+    private void closeRejectedSocketLater(final Socket socket) {
+        if (rejectNoticeSeconds <= 0) {
+            closeQuietly(socket);
+            return;
+        }
+        Thread closer = new Thread(() -> {
+            try {
+                Thread.sleep(rejectNoticeSeconds * 1000L);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            closeQuietly(socket);
+        }, "mlpd-reject-close");
+        closer.setDaemon(true);
+        closer.start();
     }
 
     /** 房主控制连接主循环；CREATE 与 RESUME 共用。 */
@@ -671,16 +831,23 @@ public final class LobbyRelay {
             finishGuest(room, guest);
             return;
         }
-        Thread up = new Thread(() -> relay(room, guest, guest.socket, guest.hostData), "relay-guest-host");
-        Thread down = new Thread(() -> relay(room, guest, guest.hostData, guest.socket), "relay-host-guest");
+        Thread up = new Thread(() -> relay(room, guest, guest.socket, guest.hostData, false),
+                "relay-guest-host");
+        Thread down = new Thread(() -> relay(room, guest, guest.hostData, guest.socket, true),
+                "relay-host-guest");
         up.setDaemon(true);
         down.setDaemon(true);
         up.start();
         down.start();
     }
 
-    private void relay(Room room, Guest guest, Socket from, Socket to) {
+    /**
+     * 原样转发数据；{@code inspectHostFrames} 为 true 时只读镜像房主→访客
+     * 的游戏帧，用于识别协议/版本与房间模式，不修改转发内容。
+     */
+    private void relay(Room room, Guest guest, Socket from, Socket to, boolean inspectHostFrames) {
         byte[] buffer = new byte[8192];
+        FrameSniffer sniffer = inspectHostFrames ? new FrameSniffer(room) : null;
         try {
             InputStream in = from.getInputStream();
             OutputStream out = to.getOutputStream();
@@ -689,6 +856,7 @@ public final class LobbyRelay {
                 if (n > 0) {
                     out.write(buffer, 0, n);
                     out.flush();
+                    if (sniffer != null) sniffer.feed(buffer, 0, n);
                 }
             }
         } catch (IOException ignored) {
@@ -824,6 +992,36 @@ public final class LobbyRelay {
         return address == null ? "?" : address.getHostAddress();
     }
 
+    /** 大端读取 int（游戏帧载荷使用 DataOutputStream 大端编码）。 */
+    private static int readIntBigEndian(byte[] data, int offset) {
+        return ((data[offset] & 0xff) << 24)
+                | ((data[offset + 1] & 0xff) << 16)
+                | ((data[offset + 2] & 0xff) << 8)
+                | (data[offset + 3] & 0xff);
+    }
+
+    /**
+     * 解压压缩帧，限制解压后长度，避免异常帧占用过多内存。
+     *
+     * @param data 压缩数据。
+     * @param limit 解压后最大字节数。
+     * @return 解压后数据。
+     * @throws IOException 数据损坏或超过上限。
+     */
+    private static byte[] gunzipLimited(byte[] data, int limit) throws IOException {
+        try (GZIPInputStream gz = new GZIPInputStream(new ByteArrayInputStream(data));
+             ByteArrayOutputStream out = new ByteArrayOutputStream(
+                     Math.min(limit, Math.max(64, data.length * 2)))) {
+            byte[] buf = new byte[4096];
+            int n;
+            while ((n = gz.read(buf)) > 0) {
+                if (out.size() + n > limit) throw new IOException("frame too large");
+                out.write(buf, 0, n);
+            }
+            return out.toByteArray();
+        }
+    }
+
     // ------------------------------------------------------------------ IO 工具
 
     private static String readLine(InputStream in) throws IOException {
@@ -920,6 +1118,110 @@ public final class LobbyRelay {
 
     // ------------------------------------------------------------------ 数据结构
 
+    /**
+     * 只读游戏帧镜像解析器：按「4 字节大端长度 + 1 字节类型（最高位=压缩）+ 载荷」
+     * 从转发字节中提取房主的 VERSION（25）与 ROOM_STATE（40）。
+     * 只缓存需要识别的帧，其余帧直接跳过；解析失败时停止镜像，不影响原样转发。
+     */
+    private final class FrameSniffer {
+        private final Room room;
+        private final byte[] header = new byte[5];
+        private int headerPos = 0;
+        private int wireType = 0;
+        private byte[] payload = null;
+        private int payloadPos = 0;
+        private int skip = 0;
+        private boolean broken = false;
+
+        FrameSniffer(Room room) {
+            this.room = room;
+        }
+
+        void feed(byte[] data, int off, int len) {
+            if (broken || len <= 0) return;
+            int pos = off;
+            int end = off + len;
+            while (pos < end && !broken) {
+                if (headerPos < header.length) {
+                    int take = Math.min(header.length - headerPos, end - pos);
+                    System.arraycopy(data, pos, header, headerPos, take);
+                    headerPos += take;
+                    pos += take;
+                    if (headerPos == header.length) beginFrame();
+                    continue;
+                }
+                if (payload != null) {
+                    int take = Math.min(payload.length - payloadPos, end - pos);
+                    System.arraycopy(data, pos, payload, payloadPos, take);
+                    payloadPos += take;
+                    pos += take;
+                    if (payloadPos == payload.length) {
+                        endFrame();
+                        headerPos = 0;
+                    }
+                    continue;
+                }
+                if (skip > 0) {
+                    int take = Math.min(skip, end - pos);
+                    skip -= take;
+                    pos += take;
+                    if (skip == 0) headerPos = 0;
+                    continue;
+                }
+                // 没有待处理数据时重新对齐到下一帧头。
+                headerPos = 0;
+            }
+        }
+
+        private void beginFrame() {
+            int len = ((header[0] & 0xff) << 24)
+                    | ((header[1] & 0xff) << 16)
+                    | ((header[2] & 0xff) << 8)
+                    | (header[3] & 0xff);
+            wireType = header[4] & 0xff;
+            if (len < 0 || len > FRAME_MAX_LENGTH) {
+                broken = true;
+                return;
+            }
+            int type = wireType & ~FRAME_COMPRESSED_FLAG;
+            boolean inspect = (type == FRAME_VERSION || type == FRAME_ROOM_STATE)
+                    && len <= FRAME_INSPECT_LIMIT;
+            if (inspect) {
+                payload = new byte[len];
+                payloadPos = 0;
+                skip = 0;
+                if (len == 0) {
+                    endFrame();
+                    headerPos = 0;
+                }
+            } else {
+                payload = null;
+                payloadPos = 0;
+                skip = len;
+                if (skip == 0) headerPos = 0;
+            }
+        }
+
+        private void endFrame() {
+            byte[] data = payload;
+            payload = null;
+            int type = wireType & ~FRAME_COMPRESSED_FLAG;
+            boolean compressed = (wireType & FRAME_COMPRESSED_FLAG) != 0;
+            if (compressed) {
+                try {
+                    data = gunzipLimited(data, FRAME_INSPECT_LIMIT);
+                } catch (IOException e) {
+                    return;
+                }
+            }
+            if (type == FRAME_VERSION) {
+                onHostVersionFrame(room, data);
+            } else if (type == FRAME_ROOM_STATE) {
+                onHostRoomStateFrame(room, data);
+            }
+        }
+    }
+
     private static final class Room {
         final String code;
         final String hostName;
@@ -929,6 +1231,15 @@ public final class LobbyRelay {
         final long createdAt = System.currentTimeMillis();
         volatile long lastSeen = createdAt;
         volatile boolean closed = false;
+        /** 已被版本/模式限制拒绝，防止多个访客线程重复关闭。 */
+        boolean rejected = false;
+        /** 房主联机协议；从房主→访客的 VERSION 游戏帧只读解析（受 room 锁保护）。 */
+        boolean hostVersionKnown = false;
+        int hostProtocol = 0;
+        int hostVersionCode = 0;
+        /** 房主当前房间模式；从房主→访客的 ROOM_STATE 游戏帧只读解析（受 room 锁保护）。 */
+        boolean hostModeKnown = false;
+        int hostRoomMode = MODE_SOLO;
         /** 房主控制连接是否在线；断线后保留房间 hostGraceSeconds 秒。 */
         volatile boolean hostOnline = true;
         /** 房主控制连接断开的时间（毫秒，0=在线）。 */

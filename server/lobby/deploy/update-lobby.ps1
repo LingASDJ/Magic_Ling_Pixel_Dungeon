@@ -26,7 +26,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$ExpectedSha = '220C1ABD4C667297CA6B4895A0228C712A9948AFE0698520D248C10C3EF4629F'
+$ExpectedSha = '44AB675CF13C22FF0CE74DF3191797C882D6184C6406BE2FE78F9E181BB1F210'
 $JarName = 'lobby-server.jar'
 
 function Write-Step([string]$Text) {

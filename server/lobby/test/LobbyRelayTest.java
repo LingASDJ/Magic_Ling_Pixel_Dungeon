@@ -1,4 +1,6 @@
 import java.io.ByteArrayOutputStream;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
 import java.io.File;
 import java.io.FileWriter;
 import java.io.IOException;
@@ -8,6 +10,7 @@ import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
+import java.util.zip.GZIPOutputStream;
 
 /**
  * LobbyRelay 本地集成测试：大厅建房/加入/配对/双向转发/错误码。
@@ -15,6 +18,17 @@ import java.util.Base64;
  * <p>不依赖游戏客户端，直接模拟房主控制连接、访客连接与数据连接。</p>
  */
 public final class LobbyRelayTest {
+
+    /** 测试内容关闭时服务器返回的反馈行。 */
+    private static final String CLOSED_FEEDBACK_LINE =
+            "ERR 1.0测试内容，由于先前错误发行才可游玩，目前已经关闭。";
+    private static final int FRAME_VERSION = 25;
+    private static final int FRAME_ROOM_STATE = 40;
+    private static final int FRAME_HELLO = 1;
+    private static final int FRAME_COMPRESSED_FLAG = 0x80;
+    private static final int MODE_SOLO = 0;
+    private static final int MODE_COOP = 1;
+    private static final int MODE_CROSS = 2;
 
     private static int passed = 0;
 
@@ -33,6 +47,7 @@ public final class LobbyRelayTest {
             writer.write("guest_wait_seconds=5\n");
             writer.write("control_timeout_seconds=10\n");
             writer.write("rate_limit_per_minute=100\n");
+            writer.write("reject_notice_seconds=1\n");
             writer.write("log_level=WARNING\n");
         }
 
@@ -50,6 +65,14 @@ public final class LobbyRelayTest {
             testCreateMaxPlayers(relay);
             testHostResume(relay);
             testBadToken(relay);
+            testSoloAllowedForBlockedClient(relay);
+            testOldProtocolCoopRejected(relay);
+            testBlockedVersionCodeCrossRejected(relay);
+            testBlockedVersionCodeCoopRejected(relay);
+            testAllowedVersionCoopNotRejected(relay);
+            testHigherProtocolCrossNotRejected(relay);
+            testSoloSwitchToCoopRejected(relay);
+            testCompressedRoomStateRejected(relay);
             System.out.println("LobbyRelayTest PASSED: " + passed + " checks");
         } finally {
             relay.stop();
@@ -72,7 +95,7 @@ public final class LobbyRelayTest {
         try (Socket host1 = new Socket(); Socket host2 = new Socket()) {
             host1.connect(new InetSocketAddress("127.0.0.1", relay.lobbyPort()), 3000);
             host1.setSoTimeout(5000);
-            sendLine(host1.getOutputStream(), "CREATE Host One");
+            createRoom(host1.getOutputStream(), "Host One");
             String room1 = readLine(host1.getInputStream());
             check(room1 != null && room1.startsWith("ROOM "), "list test host1 created: " + room1);
             String code1 = room1.split("\\s+")[1];
@@ -83,7 +106,7 @@ public final class LobbyRelayTest {
 
             host2.connect(new InetSocketAddress("127.0.0.1", relay.lobbyPort()), 3000);
             host2.setSoTimeout(5000);
-            sendLine(host2.getOutputStream(), "CREATE HostTwo");
+            createRoom(host2.getOutputStream(), "HostTwo");
             String room2 = readLine(host2.getInputStream());
             check(room2 != null && room2.startsWith("ROOM "), "list test host2 created: " + room2);
             String code2 = room2.split("\\s+")[1];
@@ -152,7 +175,7 @@ public final class LobbyRelayTest {
         try (Socket host = new Socket()) {
             host.connect(new InetSocketAddress("127.0.0.1", relay.lobbyPort()), 3000);
             host.setSoTimeout(5000);
-            sendLine(host.getOutputStream(), "CREATE HostAfterLists");
+            createRoom(host.getOutputStream(), "HostAfterLists");
             check(readLine(host.getInputStream()).startsWith("ROOM "),
                     "CREATE still allowed after 12 LIST requests");
         }
@@ -164,7 +187,7 @@ public final class LobbyRelayTest {
             hostControl.setSoTimeout(5000);
             OutputStream hostOut = hostControl.getOutputStream();
             InputStream hostIn = hostControl.getInputStream();
-            sendLine(hostOut, "CREATE HostPlayer");
+            createRoom(hostOut, "HostPlayer");
             String roomLine = readLine(hostIn);
             check(roomLine != null && roomLine.startsWith("ROOM "), "host receives ROOM: " + roomLine);
             String[] roomParts = roomLine.split("\\s+");
@@ -211,7 +234,7 @@ public final class LobbyRelayTest {
         try (Socket host = new Socket()) {
             host.connect(new InetSocketAddress("127.0.0.1", relay.lobbyPort()), 3000);
             host.setSoTimeout(5000);
-            sendLine(host.getOutputStream(), "CREATE PasswordHost");
+            createRoom(host.getOutputStream(), "PasswordHost");
             String roomLine = readLine(host.getInputStream());
             check(roomLine != null && roomLine.startsWith("ROOM "),
                     "password test host created: " + roomLine);
@@ -286,7 +309,7 @@ public final class LobbyRelayTest {
         try (Socket hostControl = new Socket()) {
             hostControl.connect(new InetSocketAddress("127.0.0.1", relay.lobbyPort()), 3000);
             hostControl.setSoTimeout(5000);
-            sendLine(hostControl.getOutputStream(), "CREATE HostFull");
+            createRoom(hostControl.getOutputStream(), "HostFull");
             String roomLine = readLine(hostControl.getInputStream());
             String code = roomLine.split("\\s+")[1];
 
@@ -316,7 +339,7 @@ public final class LobbyRelayTest {
         try (Socket hostControl = new Socket()) {
             hostControl.connect(new InetSocketAddress("127.0.0.1", relay.lobbyPort()), 3000);
             hostControl.setSoTimeout(5000);
-            sendLine(hostControl.getOutputStream(), "CREATE MaxHost");
+            createRoom(hostControl.getOutputStream(), "MaxHost");
             String roomLine = readLine(hostControl.getInputStream());
             String[] parts = roomLine.split("\\s+");
             check(roomLine.startsWith("ROOM "), "max test host created: " + roomLine);
@@ -345,7 +368,7 @@ public final class LobbyRelayTest {
         Socket host = new Socket();
         host.connect(new InetSocketAddress("127.0.0.1", relay.lobbyPort()), 3000);
         host.setSoTimeout(5000);
-        sendLine(host.getOutputStream(), "CREATE ResumeHost");
+        createRoom(host.getOutputStream(), "ResumeHost");
         String roomLine = readLine(host.getInputStream());
         String[] parts = roomLine.split("\\s+");
         check(parts.length >= 4 && parts[0].equals("ROOM"),
@@ -388,7 +411,7 @@ public final class LobbyRelayTest {
         try (Socket hostControl = new Socket()) {
             hostControl.connect(new InetSocketAddress("127.0.0.1", relay.lobbyPort()), 3000);
             hostControl.setSoTimeout(5000);
-            sendLine(hostControl.getOutputStream(), "CREATE HostToken");
+            createRoom(hostControl.getOutputStream(), "HostToken");
             String roomLine = readLine(hostControl.getInputStream());
             String code = roomLine.split("\\s+")[1];
             int dataPort = Integer.parseInt(roomLine.split("\\s+")[2]);
@@ -402,10 +425,287 @@ public final class LobbyRelayTest {
         }
     }
 
+    /** 正式版旧协议/问题版本代码的各自为战房间必须放行。 */
+    private static void testSoloAllowedForBlockedClient(LobbyRelay relay) throws Exception {
+        try (PairedRoom room = openPairedRoom(relay, "SoloBlockedHost")) {
+            sendVersion(room, 152, 2026122700);
+            sendRoomState(room, 8, MODE_SOLO, false);
+            sendFrame(room.hostData.getOutputStream(), FRAME_HELLO,
+                    "solo-ok".getBytes(StandardCharsets.UTF_8));
+            TestFrame vf = readFrame(room.guest.getInputStream());
+            check(vf.type == FRAME_VERSION, "VERSION frame forwarded intact to guest");
+            TestFrame rf = readFrame(room.guest.getInputStream());
+            check(rf.type == FRAME_ROOM_STATE && modeOf(rf.payload) == MODE_SOLO,
+                    "SOLO ROOM_STATE frame forwarded intact");
+            TestFrame hf = readFrame(room.guest.getInputStream());
+            check(hf.type == FRAME_HELLO
+                            && "solo-ok".equals(new String(hf.payload, StandardCharsets.UTF_8)),
+                    "SOLO game data still forwarded after sniffing");
+            sendLine(room.hostControl.getOutputStream(), "PING");
+            check("PONG".equals(readLine(room.hostControl.getInputStream())),
+                    "SOLO room stays open for protocol 152 / version 2026122700");
+        }
+    }
+
+    /** 协议低于 160：联合对抗必须关闭。 */
+    private static void testOldProtocolCoopRejected(LobbyRelay relay) throws Exception {
+        assertModeClosed(relay, "OldProtocolCoopHost", 159, 2147483000, MODE_COOP, false);
+    }
+
+    /** 版本代码 2026122700：即使协议达标，异界同战也必须关闭。 */
+    private static void testBlockedVersionCodeCrossRejected(LobbyRelay relay) throws Exception {
+        assertModeClosed(relay, "BlockedCodeCrossHost", 160, 2026122700, MODE_CROSS, false);
+    }
+
+    /** 当前正式版组合（协议 152 + 版本代码 2026122700）：联合对抗必须关闭。 */
+    private static void testBlockedVersionCodeCoopRejected(LobbyRelay relay) throws Exception {
+        assertModeClosed(relay, "BlockedCodeCoopHost", 152, 2026122700, MODE_COOP, false);
+    }
+
+    /** 协议与版本均合规：联合对抗不关闭。 */
+    private static void testAllowedVersionCoopNotRejected(LobbyRelay relay) throws Exception {
+        try (PairedRoom room = openPairedRoom(relay, "AllowedCoopHost")) {
+            sendVersion(room, 160, 2147483000);
+            sendRoomState(room, 8, MODE_COOP, false);
+            check(readFrame(room.guest.getInputStream()).type == FRAME_VERSION,
+                    "allowed COOP VERSION frame forwarded");
+            check(readFrame(room.guest.getInputStream()).type == FRAME_ROOM_STATE,
+                    "allowed COOP ROOM_STATE frame forwarded");
+            sendLine(room.hostControl.getOutputStream(), "PING");
+            check("PONG".equals(readLine(room.hostControl.getInputStream())),
+                    "protocol 160 COOP room stays open");
+        }
+    }
+
+    /** 高于 160 的协议且非问题版本代码：异界同战不关闭。 */
+    private static void testHigherProtocolCrossNotRejected(LobbyRelay relay) throws Exception {
+        try (PairedRoom room = openPairedRoom(relay, "HigherCrossHost")) {
+            sendVersion(room, 161, 2147483646);
+            sendRoomState(room, 8, MODE_CROSS, false);
+            check(readFrame(room.guest.getInputStream()).type == FRAME_VERSION,
+                    "higher protocol VERSION frame forwarded");
+            check(readFrame(room.guest.getInputStream()).type == FRAME_ROOM_STATE,
+                    "higher protocol ROOM_STATE frame forwarded");
+            sendLine(room.hostControl.getOutputStream(), "PING");
+            check("PONG".equals(readLine(room.hostControl.getInputStream())),
+                    "protocol 161 CROSS room stays open");
+        }
+    }
+
+    /** 旧客户端先是各自为战，随后切换联合对抗：切换后立即关闭。 */
+    private static void testSoloSwitchToCoopRejected(LobbyRelay relay) throws Exception {
+        try (PairedRoom room = openPairedRoom(relay, "SoloSwitchHost")) {
+            sendVersion(room, 152, 2026122700);
+            sendRoomState(room, 8, MODE_SOLO, false);
+            sendLine(room.hostControl.getOutputStream(), "PING");
+            check("PONG".equals(readLine(room.hostControl.getInputStream())),
+                    "SOLO room stays open before switching mode");
+            sendRoomState(room, 8, MODE_COOP, false);
+            check(CLOSED_FEEDBACK_LINE.equals(readLine(room.hostControl.getInputStream())),
+                    "switching to COOP closes room with notice");
+            check(readLine(room.hostControl.getInputStream()) == null,
+                    "host control closed after mode-switch notice");
+            assertRoomGone(relay, room.code);
+        }
+    }
+
+    /** ROOM_STATE 被 gzip 压缩（类型最高位置 1）时仍能识别模式。 */
+    private static void testCompressedRoomStateRejected(LobbyRelay relay) throws Exception {
+        assertModeClosed(relay, "CompressedCrossHost", 160, 2026122700, MODE_CROSS, true);
+    }
+
+    /**
+     * 断言命中版本条件且模式不是各自为战的房间被关闭：房主收到关闭反馈并断开，
+     * 房间不再出现在列表且无法加入。
+     */
+    private static void assertModeClosed(LobbyRelay relay, String hostName, int protocol,
+                                         int versionCode, int mode, boolean compressed)
+            throws Exception {
+        try (PairedRoom room = openPairedRoom(relay, hostName)) {
+            sendVersion(room, protocol, versionCode);
+            sendRoomState(room, 8, mode, compressed);
+            check(CLOSED_FEEDBACK_LINE.equals(readLine(room.hostControl.getInputStream())),
+                    "mode " + mode + " closed for protocol " + protocol + "/" + versionCode
+                            + " (" + hostName + ")");
+            check(readLine(room.hostControl.getInputStream()) == null,
+                    "host control closed after notice for " + hostName);
+            assertRoomGone(relay, room.code);
+        }
+    }
+
+    /**
+     * 建立完整配对的房间：房主控制连接、访客连接（配对后即数据通道）、
+     * 房主数据连接。返回时双方已可发送原始游戏帧。
+     */
+    private static PairedRoom openPairedRoom(LobbyRelay relay, String hostName) throws Exception {
+        Socket hostControl = new Socket();
+        Socket guest = new Socket();
+        Socket hostData = new Socket();
+        try {
+            hostControl.connect(new InetSocketAddress("127.0.0.1", relay.lobbyPort()), 3000);
+            hostControl.setSoTimeout(8000);
+            createRoom(hostControl.getOutputStream(), hostName);
+            String roomLine = readLine(hostControl.getInputStream());
+            check(roomLine != null && roomLine.startsWith("ROOM "),
+                    "paired-room host created: " + roomLine);
+            String[] parts = roomLine.split("\\s+");
+            String code = parts[1];
+            int dataPort = Integer.parseInt(parts[2]);
+
+            guest.connect(new InetSocketAddress("127.0.0.1", relay.lobbyPort()), 3000);
+            guest.setSoTimeout(8000);
+            sendLine(guest.getOutputStream(), "JOIN " + code);
+            check("WAIT".equals(readLine(guest.getInputStream())),
+                    "paired-room guest waits");
+
+            String guestLine = readLine(hostControl.getInputStream());
+            check(guestLine != null && guestLine.startsWith("GUEST "),
+                    "paired-room host gets GUEST: " + guestLine);
+            String[] guestParts = guestLine.split("\\s+");
+
+            hostData.connect(new InetSocketAddress("127.0.0.1", dataPort), 3000);
+            hostData.setSoTimeout(8000);
+            sendLine(hostData.getOutputStream(),
+                    "DATA " + code + " " + guestParts[1] + " " + guestParts[2]);
+            check("OK".equals(readLine(hostData.getInputStream())),
+                    "paired-room host data receives OK");
+            check("PAIRED".equals(readLine(guest.getInputStream())),
+                    "paired-room guest receives PAIRED");
+            return new PairedRoom(hostControl, guest, hostData, code);
+        } catch (Throwable t) {
+            closeQuietly(hostControl);
+            closeQuietly(guest);
+            closeQuietly(hostData);
+            throw t;
+        }
+    }
+
+    private static void assertRoomGone(LobbyRelay relay, String code) throws Exception {
+        try (Socket list = new Socket()) {
+            list.connect(new InetSocketAddress("127.0.0.1", relay.lobbyPort()), 3000);
+            list.setSoTimeout(5000);
+            sendLine(list.getOutputStream(), "LIST");
+            InputStream in = list.getInputStream();
+            String header = readLine(in);
+            check(header != null && header.startsWith("ROOMS "),
+                    "LIST after rejection: " + header);
+            int count = Integer.parseInt(header.substring("ROOMS ".length()).trim());
+            boolean found = false;
+            for (int i = 0; i < count; i++) {
+                String row = readLine(in);
+                if (row != null && row.startsWith("ROOM " + code + " ")) found = true;
+            }
+            check(!found, "closed room " + code + " is not listed");
+            check("END".equals(readLine(in)), "LIST ends after checking room " + code);
+        }
+        try (Socket guest = new Socket()) {
+            guest.connect(new InetSocketAddress("127.0.0.1", relay.lobbyPort()), 3000);
+            guest.setSoTimeout(5000);
+            sendLine(guest.getOutputStream(), "JOIN " + code);
+            check("ERR NOT_FOUND".equals(readLine(guest.getInputStream())),
+                    "closed room " + code + " cannot be joined");
+        }
+    }
+
     private static void check(boolean condition, String message) {
         if (!condition) throw new AssertionError("FAILED: " + message);
         passed++;
         System.out.println("ok - " + message);
+    }
+
+    private static void createRoom(OutputStream out, String hostName) throws IOException {
+        sendLine(out, "CREATE " + hostName);
+    }
+
+    private static void sendVersion(PairedRoom room, int protocol, int versionCode)
+            throws IOException {
+        sendFrame(room.hostData.getOutputStream(), FRAME_VERSION,
+                versionPayload(protocol, versionCode));
+    }
+
+    private static void sendRoomState(PairedRoom room, int format, int mode, boolean compressed)
+            throws IOException {
+        byte[] payload = roomStatePayload(format, mode);
+        int type = FRAME_ROOM_STATE;
+        if (compressed) {
+            payload = gzip(payload);
+            type |= FRAME_COMPRESSED_FLAG;
+        }
+        sendFrame(room.hostData.getOutputStream(), type, payload);
+    }
+
+    private static byte[] versionPayload(int protocol, int versionCode) throws IOException {
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        DataOutputStream dos = new DataOutputStream(bos);
+        dos.writeInt(protocol);
+        dos.writeInt(versionCode);
+        dos.writeInt(0);
+        dos.flush();
+        return bos.toByteArray();
+    }
+
+    /**
+     * 构造与客户端 encodeRoomState 布局一致的载荷：模式位于偏移 28（format>=5）。
+     */
+    private static byte[] roomStatePayload(int format, int mode) throws IOException {
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        DataOutputStream dos = new DataOutputStream(bos);
+        dos.writeInt(format);
+        dos.writeBoolean(false);   // save.selected
+        dos.writeBoolean(false);   // save.isNew
+        dos.writeBoolean(false);   // save.started
+        dos.writeInt(0);           // save.slot
+        dos.writeLong(0L);         // save.seed
+        dos.writeInt(0);           // save.depth
+        dos.writeInt(0);           // save.level
+        dos.writeBoolean(false);   // save.inGame
+        if (format >= 5) dos.writeInt(mode);
+        dos.writeInt(4);           // maxPlayers
+        dos.flush();
+        return bos.toByteArray();
+    }
+
+    private static int modeOf(byte[] roomStatePayload) {
+        return ((roomStatePayload[28] & 0xff) << 24)
+                | ((roomStatePayload[29] & 0xff) << 16)
+                | ((roomStatePayload[30] & 0xff) << 8)
+                | (roomStatePayload[31] & 0xff);
+    }
+
+    private static byte[] gzip(byte[] data) throws IOException {
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        try (GZIPOutputStream gz = new GZIPOutputStream(bos)) {
+            gz.write(data);
+        }
+        return bos.toByteArray();
+    }
+
+    private static void sendFrame(OutputStream out, int type, byte[] payload) throws IOException {
+        out.write((payload.length >>> 24) & 0xff);
+        out.write((payload.length >>> 16) & 0xff);
+        out.write((payload.length >>> 8) & 0xff);
+        out.write(payload.length & 0xff);
+        out.write(type & 0xff);
+        out.write(payload);
+        out.flush();
+    }
+
+    private static TestFrame readFrame(InputStream in) throws IOException {
+        DataInputStream di = new DataInputStream(in);
+        int len = di.readInt();
+        int type = di.readUnsignedByte();
+        byte[] payload = new byte[len];
+        di.readFully(payload);
+        return new TestFrame(type, payload);
+    }
+
+    private static void closeQuietly(Socket socket) {
+        if (socket == null) return;
+        try {
+            socket.close();
+        } catch (IOException ignored) {
+            // 测试清理忽略关闭错误。
+        }
     }
 
     private static void sendLine(OutputStream out, String line) throws IOException {
@@ -435,5 +735,36 @@ public final class LobbyRelayTest {
             off += n;
         }
         return new String(bytes, StandardCharsets.UTF_8);
+    }
+
+    private static final class TestFrame {
+        final int type;
+        final byte[] payload;
+
+        TestFrame(int type, byte[] payload) {
+            this.type = type;
+            this.payload = payload;
+        }
+    }
+
+    private static final class PairedRoom implements AutoCloseable {
+        final Socket hostControl;
+        final Socket guest;
+        final Socket hostData;
+        final String code;
+
+        PairedRoom(Socket hostControl, Socket guest, Socket hostData, String code) {
+            this.hostControl = hostControl;
+            this.guest = guest;
+            this.hostData = hostData;
+            this.code = code;
+        }
+
+        @Override
+        public void close() {
+            closeQuietly(hostControl);
+            closeQuietly(guest);
+            closeQuietly(hostData);
+        }
     }
 }

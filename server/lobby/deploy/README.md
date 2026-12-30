@@ -171,3 +171,16 @@ powershell -ExecutionPolicy Bypass -File check-server.ps1
 - 房主可用 `RESUME <code> <token>` 在宽限期内恢复控制连接与同一房间。
 - 房主离线期间 `LIST` 隐藏该房间，`JOIN` 返回 `ERR ROOM_CLOSED`。
 - 本次 jar/zip 同时包含房间密码、LIST locked 和 RESUME；替换后重启 MLPD-Lobby。
+
+## 2026-12-30：客户端版本校验（关闭 1.0 测试内容）
+
+- 客户端建房控制协议不变，无需客户端上报版本或模式。
+- 服务器只读镜像房主→访客的 `VERSION`（帧 25）与 `ROOM_STATE`（帧 40，模式在格式 v5+
+  的载荷偏移 28），识别联机协议、客户端版本代码和房间模式，转发字节不变。
+- 房主联机协议低于 160 或客户端版本代码为 2026122700 时，**只开放各自为战（模式 0）**；
+  一旦识别到联合对抗（1）或异界同战（2），立即关闭房间并反馈
+  `ERR 1.0测试内容，由于先前错误发行才可游玩，目前已经关闭。`
+- 为避免误伤各自为战，`CREATE` 阶段不按版本关闭房间；需有访客加入、房主广播
+  `ROOM_STATE` 后才会识别模式并关闭。协议 160、版本代码非 2026122700 的客户端不受影响。
+- 新增配置项：`reject_notice_seconds`（默认 15，反馈展示后延迟断开房主控制连接）。
+- 本次 `deploy/lobby-server.jar` 的 SHA-256 已同步到 `update-lobby.ps1` 的 `$ExpectedSha`。
