@@ -25,15 +25,17 @@ public class Wisp extends Mob {
         HP = HT = 25;
         defenseSkill = 50;
         EXP = 9;
-        maxLvl = 16;
+        maxLvl = 17;
 
         spriteClass = WispSprite.class;
 
         properties.add(Property.TUMULUS);
         properties.add(Property.NECRO);
+        properties.add(Property.UNDEAD);
+        properties.add(Property.INORGANIC);
 
         loot = PotionOfLiquidFlame.class;
-        lootChance = 0.1428f;
+        lootChance = 1/7f;
     }
 
     @Override

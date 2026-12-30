@@ -108,9 +108,9 @@ abstract public class MissileWeapon extends Weapon {
 	@Override
 	public int min() {
 		if (Dungeon.hero != null) {
-			return Math.max(0, min(buffedLvl() + RingOfSharpshooting.levelDamageBonus(Dungeon.hero)));
+			return Math.max(0, min(buffedLvl() + RingOfSharpshooting.levelDamageBonus(Dungeon.hero))) + gildDamageBonus;
 		} else {
-			return Math.max(0, min(buffedLvl()));
+			return Math.max(0, min(buffedLvl())) + gildDamageBonus;
 		}
 	}
 
@@ -123,9 +123,9 @@ abstract public class MissileWeapon extends Weapon {
 	@Override
 	public int max() {
 		if (Dungeon.hero != null) {
-			return Math.max(0, max(buffedLvl() + RingOfSharpshooting.levelDamageBonus(Dungeon.hero)));
+			return Math.max(0, max(buffedLvl() + RingOfSharpshooting.levelDamageBonus(Dungeon.hero))) + gildDamageBonus;
 		} else {
-			return Math.max(0, max(buffedLvl()));
+			return Math.max(0, max(buffedLvl())) + gildDamageBonus;
 		}
 	}
 

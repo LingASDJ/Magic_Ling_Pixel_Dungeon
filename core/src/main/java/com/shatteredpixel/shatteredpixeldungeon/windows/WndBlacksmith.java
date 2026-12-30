@@ -34,6 +34,7 @@ import com.shatteredpixel.shatteredpixeldungeon.items.EquipableItem;
 import com.shatteredpixel.shatteredpixeldungeon.items.Gold;
 import com.shatteredpixel.shatteredpixeldungeon.items.Item;
 import com.shatteredpixel.shatteredpixeldungeon.items.armor.Armor;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.GoldIronHammer;
 import com.shatteredpixel.shatteredpixeldungeon.items.bags.Bag;
 import com.shatteredpixel.shatteredpixeldungeon.items.scrolls.ScrollOfUpgrade;
 import com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon;
@@ -168,6 +169,33 @@ public class WndBlacksmith extends Window {
 		};
 		smith.enable(Blacksmith.Quest.favor >= 2000);
 		buttons.add(smith);
+
+		RedButton learnShining = new RedButton(Messages.get(this, "learn_shining", GoldIronHammer.LEARN_COST), 6){
+			@Override
+			protected void onClick() {
+				GameScene.show(new WndOptions(
+						troll.sprite(),
+						Messages.titleCase( troll.name() ),
+						Messages.get(WndBlacksmith.class, "learn_shining_verify", GoldIronHammer.LEARN_COST),
+						Messages.get(WndBlacksmith.class, "learn_shining_yes"),
+						Messages.get(WndBlacksmith.class, "learn_shining_no")
+				){
+					@Override
+					protected void onSelect(int index) {
+						if (index == 0 && !Statistics.shiningForgeLearned && Blacksmith.Quest.favor >= GoldIronHammer.LEARN_COST){
+							Blacksmith.Quest.favor -= GoldIronHammer.LEARN_COST;
+							Statistics.shiningForgeLearned = true;
+							GLog.p(Messages.get(WndBlacksmith.class, "learn_shining_done"));
+							WndBlacksmith.this.hide();
+						}
+					}
+				});
+			}
+		};
+		learnShining.enable(!Statistics.shiningForgeLearned && Blacksmith.Quest.favor >= GoldIronHammer.LEARN_COST);
+		if (!Statistics.shiningForgeLearned) {
+			buttons.add(learnShining);
+		}
 
 		RedButton cashOut = new RedButton(Messages.get(this, "cashout"), 6){
 			@Override

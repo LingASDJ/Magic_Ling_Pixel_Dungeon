@@ -22,6 +22,7 @@
 package com.shatteredpixel.shatteredpixeldungeon.actors.mobs.tumulus;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LostSoul;
@@ -30,6 +31,8 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.effects.CellEmitter;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Speck;
 import com.shatteredpixel.shatteredpixeldungeon.items.Gold;
+import com.shatteredpixel.shatteredpixeldungeon.items.SoulEssence;
+import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.MasterThievesArmband;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.ThiefSoulSprite;
 import com.shatteredpixel.shatteredpixeldungeon.utils.GLog;
@@ -49,13 +52,17 @@ public class ThiefSoul extends Mob {
         EXP = 9;
         maxLvl = 17;
 
-        loot = Gold.class;
-        lootChance = 0.5f;
+        loot = null;
+        lootChance = 0f;
 
         WANDERING = new Wandering();
         FLEEING = new Fleeing();
 
         properties.add(Property.TUMULUS);
+        properties.add(Property.UNDEAD);
+        properties.add(Property.INORGANIC);
+
+        mobUID = id();
     }
 
     public int mobUID;
@@ -78,11 +85,10 @@ public class ThiefSoul extends Mob {
     }
 
     @Override
-    protected boolean act() {
-        if (hasStolenSoul && defenseSkill == 17){
-            defenseSkill *= 0.8f;
-        }
-        return super.act();
+    public float speed() {
+        float speed = super.speed();
+        // 偷窃后移动速度变为 4/5
+        return hasStolenSoul ? speed * 0.8f : speed;
     }
 
     @Override
@@ -109,7 +115,7 @@ public class ThiefSoul extends Mob {
     public int attackProc(Char enemy, int damage) {
         damage = super.attackProc(enemy, damage);
 
-        if (alignment == Alignment.ENEMY && !hasStolenSoul && enemy instanceof Hero) {
+        if (alignment == Alignment.ENEMY && enemy instanceof Hero) {
             if (stealSoul((Hero) enemy)) {
                 state = FLEEING;
             }
@@ -119,11 +125,21 @@ public class ThiefSoul extends Mob {
     }
 
     @Override
-    public int defenseProc(Char enemy, int damage) {
-        if (state == FLEEING) {
-            Dungeon.level.drop(new Gold(), pos).sprite.drop();
+    public void rollToDropLoot() {
+        // 父类处理财富戒指 / 好运等额外奖励判定（loot 已置空，不再走普通单件掉落）
+        super.rollToDropLoot();
+
+        // 100% 掉落 1 个魂质，60% 掉落 220~360 金币（沿用父类的掉落门槛）
+        if (suppressDeathRewards) return;
+        if (Statistics.lanterfireactive && Dungeon.hero.lanterfire <= 25) return;
+        if (Dungeon.hero.lvl > maxLvl + 2) return;
+        MasterThievesArmband.StolenTracker stolen = buff(MasterThievesArmband.StolenTracker.class);
+        if (stolen != null && stolen.itemWasStolen()) return;
+
+        Dungeon.level.drop(new SoulEssence(), pos).sprite.drop();
+        if (Random.Float() < 0.6f) {
+            Dungeon.level.drop(new Gold(Random.IntRange(220, 360)), pos).sprite.drop();
         }
-        return super.defenseProc(enemy, damage);
     }
 
     protected boolean stealSoul(Hero hero) {
@@ -193,6 +209,8 @@ public class ThiefSoul extends Mob {
                         CellEmitter.get(pos).burst(Speck.factory(Speck.WOOL), 6);
                     }
                 }
+                // 带着灵魂逃走：不给予击杀经验、掉落等死亡奖励
+                suppressDeathRewards = true;
                 die(NoHero.class);
                 GLog.n(Messages.get(ThiefSoul.class, "escapes_with_soul"));
                 hasStolenSoul = false;

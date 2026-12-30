@@ -202,6 +202,7 @@ public class BuffScanner {
         buffClasses.add(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LostInventory.class);
         buffClasses.add(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LostSoul.class);
         buffClasses.add(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.LostSoul.LostCount.class);
+        buffClasses.add(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Expose.class);
         buffClasses.add(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MagicGirlDebuff.MagicGirlDebuff.class);
         buffClasses.add(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MagicGirlDebuff.MagicGirlSayCursed.class);
         buffClasses.add(com.shatteredpixel.shatteredpixeldungeon.actors.buffs.MagicGirlDebuff.MagicGirlSayKill.class);

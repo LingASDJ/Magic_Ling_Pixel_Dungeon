@@ -110,11 +110,24 @@ public class Roger extends Boss {
 
     {
         initProperty();
-        initBaseStatus(15, 30, 30, 15, 400, 0, 10);
+        // 每个未拆除的死亡晶塔提供 100 最大生命值
+        int towerCount = Math.max(0, Statistics.spawnersTombTownAlive);
+        initBaseStatus(15, 30, 30, 15, 400 + 100 * towerCount, 0, 10);
         initStatus(30);
         spriteClass = RogerSprite.class;
         immunities.add(ToxicGas.class);
         immunities.add(ParalyticGas.class);
+    }
+
+    @Override
+    public int drRoll() {
+        int dr = super.drRoll();
+        int towerCount = Math.max(0, Statistics.spawnersTombTownAlive);
+        // 每个未拆除的死亡晶塔提供 0~1 防御
+        for (int i = 0; i < towerCount; i++) {
+            dr += Random.NormalIntRange(0, 1);
+        }
+        return dr;
     }
 
     @Override

@@ -430,6 +430,10 @@ public abstract class Char extends Actor {
 		else if (hit( this, enemy, accMulti, false, type )) {
 			// dr:damage reduction , 护甲减免 , 调用受击方由受击方掷出
 			int dr = Math.round(enemy.drRoll() * AscensionChallenge.statModifier(enemy));
+			// 破绽：防御减半
+			if (enemy.buff(Expose.class) != null) {
+				dr = Math.round(dr * 0.5f);
+			}
 			// 英雄(玩家)专属判定
 			if (this instanceof Hero){
 				// 先把this从char转成hero,因为char不具备belongings字段
@@ -782,6 +786,10 @@ public abstract class Char extends Actor {
 	public static boolean hit(Char attacker, Char defender, float accMulti, boolean magic, DamageType type) {
 		float acuStat = attacker.attackSkill( defender );
 		float defStat = defender.defenseSkill( attacker );
+		// 破绽：闪避减半
+		if (defender.buff(Expose.class) != null) {
+			defStat *= 0.5f;
+		}
 		// 打断玩家动作
 		if (defender instanceof Hero && ((Hero) defender).damageInterrupt){
 			((Hero) defender).interrupt();
@@ -1090,6 +1098,11 @@ public abstract class Char extends Actor {
 		if (!isAlive() || dmg < 0) {
 			return;
 		}
+		// 破绽：受到的所有伤害增加 8% × 层数
+		Expose expose = buff(Expose.class);
+		if (expose != null && dmg > 0) {
+			dmg = Math.round(dmg * (1f + 0.08f * expose.layers()));
+		}
 		FrostBite bite = buff(FrostBite.class);
 		if (bite != null && bite.covers(this)) {
 			dmg = Math.round(dmg * (1f + bite.bonusDamage()));
@@ -1264,6 +1277,10 @@ public abstract class Char extends Actor {
 			EternalFrost.onDamage(this);
 		}
 		HP -= dmg;
+		// 破绽：受到任意伤害后减少 1 层
+		if (dmg > 0 && buff(Expose.class) != null) {
+			buff(Expose.class).onDamaged();
+		}
 
 		// 异界同战：共享 Boss 的实际扣血上报给房主，由共享血量统一结算。
 		if (dmg > 0 && this instanceof Mob && ((Mob) this).mpCrossBoss) {

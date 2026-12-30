@@ -255,11 +255,15 @@ abstract public class KindOfWeapon extends EquipableItem {
 	}
 
 	public int min(){
-		return min(buffedLvl());
+		int gild = this instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon
+				? ((com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon) this).gildDamageBonus : 0;
+		return min(buffedLvl()) + gild;
 	}
 
 	public int max(){
-		return max(buffedLvl());
+		int gild = this instanceof com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon
+				? ((com.shatteredpixel.shatteredpixeldungeon.items.weapon.Weapon) this).gildDamageBonus : 0;
+		return max(buffedLvl()) + gild;
 	}
 
 	abstract public int min(int lvl);
