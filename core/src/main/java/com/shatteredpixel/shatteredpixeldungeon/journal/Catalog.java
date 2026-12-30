@@ -33,9 +33,12 @@ import com.shatteredpixel.shatteredpixeldungeon.items.Generator;
 import com.shatteredpixel.shatteredpixeldungeon.items.Gold;
 import com.shatteredpixel.shatteredpixeldungeon.items.Honeypot;
 import com.shatteredpixel.shatteredpixeldungeon.items.KingsCrown;
+import com.shatteredpixel.shatteredpixeldungeon.items.LifeDeathTalisman;
 import com.shatteredpixel.shatteredpixeldungeon.items.LiquidMetal;
 import com.shatteredpixel.shatteredpixeldungeon.items.LostBackpack;
 import com.shatteredpixel.shatteredpixeldungeon.items.OldSunShadow;
+import com.shatteredpixel.shatteredpixeldungeon.items.SoulCallingCrystal;
+import com.shatteredpixel.shatteredpixeldungeon.items.SoulEssence;
 import com.shatteredpixel.shatteredpixeldungeon.items.Stylus;
 import com.shatteredpixel.shatteredpixeldungeon.items.TengusMask;
 import com.shatteredpixel.shatteredpixeldungeon.items.Torch;
@@ -479,7 +482,8 @@ public enum Catalog {
 				TrinketCatalyst.class, Stylus.class, Torch.class, Honeypot.class, Ankh.class,
 				CorpseDust.class, Embers.class, CeremonialCandle.class, DarkGold.class, DwarfToken.class,
 				GooBlob.class, TengusMask.class, MetalShard.class, KingsCrown.class,
-				LiquidMetal.class, ArcaneResin.class, PotionOfNoWater.class,
+				LiquidMetal.class, LifeDeathTalisman.class, ArcaneResin.class, PotionOfNoWater.class,
+				SoulEssence.class, SoulCallingCrystal.class,
 				FlareBullet.class, OilPotion.class,    RandomChest.class,    MIME.GOLD_FIVE.class,    CrivusFruitsFlake.class,    BlessingNecklace.class,    PotionOfHolyWater.class, OldSunShadow.class,    DragonWater.class);
 
 		MINIGAMES.addItems(

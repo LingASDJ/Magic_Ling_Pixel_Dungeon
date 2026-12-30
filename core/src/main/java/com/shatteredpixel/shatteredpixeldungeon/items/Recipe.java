@@ -228,6 +228,7 @@ public abstract class Recipe {
 			new Recycle.Recipe(),
 			new TelekineticGrab.Recipe(),
 			new SummonElemental.Recipe(),
+			new SoulCallingCrystal.Recipe(),
 			new LegacyWine.Recipe()
 	};
 	
@@ -331,5 +332,4 @@ public abstract class Recipe {
 		}
 	}
 }
-
 
