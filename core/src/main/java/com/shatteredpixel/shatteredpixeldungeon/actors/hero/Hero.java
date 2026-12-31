@@ -3250,7 +3250,7 @@ public class Hero extends Char {
 	public void damage( int dmg, Object src, DamageType type ) {
 		// 祭坛天谴（严格真实伤害）：跳过英雄身上一切增伤/减伤/免伤/格挡/时停，
 		// 严格按传入数值（最大生命值的 20%）扣血。
-		if (type == DamageType.REAL
+		if (type == DamageType.TRUE
 				&& src instanceof com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp) {
 			interrupt();
 			resting = false;

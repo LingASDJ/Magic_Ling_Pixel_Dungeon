@@ -39,6 +39,12 @@ public class ReedPipe extends MeleeWeapon {
     }
 
     @Override
+    public int armorIgnore(Char enemy, Char.DamageType type) {
+        // 牧笛只造成法术伤害，攻击伤害不应经过护甲减免
+        return Integer.MAX_VALUE;
+    }
+
+    @Override
     public String targetingPrompt() {
         return Messages.get(this, "prompt");
     }
