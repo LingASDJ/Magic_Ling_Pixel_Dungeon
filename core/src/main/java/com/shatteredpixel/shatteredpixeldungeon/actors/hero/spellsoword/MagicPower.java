@@ -57,7 +57,7 @@ public class MagicPower extends Buff implements ActionIndicator.Action {
     public boolean isIceActive(){
         return target.buff(MagicPowerIceMagic.class) != null;
     }
-    /// 实际魔力上限：基础（15） + 魔力精通（5） + 剑势连绵（2/6/10） + 超限魔武（35）
+    /// 实际魔力上限：基础（15） + 魔力精通（5） + 剑意凌霄（2/6/10） + 超限魔武（35）
     public int maxMagic(){
         int max = (int)maxMagicPower;
         if (hero == null) return max;
@@ -65,11 +65,11 @@ public class MagicPower extends Buff implements ActionIndicator.Action {
         if (hero.pointsInTalent(Talent.MAGIC_COMPRESSION) >= 1) {
             max += 5;
         }
-        // 剑势连绵+2/6/10
-        int momentum = hero.pointsInTalent(Talent.SWORD_MOMENTUM);
-        if (momentum == 1) max += 2;
-        else if (momentum == 2) max += 6;
-        else if (momentum >= 3) max += 10;
+        // 剑意凌霄+2/6/10
+        int ascension = hero.pointsInTalent(Talent.SWORD_WILL_ASCENSION);
+        if (ascension == 1) max += 2;
+        else if (ascension == 2) max += 6;
+        else if (ascension >= 3) max += 10;
         // 超限魔武+35
         if (hero.subClass == HeroSubClass.OVERLIMIT_MAGIC_WARRIOR) {
             max += 35;
@@ -95,8 +95,6 @@ public class MagicPower extends Buff implements ActionIndicator.Action {
         if (value <= 0) return true;
         boolean enough = magicPower >= value;
         magicPower = Math.max(0, magicPower - value);
-        // 奥法剑圣：每消耗 3 点魔力获得 1 点剑意
-        SwordWill.gainFromMagicSpent(value);
         if (!forBeyondLimit) spendMagic(value);
         refreshAction();
         return enough;
@@ -161,8 +159,6 @@ public class MagicPower extends Buff implements ActionIndicator.Action {
         // 一点都没加上时不做任何结算（否则满魔力时也会不断弹“+1”）
         if (add <= 0f) return;
         magicPower += add;
-        // 奥法剑圣：每获得 1 点魔力获得 1 点剑意
-        SwordWill.gainFromMagicGained(add);
         refreshAction();
         BuffIndicator.refreshHero();
     }

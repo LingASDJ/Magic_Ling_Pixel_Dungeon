@@ -954,8 +954,9 @@ public abstract class Level implements Bundlable {
 			locked = false;
 			if (hero.buff(LockedFloor.class) != null){
 				hero.buff(LockedFloor.class).detach();
-				Game.runOnRenderThread(() -> Music.INSTANCE.fadeOut(5f,
-						() -> Dungeon.level.playLevelMusic()));
+				final Level unlockedLevel = this;
+				Game.runOnRenderThread(() -> Music.INSTANCE.fadeOut(5f, () -> {
+					if (Dungeon.level == unlockedLevel) {unlockedLevel.playLevelMusic();}}));
 			}
 			// 联合对抗：房主端 Boss 层解锁 → 通知访客同步解锁/击杀横幅
 			Mp.get().onLevelUnsealed(this);
@@ -1841,6 +1842,17 @@ public abstract class Level implements Bundlable {
 						blocking = new boolean[fieldOfView.length];
 					} else {
 						BArray.setFalse(blocking);
+					}
+					// 外圈仍作为遮挡，防止 ShadowCaster 射线走出地图后把整片视野清空
+					int mapW = width();
+					int mapH = height();
+					for (int x = 0; x < mapW; x++) {
+						blocking[x] = true;
+						blocking[(mapH - 1) * mapW + x] = true;
+					}
+					for (int y = 1; y < mapH - 1; y++) {
+						blocking[y * mapW] = true;
+						blocking[y * mapW + mapW - 1] = true;
 					}
 				}
 			}

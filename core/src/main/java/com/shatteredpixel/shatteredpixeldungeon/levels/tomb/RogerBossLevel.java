@@ -227,7 +227,7 @@ public class RogerBossLevel extends Level {
             Game.runOnRenderThread(new Callback() {
                 @Override
                 public void call() {
-                    if (Dungeon.level == null || !introStarted || hasRoger()) {
+                    if (Dungeon.level != RogerBossLevel.this || !introStarted || rogerDefeated || hasRoger()) {
                         return;
                     }
                     if (Dungeon.hero == null || Dungeon.hero.sprite == null) {
@@ -627,13 +627,13 @@ public class RogerBossLevel extends Level {
 
     private void spawnRoger() {
         //关卡尚未挂载时不能生成（读档早期）
-        if (Dungeon.level == null) return;
-        if (hasRoger()) return;
+        if (Dungeon.level != this || rogerDefeated) {return;}
+        if (hasRoger()) {return;}
 
         Roger roger = new Roger();
         roger.pos = BOSS_SPAWN;
         roger.state = roger.WANDERING;
-        Buff.affect(roger, Frost.class,1f);
+        Buff.affect(roger, Frost.class, 1f);
 
         GameScene.add(roger);
 

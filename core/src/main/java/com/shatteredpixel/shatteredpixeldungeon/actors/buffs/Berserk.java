@@ -303,9 +303,13 @@ public class Berserk extends Buff implements ActionIndicator.Action {
 	@Override
 	public float iconFadePercent() {
 		switch (state){
-			case NORMAL: default:
-				float maxPower = 1f + 0.1667f*((Hero)target).pointsInTalent(Talent.ENDLESS_RAGE);
-				return (maxPower - power)/maxPower;
+			case NORMAL:
+			default: Hero hero = (Hero) target;
+				int points = hero.pointsInTalent(Talent.ENDLESS_RAGE);
+				float maxPower = points > 0
+						? 1.25f + 0.25f * points
+						: 1f;
+				return GameMath.gate(0f, (maxPower - power) / maxPower, 1f);
 			case BERSERK:
 				return 0f;
 			case RECOVERING:

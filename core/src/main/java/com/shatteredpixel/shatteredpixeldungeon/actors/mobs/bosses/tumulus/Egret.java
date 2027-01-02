@@ -140,6 +140,10 @@ public class Egret extends Boss implements DeathListener {
 
     {
         initProperty();
+        properties.add(Property.UNDEAD);
+        properties.add(Property.NECRO);
+        properties.add(Property.INORGANIC);
+        properties.add(Property.ORGANIC);
         // 每个未拆除的死亡晶塔提供 200 最大生命值
         int towerCount = Math.max(0, Statistics.spawnersTombTownAlive);
         initBaseStatus(0, 0, 20, 15, 800 + 200 * towerCount, 0, 8);

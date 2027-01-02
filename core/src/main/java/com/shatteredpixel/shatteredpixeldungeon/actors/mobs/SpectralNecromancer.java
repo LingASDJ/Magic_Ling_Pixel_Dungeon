@@ -60,15 +60,23 @@ public class SpectralNecromancer extends Necromancer {
 
 	@Override
 	public void rollToDropLoot() {
-		if (Dungeon.hero.lvl > maxLvl + 2) return;
+		if (Dungeon.hero.lvl > maxLvl + 2) {
+			return;
+		}
 
 		super.rollToDropLoot();
 
-		int ofs;
-		do {
-			ofs = PathFinder.NEIGHBOURS8[Random.Int(8)];
-		} while (Dungeon.level.solid[pos + ofs] && !Dungeon.level.passable[pos + ofs]);
-		Dungeon.level.drop( new ScrollOfRemoveCurse(), pos + ofs ).sprite.drop( pos );
+		int dropPos = pos;
+		int start = Random.Int(PathFinder.NEIGHBOURS8.length);
+
+		for (int i = 0; i < PathFinder.NEIGHBOURS8.length; i++) {
+			int cell = pos + PathFinder.NEIGHBOURS8[(start + i) % PathFinder.NEIGHBOURS8.length];
+			if (Dungeon.level.insideMap(cell) && Dungeon.level.passable[cell] && !Dungeon.level.solid[cell] && Actor.findChar(cell) == null) {
+				dropPos = cell;
+				break;
+			}
+		}
+		Dungeon.level.drop(new ScrollOfRemoveCurse(), dropPos).sprite.drop(pos);
 	}
 
 	@Override
@@ -149,12 +157,15 @@ public class SpectralNecromancer extends Necromancer {
 			}
 		}
 
-		summoning = firstSummon = false;
-
 		Wraith wraith = Wraith.spawnAt(summoningPos, Wraith.class);
+		if (wraith == null) {
+			spend(TICK);
+			return;
+		}
+		summoning = firstSummon = false;
 		wraith.adjustStats(0);
-		Dungeon.level.occupyCell( wraith );
-		((SpectralNecromancerSprite)sprite).finishSummoning();
+		Dungeon.level.occupyCell(wraith);
+		((SpectralNecromancerSprite) sprite).finishSummoning();
 
 		for (Buff b : buffs(AllyBuff.class)){
 			Buff.affect( wraith, b.getClass());

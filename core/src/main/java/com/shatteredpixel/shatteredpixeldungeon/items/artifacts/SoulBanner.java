@@ -94,6 +94,9 @@ public class SoulBanner extends Artifact {
 
     @Override
     public void execute(Hero hero, String action) {
+        // 每次动作先清除上一次囚禁遗留的目标选取状态
+        usesTargeting = false;
+
         super.execute(hero, action);
 
         if (isMagicImmuned(hero)) {
@@ -131,6 +134,7 @@ public class SoulBanner extends Artifact {
     private final CellSelector.Listener capturer = new CellSelector.Listener() {
         @Override
         public void onSelect(Integer target) {
+            usesTargeting = false;
             if (target == null) {
                 return;
             }
@@ -240,6 +244,7 @@ public class SoulBanner extends Artifact {
         }
 
         CapturedSoul soul = new CapturedSoul(mob, soulHP, savedTraits, soulExperience, savedBuffs);
+        soul.noExperience = directlyRefined;
 
         if (directlyRefined) {
             removeRecycledMob(mob);
@@ -433,6 +438,12 @@ public class SoulBanner extends Artifact {
      */
     private void grantSoulExperience(CapturedSoul soul, boolean crushed) {
         if (soul == null) {
+            return;
+        }
+
+        if (soul.noExperience) {
+            soul.expGranted = true;
+            soul.heroExpGranted = true;
             return;
         }
 
@@ -992,11 +1003,13 @@ public class SoulBanner extends Artifact {
             return mob == null ? "???" : mob.name();
         }
 
+        private boolean noExperience;
         private static final String MOB = "mob";
         private static final String HP = "hp";
         private static final String EXP = "exp";
         private static final String EXP_GRANTED = "exp_granted";
         private static final String HERO_EXP_GRANTED = "hero_exp_granted";
+        private static final String NO_EXPERIENCE = "no_experience";
         private static final String TRAITS = "traits";
 
         @Override
@@ -1010,6 +1023,7 @@ public class SoulBanner extends Artifact {
             bundle.put(EXP_GRANTED, expGranted);
             bundle.put(HERO_EXP_GRANTED, heroExpGranted);
             bundle.put(SAVED_BUFFS, savedBuffs);
+            bundle.put(NO_EXPERIENCE, noExperience);
 
             String[] names = new String[traits.size()];
 
@@ -1058,6 +1072,7 @@ public class SoulBanner extends Artifact {
                     }
                 }
             }
+            noExperience = bundle.contains(NO_EXPERIENCE) && bundle.getBoolean(NO_EXPERIENCE);
 
             if (mob != null) {
                 mob.pos = -1;

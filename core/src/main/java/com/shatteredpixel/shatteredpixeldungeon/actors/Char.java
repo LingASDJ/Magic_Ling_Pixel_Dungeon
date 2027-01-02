@@ -1933,11 +1933,11 @@ public abstract class Char extends Actor {
 				new HashSet<Class>( Arrays.asList(AllyBuff.class, Dread.class) )),
 		BOSS_MINION,
 		STORY ( new HashSet<Class>(),
-				new HashSet<Class>( Arrays.asList(AllyBuff.class) ) ),
-		// 剧情专属单位：不会被断生者分裂、不能被万魂幡囚禁，也不能被转为友军
+				new HashSet<Class>( Arrays.asList(AllyBuff.class, Dread.class) ) ),// 剧情专属单位：不会被断生者分裂、不能被万魂幡囚禁，不能被转为友军，免疫魂飞魄散
 		UNDEAD,
 		NECRO,
 		DEMONIC,
+		ORGANIC,
 		INORGANIC ( new HashSet<Class>(),
 				new HashSet<Class>( Arrays.asList(Bleeding.class, ToxicGas.class, Poison.class) )),
 		FIERY ( new HashSet<Class>( Arrays.asList(WandOfFireblast.class, Elemental.FireElemental.class)),

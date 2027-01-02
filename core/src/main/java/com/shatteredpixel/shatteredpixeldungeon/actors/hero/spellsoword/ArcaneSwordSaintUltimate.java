@@ -7,14 +7,15 @@ import com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator;
 import com.watabou.utils.Bundle;
 
 /**
- * 奥义：剑意达到最大值时可用。开启时刷新所有剑招冷却，
- * 然后在（剑意/2）回合内将剑意锁定为最大值并激活剑招的奥义效果。
- * 结束后清空剑意并获得（剑意/3）点魔力。
+ * 奥义：开启时按当前剑意减少所有剑招冷却，
+ * 然后在（当前剑意/2）回合内将剑意锁定为开启时的数值并激活剑招的奥义效果。
+ * 结束后清空剑意并获得（当前剑意/2）点魔力。
  */
 public class ArcaneSwordSaintUltimate extends FlavourBuff {
 
     /// 奥义强化下“澪一”还能连续使用的次数
     private int mioUses = SwordMoves.MIO_USES;
+    private int lockedWill = -1;
 
     {
         type = buffType.POSITIVE;
@@ -31,6 +32,14 @@ public class ArcaneSwordSaintUltimate extends FlavourBuff {
 
     public void refreshMio(){
         mioUses = SwordMoves.MIO_USES;
+    }
+
+    public int lockedWill(){
+        return lockedWill;
+    }
+
+    public void setLockedWill(int value){
+        lockedWill = Math.max(0, value);
     }
 
     @Override
@@ -50,15 +59,16 @@ public class ArcaneSwordSaintUltimate extends FlavourBuff {
         if (ch != null) {
             SwordWill will = ch.buff(SwordWill.class);
             if (will != null) {
-                int maxWill = (int) will.getWill();
+                int willAtEnd = (int) will.getWill();
                 float stored = will.spendAll();
 
                 MagicPower mp = ch.buff(MagicPower.class);
                 if (mp != null && stored > 0) {
-                    mp.getCountMagic(stored / 3f, true);}
+                    mp.getCountMagic(stored / 2f, true);
+                }
                 SwordCooldowns cds = ch.buff(SwordCooldowns.class);
                 if (cds != null) {
-                    cds.set(SwordMoves.ULTIMATE, SwordMoves.ultimateCooldown(maxWill));
+                    cds.set(SwordMoves.ULTIMATE, SwordMoves.ultimateCooldown(willAtEnd));
                 }
             }
             SwordMoves.fxUltimateOff(ch);
@@ -66,16 +76,21 @@ public class ArcaneSwordSaintUltimate extends FlavourBuff {
     }
 
     private static final String MIO = "miouses";
+    private static final String LOCKED_WILL = "locked_will";
 
     @Override
     public void storeInBundle(Bundle bundle) {
         super.storeInBundle(bundle);
         bundle.put(MIO, mioUses);
+        bundle.put(LOCKED_WILL, lockedWill);
     }
 
     @Override
     public void restoreFromBundle(Bundle bundle) {
         super.restoreFromBundle(bundle);
         mioUses = bundle.getInt(MIO);
+        lockedWill = bundle.contains(LOCKED_WILL)
+                ? bundle.getInt(LOCKED_WILL)
+                : -1;
     }
 }

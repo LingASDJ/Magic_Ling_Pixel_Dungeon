@@ -170,7 +170,16 @@ public class FireDragon extends Boss implements Callback {
 
     private Mob checkMob;
     private void pullEnemy( Char enemy, int pullPos ){
-        if (enemy == null) {
+        if (enemy == null || !enemy.isAlive() || enemy.sprite == null || Dungeon.level == null || pullPos < 0 || pullPos >= Dungeon.level.length() || enemy.pos < 0 || enemy.pos >= Dungeon.level.length()){
+            return;
+        }
+
+        if (enemy != Dungeon.hero && !Dungeon.level.mobs.contains(enemy)) {
+            return;
+        }
+        // 落点已经被其他单位占用时不要强行重叠
+        Char occupant = Actor.findChar(pullPos);
+        if (occupant != null && occupant != enemy && occupant != this) {
             return;
         }
         enemy.pos = pullPos;
@@ -193,7 +202,6 @@ public class FireDragon extends Boss implements Callback {
 
         Buff.detach( hero, DragonWall.class);
     }
-
 
     /**
      * 龙族威严<br>
@@ -1024,43 +1032,61 @@ public class FireDragon extends Boss implements Callback {
 
 
     private boolean DragonCurseLock(int target){
-        if(DragonCurseLockCooldown <= 0){
-            DragonCurseLockCooldown = 35;
-            Ballistica chain = new Ballistica(pos, target, Ballistica.PROJECTILE);
-
-            int newPos = -1;
-            for (int i : chain.subPath(1, chain.dist)){
-                if (Actor.findChar(i) == null){
-                    newPos = i;
-                    break;
-                }
-            }
-
-            final int newPosFinal = newPos;
-            this.target = newPos;
-
-            if (sprite.visible || enemy.sprite.visible) {
-                yell(Messages.get(this, "scorpion_enemy"));
-                new Item().throwSound();
-                Sample.INSTANCE.play(Assets.Sounds.CHAINS);
-                sprite.parent.add(new Chains(sprite.center(),
-                        enemy.sprite.destinationCenter(),
-                        Effects.Type.RED_CHAIN,
-                        new Callback() {
-                            public void call() {
-                                Actor.add(new Pushing(enemy, enemy.pos, newPosFinal, new Callback() {
-                                    public void call() {
-                                        pullEnemy(enemy, newPosFinal);
-                                    }
-                                }));
-                                next();
-                            }
-                        }));
-            } else {
-                pullEnemy(enemy, newPos);
-            }
-
+        if (DragonCurseLockCooldown > 0) {
+            return false;
         }
+        if (target < 0 || target >= Dungeon.level.length()) {
+            return false;
+        }
+        Ballistica chain = new Ballistica(pos, target, Ballistica.PROJECTILE);
+
+        int newPos = -1;
+        for (int i : chain.subPath(1, chain.dist)){
+            if (Actor.findChar(i) == null){
+                newPos = i;
+                break;
+            }
+        }
+
+        // 路径上没有可用落点，本次不发动诅咒锁
+        if (newPos < 0 || newPos >= Dungeon.level.length()) {
+            return false;
+        }
+        final Char pulledEnemy = enemy;
+        if (pulledEnemy == null
+                || !pulledEnemy.isAlive()
+                || pulledEnemy.sprite == null) {
+            return false;
+        }
+
+        DragonCurseLockCooldown = 35;
+        final int newPosFinal = newPos;
+        this.target = newPos;
+
+        if (sprite.visible || pulledEnemy.sprite.visible) {
+            yell(Messages.get(this, "scorpion_enemy"));
+            new Item().throwSound();
+            Sample.INSTANCE.play(Assets.Sounds.CHAINS);
+            sprite.parent.add(new Chains(sprite.center(),
+                    pulledEnemy.sprite.destinationCenter(),
+                    Effects.Type.RED_CHAIN,
+                    new Callback() {
+                        public void call() {
+                            if (!FireDragon.this.isAlive() || !pulledEnemy.isAlive() || pulledEnemy.sprite == null || Dungeon.level == null || pulledEnemy.pos < 0 || pulledEnemy.pos >= Dungeon.level.length()){
+                                return;
+                            }
+                            Actor.add(new Pushing(pulledEnemy, pulledEnemy.pos, newPosFinal, new Callback() {
+                                public void call() {
+                                    pullEnemy(pulledEnemy, newPosFinal);
+                                }
+                            }));
+                            next();
+                        }
+                    }));
+        } else {
+            pullEnemy(pulledEnemy, newPos);
+        }
+
         return true;
     }
 

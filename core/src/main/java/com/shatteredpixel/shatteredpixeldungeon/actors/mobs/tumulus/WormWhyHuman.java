@@ -4,6 +4,7 @@ import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.levels.Terrain;
+import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.sprites.WormWhyHumanSprite;
 import com.watabou.utils.Bundle;
 import com.watabou.utils.Random;
@@ -53,6 +54,11 @@ public class WormWhyHuman extends Mob {
 
     private static final String DR = "drRoll";
     private static final String TR = "trRoll";
+
+    @Override
+    public String description() {
+        return Messages.get(this, "desc", Math.max(drRoll, 0), totalDr);
+    }
 
     @Override
     public void storeInBundle(Bundle bundle) {

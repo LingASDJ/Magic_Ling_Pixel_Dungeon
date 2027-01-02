@@ -310,9 +310,25 @@ public class DiedCrossBow extends LegendWeapon implements Item.LengedsItem {
             dx = Integer.compare(centerX, curUser.pos % width);
             dy = Integer.compare(centerY, curUser.pos / width);
         }
-        if (dx == 0 && dy == 0) {dx = -1;}
+        if (dx == 0 && dy == 0) {
+            dx = -1;
+        }
 
         int direction = dx + dy * 3;
+
+        // 转换成 Ballistica.step() 使用的方向编码
+        switch (direction) {
+            case -4: direction = -1; break; // 左上
+            case -3: direction = 3;  break; // 上
+            case -2: direction = 2;  break; // 右上
+            case -1: direction = 0;  break; // 左
+            case 1:  direction = 1;  break; // 右
+            case 2:  direction = -2; break; // 左下
+            case 3:  direction = 4;  break; // 下
+            case 4:  direction = 5;  break; // 右下
+            default: return;
+        }
+
         int target = ch.pos;
 
         for (int i = 0; i < 10; i++) {
@@ -322,7 +338,10 @@ public class DiedCrossBow extends LegendWeapon implements Item.LengedsItem {
             }
             target = next;
         }
-        if (target == ch.pos) {return;}
+        if (target == ch.pos) {
+            return;
+        }
+
         Ballistica trajectory = new Ballistica(ch.pos, target, Ballistica.STOP_SOLID);
         WandOfBlastWave.throwChar(ch, trajectory, power, false, false, this);
     }

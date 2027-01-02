@@ -137,6 +137,7 @@ public class Statistics {
 	public static int commonrelaycall;
 
 	public static int GetFoodLing;
+	public static int GetFoodLingRegion = -1;
 
 	//中秋节幽灵特别行动
 	public static boolean findMoon = false;
@@ -551,6 +552,8 @@ public class Statistics {
 	public static int YuanXiLimit;
 	//求救信号套组的生成
 	public static boolean SOSisAlreadySpawn;
+	//大饼增加力量重置
+	private static final String SIDERLING_REGION = "siderLingRegion";
 
 	static {
 		propPositive0 = new ArrayList<>(Arrays.asList(
@@ -889,6 +892,7 @@ public class Statistics {
 		totalScore      = 0;
 		seedCustom = false;
 		GetFoodLing = 0;
+		GetFoodLingRegion = -1;
 		CrivusbossTeleporter = 0;
 
 
@@ -1047,6 +1051,8 @@ public class Statistics {
 		bundle.put(LOVX,deadGo);
 
 		bundle.put(SIDERLING, GetFoodLing);
+
+		bundle.put(SIDERLING_REGION, GetFoodLingRegion);
 
 		bundle.put(FUCKALONE,fuckGeneratorAlone);
 
@@ -1386,6 +1392,8 @@ public class Statistics {
 		CrivusbossTeleporter = bundle.getInt(BDK);
 
 		GetFoodLing = bundle.getInt( SIDERLING);
+
+		GetFoodLingRegion = bundle.contains(SIDERLING_REGION) ? bundle.getInt(SIDERLING_REGION) : -1;
 
 		goldRefogreCount = bundle.getInt("DWCHSAG");
 

@@ -1071,7 +1071,7 @@ public class Hero extends Char {
 				SwordWill will =
 						buff(SwordWill.class);
 				if (will != null) {
-					flatAccuracyBonus += will.getWill() * (mind >= 3 ? 3 : 2);
+					flatAccuracyBonus += will.getWill() * mind;
 				}
 			}
 		}
@@ -1231,7 +1231,7 @@ public class Hero extends Char {
 				SwordWill will =
 						buff(SwordWill.class);
 				if (will != null) {
-					evasion += will.getWill() * (mind >= 3 ? 3 : 2);
+					evasion += will.getWill() * mind;
 				}
 			}
 		}
@@ -1517,15 +1517,6 @@ public class Hero extends Char {
 				dmg -= 15;
 			}else{
 				dmg -= (int) (getZone()-1) *3;
-			}
-		}
-
-		// 剑意：近战攻击基础伤害提高（每点剑意 1~2 起，受剑意凌霄影响）
-		if (subClass == HeroSubClass.ARCANE_SWORD_SAINT && !(wep instanceof MissileWeapon)) {
-			SwordWill will =
-					buff(SwordWill.class);
-			if (will != null) {
-				dmg += will.damageBonus();
 			}
 		}
 
@@ -2962,20 +2953,6 @@ public class Hero extends Char {
 			}
 		}
 
-		// 剑意：近战攻击会消耗全部剑意（伤害加成已在 damageRoll 中结算）
-		if (subClass == HeroSubClass.ARCANE_SWORD_SAINT
-				&& !(attackWeapon instanceof MissileWeapon)) {
-			SwordWill will = buff(SwordWill.class);
-			if (will != null && will.getWill() > 0) {
-				float spent = will.spendAll();
-				// 剑势连绵：返还本次消耗的 10%/20%/30% 剑意
-				int momentum = pointsInTalent(Talent.SWORD_MOMENTUM);
-				if (spent > 0 && momentum > 0) {
-					will.addWill(spent * 0.1f * momentum);
-				}
-			}
-		}
-
 		// 超限魔武：超魔武装期间用御前除魔攻击后额外回复0.1魔力
 		if (subClass == HeroSubClass.OVERLIMIT_MAGIC_WARRIOR
 				&& buff(OverlimitForm.class) != null
@@ -3193,10 +3170,21 @@ public class Hero extends Char {
 			return false;
 		}
 
-		int counter = Random.NormalIntRange(STR, STR * 2);
-		if (ultimate) {
-			counter *= SwordMoves.PARRY_ULT_DAMAGE_MULT;
+		performSwordParryCounter(enemy, ultimate, melee);
+		return true;
+	}
+
+	private void performSwordParryCounter(Char enemy, boolean ultimate, boolean melee) {
+		SwordWill will = buff(SwordWill.class);
+		int min = SwordMoves.parryCounterMin(this);
+		int max = SwordMoves.parryCounterMax(this);
+		int counter = Random.NormalIntRange(min, max);
+
+		// 振刀反击消耗全部剑意；奥义期间剑意被锁定，不会因此改变。
+		if (will != null) {
+			will.spendAll();
 		}
+
 		SwordMoves.fxParryCounter(this, enemy, ultimate);
 		enemy.damage(counter, this, DamageType.PHYSICAL);
 		if (!ultimate) {
@@ -3204,7 +3192,6 @@ public class Hero extends Char {
 		} else if (!melee) {
 			Buff.affect(enemy, Vertigo.class, SwordMoves.PARRY_ULT_HEX_DURATION);
 		}
-		return true;
 	}
 
 	@Override
@@ -3231,16 +3218,7 @@ public class Hero extends Char {
 
 			if (ultimate || melee) {
 				if (enemy != null && enemy != this) {
-					int counter = Random.NormalIntRange(STR, STR * 2);
-					if (ultimate) counter *= SwordMoves.PARRY_ULT_DAMAGE_MULT;
-
-					SwordMoves.fxParryCounter(this, enemy, ultimate);
-					enemy.damage(counter, this, DamageType.PHYSICAL);
-					if (!ultimate) {
-						Buff.affect(enemy, Paralysis.class, SwordMoves.PARRY_PARALYSIS_DURATION);
-					} else if (!melee) {
-						Buff.affect(enemy, Vertigo.class, SwordMoves.PARRY_ULT_HEX_DURATION);
-					}
+					performSwordParryCounter(enemy, ultimate, melee);
 				}
 				return;
 			}
@@ -4648,21 +4626,12 @@ public class Hero extends Char {
 		boolean wasEnemy = enemy.alignment == Alignment.ENEMY
 				|| (enemy instanceof Mimic && enemy.alignment == Alignment.NEUTRAL);
 
-		//御前除魔：记录攻击前的剑意，用于判断本次攻击是否"消耗了剑意"
-		SwordWill swordWill = buff(SwordWill.class);
-		float willBefore = swordWill == null ? 0f : swordWill.getWill();
-
 		boolean hit = attack( enemy );
 
 		Invisibility.dispel();
 
 		//本次普攻是否有"免回合标记"
 		boolean freeAction = false;
-
-		//冰澪附魔期间，御前除魔消耗剑意的近战攻击不消耗回合（奥法剑圣转职能力）
-		if (willBefore > 0f && swordWill.getWill() < willBefore && SwordMoves.freeAttackTurn(this)) {
-			freeAction = true;
-		}
 
 		if (buff(Talent.LethalMomentumTracker.class) != null){
 			buff(Talent.LethalMomentumTracker.class).detach();
@@ -4734,28 +4703,29 @@ public class Hero extends Char {
 			if (level.distance(pos, doorCell) <= 1) {
 				boolean hasKey;
 				if (door == Terrain.LOCKED_DOOR) {
-					hasKey = Notes.remove(new IronKey(Dungeon.depth)) || checkUnlocked();
-					if (hasKey) Level.set(doorCell, Terrain.DOOR);
-					if(checkUnlocked()) Buff.detach(this,BlessUnlock.class);
+					boolean freeUnlock = checkUnlocked();
+					hasKey = freeUnlock || Notes.remove(new IronKey(Dungeon.depth));
+					if (hasKey) {Level.set(doorCell, Terrain.DOOR);}
+					if (freeUnlock) {Buff.detach(this, BlessUnlock.class);}
 				} else if (door == Terrain.CRYSTAL_DOOR) {
-					hasKey = Notes.remove(new CrystalKey(Dungeon.depth)) || checkUnlocked();
+					boolean freeUnlock = checkUnlocked();
+					hasKey = freeUnlock || Notes.remove(new CrystalKey(Dungeon.depth));
 					if (hasKey) {
 						Level.set(doorCell, Terrain.EMPTY);
 						Sample.INSTANCE.play(Assets.Sounds.TELEPORT);
-						CellEmitter.get( doorCell ).start( Speck.factory( Speck.DISCOVER ), 0.025f, 20 );
+						CellEmitter.get(doorCell).start(Speck.factory(Speck.DISCOVER), 0.025f, 20);
 					}
-					if(checkUnlocked()) Buff.detach(this,BlessUnlock.class);
+					if (freeUnlock) {Buff.detach(this, BlessUnlock.class);}
 				} else if (door == Terrain.GOLDEN_DOOR) {
-					hasKey = Notes.remove(new GoldenKey(Dungeon.depth)) || checkUnlocked();
+					hasKey = Notes.remove(new GoldenKey(Dungeon.depth));
 					if (hasKey) {
 						Level.set(doorCell, Terrain.EMPTY);
 						Sample.INSTANCE.play(Assets.Sounds.TELEPORT);
-						CellEmitter.get( doorCell ).start( Speck.factory( Speck.DISCOVER ), 0.025f, 20 );
+						CellEmitter.get(doorCell).start(Speck.factory(Speck.DISCOVER), 0.025f, 20);
 					}
-					if(checkUnlocked()) Buff.detach(this,BlessUnlock.class);
 				} else {
 					hasKey = Notes.remove(new SkeletonKey(Dungeon.depth));
-					if (hasKey) Level.set(doorCell, Terrain.UNLOCKED_EXIT);
+					if (hasKey) {Level.set(doorCell, Terrain.UNLOCKED_EXIT);}
 				}
 
 				if (hasKey) {

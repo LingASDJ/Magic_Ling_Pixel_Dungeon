@@ -40,6 +40,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Nxhy;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Nyz;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.Shopkeeper;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.hollow.DeathRongShop;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.tomb.NimbleThiefNPC;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.npcs.zero.LuoWhite;
 import com.shatteredpixel.shatteredpixeldungeon.items.Ankh;
 import com.shatteredpixel.shatteredpixeldungeon.items.EquipableItem;
@@ -151,6 +152,7 @@ public class WndTradeItem extends WndInfoItem {
 		super(heap);
 
 		selling = false;
+		boolean tombPawnShop = isTombPawnShop();
 
 		if(Dungeon.hero.belongings.weapon() instanceof MerchantSword){
 			priceMulti = Math.max((1f - (0.10f + 0.05f * hero.belongings.weapon().buffedLvl())),0.1f);
@@ -210,7 +212,7 @@ public class WndTradeItem extends WndInfoItem {
 
 		add( btnStole );
 
-		if(shopOnLevel() && Dungeon.branch == 0 && !GameScene.demoMode){
+		if (!tombPawnShop && shopOnLevel() && Dungeon.branch == 0 && !GameScene.demoMode){
 			pos = btnStole.bottom();
 			btnStole.visible=true;
 		} else {
@@ -236,14 +238,15 @@ public class WndTradeItem extends WndInfoItem {
 							Dungeon.level.drop(item, heap.pos).sprite.drop();
 						}
 					} else {
-						for (Mob mob :  Dungeon.level.mobs.toArray(new Mob[0])) {
-							if (mob instanceof Shopkeeper && !(mob instanceof ImpShopkeeper || mob instanceof Nxhy)) {
-								if(!Statistics.fireGirlnoshopping){
+						for (Mob mob : Dungeon.level.mobs.toArray(new Mob[0])) {
+							if (mob instanceof Shopkeeper && !(mob instanceof ImpShopkeeper || mob instanceof Nxhy || mob instanceof NimbleThiefNPC)) {
+								if (!Statistics.fireGirlnoshopping) {
 									mob.yell(Messages.get(mob, "thief"));
 									TimekeepersHourglass.timeFreeze timeFreeze = Dungeon.hero.buff(TimekeepersHourglass.timeFreeze.class);
 									if (timeFreeze != null) timeFreeze.disarmPresses();
 									Swiftthistle.TimeBubble timeBubble = Dungeon.hero.buff(Swiftthistle.TimeBubble.class);
 									if (timeBubble != null) timeBubble.disarmPresses();
+
 									InterlevelScene.mode = InterlevelScene.Mode.DESCEND;
 									InterlevelScene.curTransition = new LevelTransition();
 									InterlevelScene.curTransition.destDepth = depth;
@@ -252,24 +255,24 @@ public class WndTradeItem extends WndInfoItem {
 									InterlevelScene.curTransition.type = LevelTransition.Type.BRANCH_EXIT;
 									InterlevelScene.curTransition.centerCell = -1;
 									Game.switchScene(InterlevelScene.class);
-									Buff.affect(hero, Cost.class).set((6), 1);
-									Game.switchScene(InterlevelScene.class);
-									Buff.affect(hero, MagicGirlSayTimeLast.class).set( (100), 1 );
 
+									Buff.affect(hero, Cost.class).set(6, 1);
+									Buff.affect(hero, MagicGirlSayTimeLast.class).set(100, 1);
 									ArrayList<Ankh> ankh = hero.belongings.getAllItems(Ankh.class);
-									for (Ankh w : ankh.toArray(new Ankh[0])){
-										if(!w.spankh){
+									for (Ankh w : ankh.toArray(new Ankh[0])) {
+										if (!w.spankh) {
 											Dungeon.level.drop(w, hero.pos).sprite.drop();
 											w.detachAll(hero.belongings.backpack);
 										}
 									}
+
 									Statistics.fireGirlnoshopping = true;
 									Statistics.fireGirlAnary = true;
 								} else {
 									((Shopkeeper) mob).turnsSinceHarmed = 2;
 									((Shopkeeper) mob).Tflee();
 								}
-							} else if(mob instanceof ImpShopkeeper || mob instanceof Nxhy) {
+							} else if (mob instanceof ImpShopkeeper || mob instanceof Nxhy || mob instanceof NimbleThiefNPC) {
 								((Shopkeeper) mob).turnsSinceHarmed = 2;
 								((Shopkeeper) mob).Tflee();
 							}
@@ -300,6 +303,19 @@ public class WndTradeItem extends WndInfoItem {
 		}
 
 		resize(width, (int) pos);
+	}
+
+	private static boolean isTombPawnShop() {
+		if (Dungeon.level == null) {
+			return false;
+		}
+
+		for (Mob mob : Dungeon.level.mobs.toArray(new Mob[0])) {
+			if (mob instanceof NimbleThiefNPC) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	@Override

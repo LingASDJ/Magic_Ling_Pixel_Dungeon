@@ -63,7 +63,7 @@ public class HighNecromancer extends Mob {
         loot = null;
         lootChance = 1f;
 
-        properties.add(Property.UNDEAD);
+        properties.add(Property.TUMULUS);
 
         HUNTING = new Hunting();
     }

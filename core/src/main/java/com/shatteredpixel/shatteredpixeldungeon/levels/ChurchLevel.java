@@ -45,7 +45,6 @@ public class ChurchLevel extends RegularLevel {
         color1 = 0x4b6636;
         color2 = 0xf2f2f2;
         extraGlass = false;
-        viewDistance = 5;
     }
 
     @Override

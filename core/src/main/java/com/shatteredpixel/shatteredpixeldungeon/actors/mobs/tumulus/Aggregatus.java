@@ -35,6 +35,7 @@ public class Aggregatus extends Mob implements Callback, Hero.Doom {
         properties.add(Property.NECRO);
         properties.add(Property.TUMULUS);
         properties.add(Property.UNDEAD);
+        properties.add(Property.INORGANIC);
     }
 
     @Override
