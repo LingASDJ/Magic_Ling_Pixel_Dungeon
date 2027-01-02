@@ -59,7 +59,7 @@ public class ArcaneSwordSaintUltimate extends FlavourBuff {
         if (ch != null) {
             SwordWill will = ch.buff(SwordWill.class);
             if (will != null) {
-                int willAtEnd = (int) will.getWill();
+                int maxWill = will.maxWill();
                 float stored = will.spendAll();
 
                 MagicPower mp = ch.buff(MagicPower.class);
@@ -68,7 +68,7 @@ public class ArcaneSwordSaintUltimate extends FlavourBuff {
                 }
                 SwordCooldowns cds = ch.buff(SwordCooldowns.class);
                 if (cds != null) {
-                    cds.set(SwordMoves.ULTIMATE, SwordMoves.ultimateCooldown(willAtEnd));
+                    cds.set(SwordMoves.ULTIMATE, SwordMoves.ultimateCooldown(maxWill));
                 }
             }
             SwordMoves.fxUltimateOff(ch);

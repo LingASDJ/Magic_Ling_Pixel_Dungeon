@@ -198,10 +198,11 @@ public class SwordMoves {
                         FROST_ASH_SHIELD_DECAY,
                         cooldown(hero, FROST_ASH));
             case ULTIMATE:
+                int maxWill = will == null ? SwordWill.BASE_MAX : will.maxWill();
                 return Messages.get(SwordMoves.class, "desc_5",
                         willValue, ultimateDuration(willValue),
                         ultimateManaRefund(willValue),
-                        ultimateCooldown(willValue));
+                        ultimateCooldown(maxWill));
             default:
                 return "";
         }
