@@ -58,6 +58,7 @@ public class MeatPie extends Food {
 			if (Dungeon.bossLevel()) {
 				GLog.w(Messages.get(this, "eat_msg_4"));
 			} else {
+				syncCurrentRegion();
 				int region = region();
 				// Can we get more STR from food?
 				if (Statistics.GetFoodLing < foodLimit[region]) {
@@ -75,6 +76,17 @@ public class MeatPie extends Food {
 		}
 		super.satisfy(hero);
 		Buff.affect(hero, WellFed.class).reset();
+	}
+
+	private static void syncCurrentRegion() {
+		int currentRegion = region();
+
+		if (Statistics.GetFoodLingRegion != currentRegion
+				|| Statistics.GetFoodLing > foodLimit[currentRegion]) {
+			Statistics.GetFoodLing = 0;
+		}
+
+		Statistics.GetFoodLingRegion = currentRegion;
 	}
 
 	// 大层按 1-5、6-10、11-15、16-20、21-25 划分。
@@ -141,6 +153,7 @@ public class MeatPie extends Food {
 	public String desc() {
 		if (Dungeon.isChallenged(EXSG) && Dungeon.hero != null) {
 			Hero hero = Dungeon.hero;
+			syncCurrentRegion();
 			int region = region();
 			int maxStr = foodLimit[region];
 			int currentStr = Statistics.GetFoodLing;

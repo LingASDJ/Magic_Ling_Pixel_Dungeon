@@ -34,6 +34,7 @@ public class NecroArcher extends Mob {
         maxLvl = 14;
         properties.add(Property.NECRO);
         properties.add(Property.UNDEAD);
+        properties.add(Property.INORGANIC);
     }
 
     public void resetLegion(){

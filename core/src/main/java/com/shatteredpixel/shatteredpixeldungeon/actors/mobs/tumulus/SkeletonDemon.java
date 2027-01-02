@@ -37,6 +37,7 @@ public class SkeletonDemon extends Mob {
 
         properties.add(Property.UNDEAD);
         properties.add(Property.TUMULUS);
+        properties.add(Property.INORGANIC);
     }
 
     // 掉落概率衰减：最多7个治疗类掉落，拾取越多概率越低

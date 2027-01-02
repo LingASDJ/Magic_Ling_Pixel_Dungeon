@@ -55,23 +55,35 @@ public class VeryColdRat extends Mob {
 
     @Override
     public synchronized boolean isAlive() {
-        if (super.isAlive()){
+        if (super.isAlive()) {
             return true;
-        } else {
-            if (!hasRaged){
-                triggerEnrage();
-            }
-            return !buffs(DeadBombTime.class).isEmpty();
         }
+        // 已被万魂幡收取、正在预览或保存的灵魂，不再触发自爆
+        if (pos < 0) {
+            return false;
+        }
+        if (!buffs(DeadBombTime.class).isEmpty()) {
+            return true;
+        }
+        if (sprite == null) {
+            return false;
+        }
+        if (!hasRaged) {
+            triggerEnrage();
+        }
+        return !buffs(DeadBombTime.class).isEmpty();
     }
 
-    protected void triggerEnrage(){
+    protected void triggerEnrage() {
         Buff.affect(this, DeadBombTime.class).setShield(5);
-        sprite.showStatusWithIcon( CharSprite.NEGATIVE, "5", FloatingText.SHIELDING );
-        if (Dungeon.level.heroFOV[pos]) {
-            SpellSprite.show( this, SpellSprite.BERSERK);
+        if (sprite != null) {
+            sprite.showStatusWithIcon(CharSprite.NEGATIVE, "5", FloatingText.SHIELDING);
+            if (pos >= 0 && Dungeon.level.heroFOV[pos]) {
+                SpellSprite.show(this, SpellSprite.BERSERK);
+            }
         }
-        spend( TICK );
+
+        spend(TICK);
         hasRaged = true;
     }
 

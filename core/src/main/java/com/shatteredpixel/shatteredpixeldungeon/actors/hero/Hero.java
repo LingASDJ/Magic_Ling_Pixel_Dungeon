@@ -653,47 +653,37 @@ public class Hero extends Char {
 		Dungeon.observe();
 		GameScene.updateFog();
 
+		hero.belongings.identify();
+
 		int pos = hero.pos;
 
+		ArrayList<Integer> passable = new ArrayList<>();
+		for (Integer ofs : PathFinder.NEIGHBOURS8) {
+			int cell = pos + ofs;
+			if ((level.passable[cell] || level.avoid[cell]) && level.heaps.get( cell ) == null) {
+				passable.add( cell );
+			}
+		}
+		Collections.shuffle( passable );
+
+		// 联机死亡只掉落“寻常物品”：升级卷轴/力量药水/背包扩展/神器/职业专属等
+		// 不掉；单人/每日挑战保持原版全部掉落。
 		boolean mpDeath = Mp.get().isInRoom() && !Dungeon.daily;
-		// 联合对抗：死亡后进入魂火祭坛复活流程（暗影方案已单独保存）。
-		// 物品保留在背包里，只有三次祭坛仪式都失败才永久死亡并掉落。
-		boolean altarRevive = mpDeath && Mp.get().isAltarReviveAvailable();
-		if (altarRevive) {
-			Mp.get().onLocalHeroReallyDiedAltar();
-		} else if (mpDeath) {
-			// 联机普通死亡：掉落身上全部装备与背包物品（不再只掉 8 件/只掉寻常物品）。
-			if (hero != null) hero.pos = pos;
-			dropItemsOnFinalDeath(pos);
-			Mp.get().persistGuestHeroAfterDeathChange();
-		} else {
-			// 单人/每日挑战保持原版行为：背包物品掉在周围格子。
-			hero.belongings.identify();
-			ArrayList<Integer> passable = new ArrayList<>();
-			for (Integer ofs : PathFinder.NEIGHBOURS8) {
-				int cell = pos + ofs;
-				if ((level.passable[cell] || level.avoid[cell]) && level.heaps.get( cell ) == null) {
-					passable.add( cell );
-				}
+		ArrayList<Item> items = new ArrayList<>();
+		for (Item it : hero.belongings.backpack.items) {
+			if (it != null && (!mpDeath || Mp.isOrdinaryDeathDrop(it))) {
+				items.add(it);
 			}
-			Collections.shuffle( passable );
-
-			ArrayList<Item> items = new ArrayList<>();
-			for (Item it : hero.belongings.backpack.items) {
-				if (it != null) {
-					items.add(it);
-				}
+		}
+		for (Integer cell : passable) {
+			if (items.isEmpty()) {
+				break;
 			}
-			for (Integer cell : passable) {
-				if (items.isEmpty()) {
-					break;
-				}
 
-				Item item = Random.element( items );
-				level.drop( item, cell ).sprite.drop( pos );
+			Item item = Random.element( items );
+			level.drop( item, cell ).sprite.drop( pos );
 
-				items.remove( item );
-			}
+			items.remove( item );
 		}
 
 		for (Char c : Actor.chars()){
@@ -702,25 +692,13 @@ public class Hero extends Char {
 			}
 		}
 
-		if (altarRevive) {
-			// 魂火祭坛复活流程：显示死亡界面，但主按钮改为“观战”；
-			// 祭坛复活成功由 Mp 负责收界面并复活。
-			Game.runOnRenderThread(new Callback() {
-				@Override
-				public void call() {
-					GameScene.gameOver();
-					Sample.INSTANCE.play( Assets.Sounds.DEATH );
-				}
-			});
-		} else {
-			Game.runOnRenderThread(new Callback() {
-				@Override
-				public void call() {
-					GameScene.gameOver();
-					Sample.INSTANCE.play( Assets.Sounds.DEATH );
-				}
-			});
-		}
+		Game.runOnRenderThread(new Callback() {
+			@Override
+			public void call() {
+				GameScene.gameOver();
+				Sample.INSTANCE.play( Assets.Sounds.DEATH );
+			}
+		});
 
 		if (cause instanceof Doom) {
 			((Doom)cause).onDeath();
@@ -1093,7 +1071,7 @@ public class Hero extends Char {
 				SwordWill will =
 						buff(SwordWill.class);
 				if (will != null) {
-					flatAccuracyBonus += will.getWill() * (mind >= 3 ? 3 : 2);
+					flatAccuracyBonus += will.getWill() * mind;
 				}
 			}
 		}
@@ -1253,7 +1231,7 @@ public class Hero extends Char {
 				SwordWill will =
 						buff(SwordWill.class);
 				if (will != null) {
-					evasion += will.getWill() * (mind >= 3 ? 3 : 2);
+					evasion += will.getWill() * mind;
 				}
 			}
 		}
@@ -1542,15 +1520,6 @@ public class Hero extends Char {
 			}
 		}
 
-		// 剑意：近战攻击基础伤害提高（每点剑意 1~2 起，受剑意凌霄影响）
-		if (subClass == HeroSubClass.ARCANE_SWORD_SAINT && !(wep instanceof MissileWeapon)) {
-			SwordWill will =
-					buff(SwordWill.class);
-			if (will != null) {
-				dmg += will.damageBonus();
-			}
-		}
-
 		if (dmg < 0) dmg = 0;
 		return dmg;
 	}
@@ -1772,16 +1741,6 @@ public class Hero extends Char {
 		// GameScene 等待 actor 线程超时就会卡死。
 		if (transforming) {
 			curAction = null;
-			next();
-			return false;
-		}
-
-		// 联合对抗房主死亡：世界必须继续模拟（其他玩家还在战斗）。
-		// 时间由 Mp 的 DeadHostPulse 每 1 秒推进；死亡英雄若被换层重新加入
-		// Actor，就把它推到很远的未来，避免它抢在怪物/心跳之前空转。
-		if (!isAlive() && Mp.get().shouldKeepLocalWorldRunningWhileDead()) {
-			curAction = null;
-			postpone(100000f);
 			next();
 			return false;
 		}
@@ -2307,9 +2266,7 @@ public class Hero extends Char {
 	}
 
 	public void ready() {
-		// 联机：换层/重建场景的瞬间 hero 已有实例但 sprite 尚未挂载，
-		// 网络线程投递的 ready() 会在这里 NPE。sprite 为空时只需恢复逻辑状态。
-		if (sprite != null && sprite.looping()) sprite.idle();
+		if (sprite.looping()) sprite.idle();
 		curAction = null;
 		damageInterrupt = true;
 		waitOrPickup = false;
@@ -2996,20 +2953,6 @@ public class Hero extends Char {
 			}
 		}
 
-		// 剑意：近战攻击会消耗全部剑意（伤害加成已在 damageRoll 中结算）
-		if (subClass == HeroSubClass.ARCANE_SWORD_SAINT
-				&& !(attackWeapon instanceof MissileWeapon)) {
-			SwordWill will = buff(SwordWill.class);
-			if (will != null && will.getWill() > 0) {
-				float spent = will.spendAll();
-				// 剑势连绵：返还本次消耗的 10%/20%/30% 剑意
-				int momentum = pointsInTalent(Talent.SWORD_MOMENTUM);
-				if (spent > 0 && momentum > 0) {
-					will.addWill(spent * 0.1f * momentum);
-				}
-			}
-		}
-
 		// 超限魔武：超魔武装期间用御前除魔攻击后额外回复0.1魔力
 		if (subClass == HeroSubClass.OVERLIMIT_MAGIC_WARRIOR
 				&& buff(OverlimitForm.class) != null
@@ -3227,10 +3170,21 @@ public class Hero extends Char {
 			return false;
 		}
 
-		int counter = Random.NormalIntRange(STR, STR * 2);
-		if (ultimate) {
-			counter *= SwordMoves.PARRY_ULT_DAMAGE_MULT;
+		performSwordParryCounter(enemy, ultimate, melee);
+		return true;
+	}
+
+	private void performSwordParryCounter(Char enemy, boolean ultimate, boolean melee) {
+		SwordWill will = buff(SwordWill.class);
+		int min = SwordMoves.parryCounterMin(this);
+		int max = SwordMoves.parryCounterMax(this);
+		int counter = Random.NormalIntRange(min, max);
+
+		// 振刀反击消耗全部剑意；奥义期间剑意被锁定，不会因此改变。
+		if (will != null) {
+			will.spendAll();
 		}
+
 		SwordMoves.fxParryCounter(this, enemy, ultimate);
 		enemy.damage(counter, this, DamageType.PHYSICAL);
 		if (!ultimate) {
@@ -3238,7 +3192,6 @@ public class Hero extends Char {
 		} else if (!melee) {
 			Buff.affect(enemy, Vertigo.class, SwordMoves.PARRY_ULT_HEX_DURATION);
 		}
-		return true;
 	}
 
 	@Override
@@ -3248,15 +3201,6 @@ public class Hero extends Char {
 
 	@Override
 	public void damage( int dmg, Object src, DamageType type ) {
-		// 祭坛天谴（严格真实伤害）：跳过英雄身上一切增伤/减伤/免伤/格挡/时停，
-		// 严格按传入数值（最大生命值的 20%）扣血。
-		if (type == DamageType.TRUE
-				&& src instanceof com.shatteredpixel.shatteredpixeldungeon.multiplayer.Mp) {
-			interrupt();
-			resting = false;
-			super.damage(dmg, src, type);
-			return;
-		}
 		if (buff(RedBloodMoon.MagicForm.class) != null
 				&& (type == DamageType.PHYSICAL
 				|| (type == null && src instanceof Bleeding))) {
@@ -3274,16 +3218,7 @@ public class Hero extends Char {
 
 			if (ultimate || melee) {
 				if (enemy != null && enemy != this) {
-					int counter = Random.NormalIntRange(STR, STR * 2);
-					if (ultimate) counter *= SwordMoves.PARRY_ULT_DAMAGE_MULT;
-
-					SwordMoves.fxParryCounter(this, enemy, ultimate);
-					enemy.damage(counter, this, DamageType.PHYSICAL);
-					if (!ultimate) {
-						Buff.affect(enemy, Paralysis.class, SwordMoves.PARRY_PARALYSIS_DURATION);
-					} else if (!melee) {
-						Buff.affect(enemy, Vertigo.class, SwordMoves.PARRY_ULT_HEX_DURATION);
-					}
+					performSwordParryCounter(enemy, ultimate, melee);
 				}
 				return;
 			}
@@ -4452,8 +4387,6 @@ public class Hero extends Char {
 
 		curAction = null;
 
-		// 先检查复活类道具：有可用的复活道具就先消耗并复活，没有才进入死亡流程。
-		// 优先级：不朽花环 > 创世神之心 > 祝福十字架。
 		Ankh ankh = null;
 
 		// BZMDR：不朽花环借用外来者的力量在这里无效
@@ -4473,18 +4406,6 @@ public class Hero extends Char {
 						ankh = i;
 					}
 				}
-		}
-
-		// 联合对抗魂火祭坛：只有在没有任何重生道具（不朽花环/创世神之心/祝福或未祝福十字架）时，
-		// 才进入魂火复活流程；持有十字架时按原版处理——花环/创世神之心/祝福十字架自动复活，
-		// 未祝福十字架弹出原版“选择保留物品”复活窗（WndResurrect）。
-		if (Mp.get().isInRoom() && !Dungeon.daily && Mp.get().isAltarReviveAvailable()
-				&& ankh == null) {
-			Actor.fixTime();
-			lastDeathCause = cause;
-			super.die( cause );
-			reallyDie( cause );
-			return;
 		}
 
 
@@ -4559,8 +4480,7 @@ public class Hero extends Char {
 				SpellSprite.show(this, SpellSprite.ANKH);
 				GameScene.flash(0x80FFFF40);
 				GLog.w(Messages.get(this, "heart_god"));
-				ankh.detachAll(belongings.backpack);
-				Mp.get().persistGuestHeroAfterDeathChange();
+				ankh.detach(belongings.backpack);
 			} else if(ankh instanceof MIME.GOLD_FIVE) {
 				this.HP = HT;
 				interrupt();
@@ -4571,7 +4491,6 @@ public class Hero extends Char {
 				Sample.INSTANCE.play(Assets.Sounds.TELEPORT);
 				GLog.w(Messages.get(this, "heartdied"));
 				ankh.detach(belongings.backpack);
-				Mp.get().persistGuestHeroAfterDeathChange();
 				Buff.detach(this,UnlessFlower.UnlessFlowerTime.class);
 			} else if (ankh.isBlessed()) {
 				this.HP = HT / 4;
@@ -4590,7 +4509,6 @@ public class Hero extends Char {
 				}
 
 				ankh.detach(belongings.backpack);
-				Mp.get().persistGuestHeroAfterDeathChange();
 
 				for (Char ch : Actor.chars()) {
 					if (ch instanceof DriedRose.GhostHero) {
@@ -4708,21 +4626,12 @@ public class Hero extends Char {
 		boolean wasEnemy = enemy.alignment == Alignment.ENEMY
 				|| (enemy instanceof Mimic && enemy.alignment == Alignment.NEUTRAL);
 
-		//御前除魔：记录攻击前的剑意，用于判断本次攻击是否"消耗了剑意"
-		SwordWill swordWill = buff(SwordWill.class);
-		float willBefore = swordWill == null ? 0f : swordWill.getWill();
-
 		boolean hit = attack( enemy );
 
 		Invisibility.dispel();
 
 		//本次普攻是否有"免回合标记"
 		boolean freeAction = false;
-
-		//冰澪附魔期间，御前除魔消耗剑意的近战攻击不消耗回合（奥法剑圣转职能力）
-		if (willBefore > 0f && swordWill.getWill() < willBefore && SwordMoves.freeAttackTurn(this)) {
-			freeAction = true;
-		}
 
 		if (buff(Talent.LethalMomentumTracker.class) != null){
 			buff(Talent.LethalMomentumTracker.class).detach();
@@ -4783,15 +4692,6 @@ public class Hero extends Char {
 		return hero.buff(BlessUnlock.class) != null;
 	}
 
-	/** 消耗一把队伍共享钥匙：本地图鉴扣除后还要通知队友同步扣除。 */
-	private boolean removeKeyAndShare(Key key) {
-		boolean removed = Notes.remove(key);
-		if (removed) {
-			Mp.get().onKeyConsumed(key);
-		}
-		return removed;
-	}
-
 	@Override
 	public void onOperateComplete() {
 
@@ -4803,31 +4703,29 @@ public class Hero extends Char {
 			if (level.distance(pos, doorCell) <= 1) {
 				boolean hasKey;
 				if (door == Terrain.LOCKED_DOOR) {
-					hasKey = removeKeyAndShare(new IronKey(Dungeon.depth));
-					if (!hasKey) hasKey = checkUnlocked();
-					if (hasKey) Level.set(doorCell, Terrain.DOOR);
-					if(checkUnlocked()) Buff.detach(this,BlessUnlock.class);
+					boolean freeUnlock = checkUnlocked();
+					hasKey = freeUnlock || Notes.remove(new IronKey(Dungeon.depth));
+					if (hasKey) {Level.set(doorCell, Terrain.DOOR);}
+					if (freeUnlock) {Buff.detach(this, BlessUnlock.class);}
 				} else if (door == Terrain.CRYSTAL_DOOR) {
-					hasKey = removeKeyAndShare(new CrystalKey(Dungeon.depth));
-					if (!hasKey) hasKey = checkUnlocked();
+					boolean freeUnlock = checkUnlocked();
+					hasKey = freeUnlock || Notes.remove(new CrystalKey(Dungeon.depth));
 					if (hasKey) {
 						Level.set(doorCell, Terrain.EMPTY);
 						Sample.INSTANCE.play(Assets.Sounds.TELEPORT);
-						CellEmitter.get( doorCell ).start( Speck.factory( Speck.DISCOVER ), 0.025f, 20 );
+						CellEmitter.get(doorCell).start(Speck.factory(Speck.DISCOVER), 0.025f, 20);
 					}
-					if(checkUnlocked()) Buff.detach(this,BlessUnlock.class);
+					if (freeUnlock) {Buff.detach(this, BlessUnlock.class);}
 				} else if (door == Terrain.GOLDEN_DOOR) {
-					hasKey = removeKeyAndShare(new GoldenKey(Dungeon.depth));
-					if (!hasKey) hasKey = checkUnlocked();
+					hasKey = Notes.remove(new GoldenKey(Dungeon.depth));
 					if (hasKey) {
 						Level.set(doorCell, Terrain.EMPTY);
 						Sample.INSTANCE.play(Assets.Sounds.TELEPORT);
-						CellEmitter.get( doorCell ).start( Speck.factory( Speck.DISCOVER ), 0.025f, 20 );
+						CellEmitter.get(doorCell).start(Speck.factory(Speck.DISCOVER), 0.025f, 20);
 					}
-					if(checkUnlocked()) Buff.detach(this,BlessUnlock.class);
 				} else {
-					hasKey = removeKeyAndShare(new SkeletonKey(Dungeon.depth));
-					if (hasKey) Level.set(doorCell, Terrain.UNLOCKED_EXIT);
+					hasKey = Notes.remove(new SkeletonKey(Dungeon.depth));
+					if (hasKey) {Level.set(doorCell, Terrain.UNLOCKED_EXIT);}
 				}
 
 				if (hasKey) {
@@ -4849,13 +4747,13 @@ public class Hero extends Char {
 					if (heap.type == Type.SKELETON || heap.type == Type.REMAINS) {
 						Sample.INSTANCE.play( Assets.Sounds.BONES );
 					} else if (heap.type == Type.LOCKED_CHEST){
-						hasKey = removeKeyAndShare(new GoldenKey(Dungeon.depth));
+						hasKey = Notes.remove(new GoldenKey(Dungeon.depth));
 					} else if (heap.type == Type.CRYSTAL_CHEST){
-						hasKey = removeKeyAndShare(new CrystalKey(Dungeon.depth));
+						hasKey = Notes.remove(new CrystalKey(Dungeon.depth));
 					} else if (heap.type == Type.BLACK){
-						hasKey = removeKeyAndShare(new BlackKey(Dungeon.depth));
+						hasKey = Notes.remove(new BlackKey(Dungeon.depth));
 					} else if(heap.type == Type.GREEN_CHSET){
-						hasKey = removeKeyAndShare(new GreenKey(Dungeon.depth));
+						hasKey = Notes.remove(new GreenKey(Dungeon.depth));
 					}
 				}
 

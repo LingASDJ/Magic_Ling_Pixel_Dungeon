@@ -50,8 +50,6 @@ public class NecroAcolyte extends Mob {
         HP = HT = 55;
         defenseSkill = 18;
         properties.add(Property.TUMULUS);
-        properties.add(Property.NECRO);
-        properties.add(Property.UNDEAD);
         HUNTING = new Hunting();
     }
 
@@ -202,6 +200,9 @@ public class NecroAcolyte extends Mob {
     
     public static class WispDead extends Wisp {
         {
+            //鬼火初始为清醒状态
+            state = WANDERING;
+
             spriteClass = WispDeadSprite.class;
             immunities.add(HalomethaneBurning.class);
 

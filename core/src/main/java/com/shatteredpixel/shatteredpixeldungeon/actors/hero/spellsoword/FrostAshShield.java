@@ -37,6 +37,6 @@ public class FrostAshShield extends ShieldBuff {
 
     @Override
     public String desc() {
-        return Messages.get(this, "desc", shielding());
+        return Messages.get(this, "desc", shielding(), SwordMoves.FROST_ASH_SHIELD_DECAY);
     }
 }

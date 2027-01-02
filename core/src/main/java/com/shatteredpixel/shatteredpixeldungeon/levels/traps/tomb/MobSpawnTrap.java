@@ -2,10 +2,12 @@ package com.shatteredpixel.shatteredpixeldungeon.levels.traps.tomb;
 
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
+import com.shatteredpixel.shatteredpixeldungeon.Statistics;
 import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ChampionEnemy;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.MobSpawner;
+import com.shatteredpixel.shatteredpixeldungeon.levels.rooms.tomb.DeadTowerRoom;
 import com.shatteredpixel.shatteredpixeldungeon.levels.traps.Trap;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.scenes.GameScene;
@@ -27,9 +29,18 @@ public class MobSpawnTrap extends Trap {
     @Override
     public void activate() {
 
+        // 与塌方陷阱一样不在 Boss 层生效；
+        if (Dungeon.bossLevel()
+                || (Statistics.bossRushMode && Dungeon.RushBossLevel())) {
+            GLog.w(Messages.get(this, "res_none"));
+            return;
+        }
+
         // 先清空本层敌人，再召唤新的一批（静默移除，不发经验/掉落/统计）
+        // 不处理死亡晶塔、大小Boss、剧情怪物
         for (Mob mob : Dungeon.level.mobs.toArray(new Mob[0])) {
-            if (mob.alignment == Char.Alignment.ENEMY) {
+            if (mob.alignment == Char.Alignment.ENEMY
+                    && !isProtectedFromSpawnTrap(mob)) {
                 mob.mpRemoveMirror();
             }
         }
@@ -41,7 +52,9 @@ public class MobSpawnTrap extends Trap {
         for (Class<? extends Mob> mobClass : mobPool) {
 
             Mob mob = Reflection.newInstance(mobClass);
-            if (mob == null) continue;
+            if (mob == null || isProtectedFromSpawnTrap(mob)) {
+                continue;
+            }
 
             if(Random.Int(16)<8){
                 ChampionEnemy.rollForChampion(mob);
@@ -68,5 +81,12 @@ public class MobSpawnTrap extends Trap {
             GameScene.flash(0x80FFFFFF);
             Sample.INSTANCE.play(Assets.Sounds.DEATH);
         }
+    }
+
+    private static boolean isProtectedFromSpawnTrap(Mob mob) {
+        return mob instanceof DeadTowerRoom.DeadTower
+                || mob.properties().contains(Char.Property.BOSS)
+                || mob.properties().contains(Char.Property.MINIBOSS)
+                || mob.properties().contains(Char.Property.STORY);
     }
 }

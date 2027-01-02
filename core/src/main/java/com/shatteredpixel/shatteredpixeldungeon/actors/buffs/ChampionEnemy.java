@@ -407,10 +407,6 @@ public abstract class ChampionEnemy extends Buff {
 		}
 
 		public void detach() {
-			if (target instanceof Mob && ((Mob) target).mpMirror) {
-				super.detach();
-				return;
-			}
 			new Bomb().explodeMobs(target.pos);
 			super.detach();
 		}
@@ -466,10 +462,7 @@ public abstract class ChampionEnemy extends Buff {
 
 		@Override
 		public void detach() {
-			if (target instanceof Mob && ((Mob) target).mpMirror) {
-				super.detach();
-				return;
-			}
+
 			if (Random.Float() <= resurrectChance) {
 				AlarmTrap xxx = new AlarmTrap();
 				xxx.pos = target.pos;
@@ -519,15 +512,15 @@ public abstract class ChampionEnemy extends Buff {
 		}
 		@Override
 		public void detach() {
-			if (target instanceof Mob && ((Mob) target).mpMirror) {
-				super.detach();
-				return;
-			}
 			//don't trigger when killed by being knocked into a pit
-			if (target.flying || !Dungeon.level.pit[target.pos]) {
+			if (Dungeon.level.insideMap(target.pos)
+					&& (target.flying || !Dungeon.level.pit[target.pos])) {
 				for (int i : PathFinder.NEIGHBOURS9) {
-					if (!Dungeon.level.solid[target.pos + i] && !Dungeon.level.water[target.pos + i]) {
-						GameScene.add(Blob.seed(target.pos + i, 2, Fire.class));
+					int cell = target.pos + i;
+					if (Dungeon.level.insideMap(cell)
+							&& !Dungeon.level.solid[cell]
+							&& !Dungeon.level.water[cell]) {
+						GameScene.add(Blob.seed(cell, 2, Fire.class));
 					}
 				}
 			}
@@ -560,13 +553,13 @@ public abstract class ChampionEnemy extends Buff {
 
 		@Override
 		public void detach() {
-			if (target instanceof Mob && ((Mob) target).mpMirror) {
-				super.detach();
-				return;
-			}
-			for (int i : PathFinder.NEIGHBOURS9){
-				if (!Dungeon.level.solid[target.pos+i]){
-					GameScene.add(Blob.seed(target.pos+i, 2, HalomethaneFire.class));
+			if (Dungeon.level.insideMap(target.pos)) {
+				for (int i : PathFinder.NEIGHBOURS9){
+					int cell = target.pos + i;
+					if (Dungeon.level.insideMap(cell)
+							&& !Dungeon.level.solid[cell]){
+						GameScene.add(Blob.seed(cell, 2, HalomethaneFire.class));
+					}
 				}
 			}
 			super.detach();
@@ -699,10 +692,6 @@ public abstract class ChampionEnemy extends Buff {
 
 		@Override
 		public void detach() {
-			if (target instanceof Mob && ((Mob) target).mpMirror) {
-				super.detach();
-				return;
-			}
 			int target = hero.pos;
 			switch (depth){
 				case 1: case 2: case 3: case 4: case 5:

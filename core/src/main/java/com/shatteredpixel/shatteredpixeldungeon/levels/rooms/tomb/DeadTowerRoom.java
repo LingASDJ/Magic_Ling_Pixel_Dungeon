@@ -10,6 +10,7 @@ import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Barrier;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.ElementalBuff.BaseBuff.DeathBuff;
+import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Sleep;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.effects.Beam;
 import com.shatteredpixel.shatteredpixeldungeon.effects.ColorTargetedCell;
@@ -52,6 +53,10 @@ public class DeadTowerRoom extends CustomLuaRoom.FullLuaCustomRoom {
             properties.add(Property.TUMULUS);
             properties.add(Property.INORGANIC);
             properties.add(Property.NOKOCK);
+            properties.add(Property.MINIBOSS);
+
+            state = WANDERING;
+            immunities.add(Sleep.class);
         }
 
         // ==========配置常量==========

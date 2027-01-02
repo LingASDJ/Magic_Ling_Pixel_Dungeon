@@ -31,7 +31,6 @@ public class Wisp extends Mob {
 
         properties.add(Property.TUMULUS);
         properties.add(Property.NECRO);
-        properties.add(Property.UNDEAD);
         properties.add(Property.INORGANIC);
 
         loot = PotionOfLiquidFlame.class;

@@ -36,7 +36,6 @@ public class NecroCavalry extends Mob {
         maxLvl = 20;
         HUNTING = new Hunting();
         immunities.add(Roots.class);
-        properties.add(Property.NOKOCK);
         properties.add(Property.NECRO);
         properties.add(Property.UNDEAD);
     }

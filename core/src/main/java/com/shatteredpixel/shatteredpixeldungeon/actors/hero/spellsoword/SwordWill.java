@@ -2,18 +2,14 @@ package com.shatteredpixel.shatteredpixeldungeon.actors.hero.spellsoword;
 
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.actors.buffs.Buff;
-import com.shatteredpixel.shatteredpixeldungeon.actors.hero.HeroSubClass;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Talent;
 import com.shatteredpixel.shatteredpixeldungeon.messages.Messages;
 import com.shatteredpixel.shatteredpixeldungeon.ui.BuffIndicator;
 import com.watabou.utils.Bundle;
 
-import static com.watabou.utils.Random.NormalIntRange;
-
 /**
  * 剑意：奥法剑圣专属资源。
- * 不攻击时积累，攻击时全部消耗并提高本次近战基础伤害；也可用于施展剑招。
- * 每消耗3魔力或获得1魔力增加1点，此外每9回合额外积累1点。
+ * 只能用于施展剑招；每9回合自然积累1点。
  */
 public class SwordWill extends Buff {
 
@@ -34,30 +30,46 @@ public class SwordWill extends Buff {
     public int maxWill(){
         int max = BASE_MAX;
         if (Dungeon.hero != null) {
-            // 剑势连绵
-            int momentum = Dungeon.hero.pointsInTalent(Talent.SWORD_MOMENTUM);
-            if (momentum == 1) max += 2;
-            else if (momentum == 2) max += 6;
-            else if (momentum >= 3) max += 10;
+            // 剑意凌霄
+            int ascension = Dungeon.hero.pointsInTalent(Talent.SWORD_WILL_ASCENSION);
+            if (ascension == 1) max += 2;
+            else if (ascension == 2) max += 6;
+            else if (ascension >= 3) max += 10;
         }
         return max;
     }
 
-    /// 奥义期间剑意锁定为上限
+    /// 剑意凌霄：自然积累间隔由9回合降至8/7/6回合
+    public int gainInterval(){
+        int interval = TURN_GAIN;
+        if (Dungeon.hero != null) {
+            interval -= Math.min(3, Dungeon.hero.pointsInTalent(Talent.SWORD_WILL_ASCENSION));
+        }
+        return Math.max(1, interval);
+    }
+
+    /// 奥义期间剑意锁定为开启奥义时的数值
     public boolean isLocked(){
         return Dungeon.hero != null && Dungeon.hero.buff(ArcaneSwordSaintUltimate.class) != null;
     }
 
+    private int lockedWill(){
+        if (Dungeon.hero == null) return maxWill();
+        ArcaneSwordSaintUltimate ult = Dungeon.hero.buff(ArcaneSwordSaintUltimate.class);
+        if (ult == null || ult.lockedWill() < 0) return maxWill();
+        return Math.min(ult.lockedWill(), maxWill());
+    }
+
     public void addWill(float value){
-        if (value <= 0) return;
+        if (value <= 0 || isLocked()) return;
         will = Math.min(will + value, maxWill());
         BuffIndicator.refreshHero();
     }
 
-    /// 锁定期间不会清零，返回 0 表示本次没有消耗
+    /// 锁定期间不改变当前值，返回 0 表示本次没有消耗
     public float spendAll(){
         if (isLocked()) {
-            will = maxWill();
+            will = lockedWill();
             BuffIndicator.refreshHero();
             return 0;
         }
@@ -67,43 +79,16 @@ public class SwordWill extends Buff {
         return spent;
     }
 
-    /// 每1点剑意使下次近战攻击基础伤害提高1~2点
-    public int damageBonus(){
-        if (will <= 0) return 0;
-        int per = 1;
-        if (Dungeon.hero != null) {
-            // 剑意凌霄，上限额外加1/2/3
-            int ascension = Dungeon.hero.pointsInTalent(Talent.SWORD_WILL_ASCENSION);
-            per = 2+ascension;
-        }
-        return NormalIntRange((int)will, (int)(will * per));
-    }
-
-    /// 魔法消耗：每3点魔力获得1点剑意，唯一传入参数表示本次消耗掉的魔力值
-    public static void gainFromMagicSpent(float spent){
-        if (Dungeon.hero == null || Dungeon.hero.subClass != HeroSubClass.ARCANE_SWORD_SAINT) return;
-        if (spent <= 0) return;
-        Buff.affect(Dungeon.hero, SwordWill.class).addWill(spent/3f);
-    }
-
-    /// 获得魔力：每1点魔力获得1点剑意
-    public static void gainFromMagicGained(float gained){
-        if (Dungeon.hero == null || Dungeon.hero.subClass != HeroSubClass.ARCANE_SWORD_SAINT) return;
-        if (gained <= 0) return;
-        Buff.affect(Dungeon.hero, SwordWill.class).addWill(gained);
-    }
-
     @Override
     public boolean act() {
         if (!target.isAlive()) {
             detach();
             return true;
         }
-        // TODO 尚未理解
         if (isLocked()) {
-            will = maxWill();
+            will = lockedWill();
             BuffIndicator.refreshHero();
-            spend(TURN_GAIN);
+            spend(gainInterval());
             return true;
         }
         if (will < maxWill()) {
@@ -112,7 +97,7 @@ public class SwordWill extends Buff {
                 Dungeon.hero.sprite.showStatus(0xA0E8FF, "+1 剑意");
             }
         }
-        spend(TURN_GAIN);
+        spend(gainInterval());
         return true;
     }
 
@@ -126,7 +111,7 @@ public class SwordWill extends Buff {
 
     @Override
     public String desc() {
-        return Messages.get(this, "desc", will, maxWill());
+        return Messages.get(this, "desc", will, maxWill(), gainInterval());
     }
 
     private static final String WILL = "will";
