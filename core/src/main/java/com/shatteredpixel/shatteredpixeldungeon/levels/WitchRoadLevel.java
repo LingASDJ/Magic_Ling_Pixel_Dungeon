@@ -5,7 +5,9 @@ import static com.shatteredpixel.shatteredpixeldungeon.Dungeon.depth;
 import com.shatteredpixel.shatteredpixeldungeon.Assets;
 import com.shatteredpixel.shatteredpixeldungeon.Dungeon;
 import com.shatteredpixel.shatteredpixeldungeon.Statistics;
+import com.shatteredpixel.shatteredpixeldungeon.actors.Char;
 import com.shatteredpixel.shatteredpixeldungeon.actors.hero.Hero;
+import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.Mob;
 import com.shatteredpixel.shatteredpixeldungeon.actors.mobs.bosses.tumulus.LichKing;
 import com.shatteredpixel.shatteredpixeldungeon.items.artifacts.TimekeepersHourglass;
 import com.shatteredpixel.shatteredpixeldungeon.levels.features.LevelTransition;
@@ -98,6 +100,30 @@ public class WitchRoadLevel extends Level {
 
     private static final int EXIT = 19;
     private static final int ENTRANCE = 461;
+
+    @Override
+    public void occupyCell(Char ch) {
+        super.occupyCell(ch);
+
+        if (Dungeon.hero == null || ch != Dungeon.hero || locked) {
+            return;
+        }
+        // 楼梯口周围5×5范围为安全区，超过后立即进入背水一战
+        if (entrance() >= 0
+                && distance(ch.pos, entrance()) >= 3
+                && hasLivingLich()) {
+            seal();
+        }
+    }
+
+    private boolean hasLivingLich() {
+        for (Mob mob : mobs.toArray(new Mob[0])) {
+            if (mob instanceof LichKing && mob.isAlive()) {
+                return true;
+            }
+        }
+        return false;
+    }
 
     @Override
     protected boolean build() {
@@ -198,6 +224,8 @@ public class WitchRoadLevel extends Level {
 
     @Override
     public boolean activateTransition(Hero hero, LevelTransition transition) {
+        // 优先走父类锁层判定，避免此处的20层特殊分支绕过背水一战
+        if (locked) {return super.activateTransition(hero, transition);}
         if(Dungeon.depth == 20 && Statistics.Tomb_Reach && transition.type == LevelTransition.Type.REGULAR_ENTRANCE){
             TimekeepersHourglass.timeFreeze timeFreeze = Dungeon.hero.buff(TimekeepersHourglass.timeFreeze.class);
             if (timeFreeze != null) timeFreeze.disarmPresses();

@@ -265,69 +265,75 @@ public class Preparation extends Buff implements ActionIndicator.Action {
 	public void doAction() {
 		GameScene.selectCell(attack);
 	}
-	
+
 	private CellSelector.Listener attack = new CellSelector.Listener() {
-		
+
 		@Override
 		public void onSelect(Integer cell) {
 			if (cell == null) return;
+
+			Preparation prep = Dungeon.hero != null ? Dungeon.hero.buff(Preparation.class) : null;
+			if (prep == null || Dungeon.hero.invisible <= 0) {
+				return;
+			}
+
 			final Char enemy = Actor.findChar( cell );
 			if (enemy == null || Dungeon.hero.isCharmedBy(enemy) || enemy instanceof NPC || !Dungeon.level.heroFOV[cell] || enemy == Dungeon.hero){
 				GLog.w(Messages.get(Preparation.class, "no_target"));
-			} else {
+				return;
+			}
 
-				//just attack them then!
-				if (Dungeon.hero.canAttack(enemy)){
-					Dungeon.hero.curAction = new HeroAction.Attack( enemy );
-					Dungeon.hero.next();
-					return;
-				}
-				
-				AttackLevel lvl = AttackLevel.getLvl(turnsInvis);
-
-				PathFinder.buildDistanceMap(Dungeon.hero.pos,BArray.or(Dungeon.level.passable, Dungeon.level.avoid, null), lvl.blinkDistance());
-				int dest = -1;
-				for (int i : PathFinder.NEIGHBOURS8){
-					//cannot blink into a cell that's occupied or impassable, only over them
-					if (Actor.findChar(cell+i) != null)     continue;
-					if (!Dungeon.level.passable[cell+i] && !(target.flying && Dungeon.level.avoid[cell+i])) {
-						continue;
-					}
-
-					if (dest == -1 || PathFinder.distance[dest] > PathFinder.distance[cell+i]){
-						dest = cell+i;
-					//if two cells have the same pathfinder distance, prioritize the one with the closest true distance to the hero
-					} else if (PathFinder.distance[dest] == PathFinder.distance[cell+i]){
-						if (Dungeon.level.trueDistance(Dungeon.hero.pos, dest) > Dungeon.level.trueDistance(Dungeon.hero.pos, cell+i)){
-							dest = cell+i;
-						}
-					}
-
-				}
-
-				if (dest == -1 || PathFinder.distance[dest] == Integer.MAX_VALUE || Dungeon.hero.rooted){
-					GLog.w(Messages.get(Preparation.class, "out_of_reach"));
-					if (Dungeon.hero.rooted) PixelScene.shake( 1, 1f );
-					return;
-				}
-				
-				Dungeon.hero.pos = dest;
-				Dungeon.level.occupyCell(Dungeon.hero);
-				//prevents the hero from being interrupted by seeing new enemies
-				Dungeon.observe();
-				GameScene.updateFog();
-				Dungeon.hero.checkVisibleMobs();
-				
-				Dungeon.hero.sprite.place( Dungeon.hero.pos );
-				Dungeon.hero.sprite.turnTo( Dungeon.hero.pos, cell);
-				CellEmitter.get( Dungeon.hero.pos ).burst( Speck.factory( Speck.WOOL ), 6 );
-				Sample.INSTANCE.play( Assets.Sounds.PUFF );
-
+			//just attack them then!
+			if (Dungeon.hero.canAttack(enemy)){
 				Dungeon.hero.curAction = new HeroAction.Attack( enemy );
 				Dungeon.hero.next();
+				return;
 			}
+
+			AttackLevel lvl = AttackLevel.getLvl(prep.turnsInvis);
+
+			PathFinder.buildDistanceMap(Dungeon.hero.pos, BArray.or(Dungeon.level.passable, Dungeon.level.avoid, null), lvl.blinkDistance());
+			int dest = -1;
+			for (int i : PathFinder.NEIGHBOURS8){
+				//cannot blink into a cell that's occupied or impassable, only over them
+				if (Actor.findChar(cell+i) != null)     continue;
+				if (!Dungeon.level.passable[cell+i] && !(Dungeon.hero.flying && Dungeon.level.avoid[cell+i])) {
+					continue;
+				}
+
+				if (dest == -1 || PathFinder.distance[dest] > PathFinder.distance[cell+i]){
+					dest = cell+i;
+					//if two cells have the same pathfinder distance, prioritize the one with the closest true distance to the hero
+				} else if (PathFinder.distance[dest] == PathFinder.distance[cell+i]){
+					if (Dungeon.level.trueDistance(Dungeon.hero.pos, dest) > Dungeon.level.trueDistance(Dungeon.hero.pos, cell+i)){
+						dest = cell+i;
+					}
+				}
+
+			}
+
+			if (dest == -1 || PathFinder.distance[dest] == Integer.MAX_VALUE || Dungeon.hero.rooted){
+				GLog.w(Messages.get(Preparation.class, "out_of_reach"));
+				if (Dungeon.hero.rooted) PixelScene.shake( 1, 1f );
+				return;
+			}
+
+			Dungeon.hero.pos = dest;
+			Dungeon.level.occupyCell(Dungeon.hero);
+			//prevents the hero from being interrupted by seeing new enemies
+			Dungeon.observe();
+			GameScene.updateFog();
+			Dungeon.hero.checkVisibleMobs();
+
+			Dungeon.hero.sprite.place( Dungeon.hero.pos );
+			Dungeon.hero.sprite.turnTo( Dungeon.hero.pos, cell);
+			CellEmitter.get( Dungeon.hero.pos ).burst( Speck.factory( Speck.WOOL ), 6 );
+			Sample.INSTANCE.play( Assets.Sounds.PUFF );
+
+			Dungeon.hero.curAction = new HeroAction.Attack( enemy );
+			Dungeon.hero.next();
 		}
-		
+
 		@Override
 		public String prompt() {
 			return Messages.get(Preparation.class, "prompt", AttackLevel.getLvl(turnsInvis).blinkDistance());

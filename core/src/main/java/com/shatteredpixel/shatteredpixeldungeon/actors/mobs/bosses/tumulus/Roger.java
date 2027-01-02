@@ -110,6 +110,9 @@ public class Roger extends Boss {
 
     {
         initProperty();
+        properties.add(Property.UNDEAD);
+        properties.add(Property.NECRO);
+        properties.add(Property.INORGANIC);
         // 每个未拆除的死亡晶塔提供 100 最大生命值
         int towerCount = Math.max(0, Statistics.spawnersTombTownAlive);
         initBaseStatus(15, 30, 30, 15, 400 + 100 * towerCount, 0, 10);
@@ -144,11 +147,18 @@ public class Roger extends Boss {
     @Override
     public void die(Object cause) {
         super.die(cause);
-        //记录罗杰已被击败，避免关卡在移动/读档时再次生成
+        // 多人模式可能拦截本次死亡
+        if (isAlive()) {
+            return;
+        }
+        // 记录罗杰已被击败，避免关卡在移动/读档时再次生成
         if (Dungeon.level instanceof RogerBossLevel) {
             ((RogerBossLevel) Dungeon.level).onRogerDefeated();
         }
-        Dungeon.level.unseal();
+
+        if (Dungeon.level != null) {
+            Dungeon.level.unseal();
+        }
     }
 
     private int StopAG = 0;

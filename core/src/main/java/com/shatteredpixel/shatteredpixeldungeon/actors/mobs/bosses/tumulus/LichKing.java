@@ -94,6 +94,9 @@ public class LichKing extends Boss {
 
     {
         initProperty();
+        properties.add(Property.UNDEAD);
+        properties.add(Property.NECRO);
+        properties.add(Property.INORGANIC);
         initBaseStatus(ATTACK_MIN, ATTACK_MAX, ACCURACY, EVASION, HEALTH, ARMOR_MIN, ARMOR_MAX);
         initStatus(0);
         spriteClass = LichKingSprite.class;
@@ -389,8 +392,9 @@ public class LichKing extends Boss {
     private final int particles = 2 + (int) Random.Float(2f);
 
     /**
-     * 召唤全部种类的死灵生物各 1 个：共有 9 种带 {@link Char.Property#NECRO} 的单位。
-     * 召唤位置以巫妖为中心，从内向外逐环选取，让死灵围在巫妖身边。
+     * 召唤全部 8 种带 {@link Char.Property#NECRO} 的古墓单位各 1 个：
+     * 死灵斥候、死灵射手、死灵卫兵、死灵骑兵、死灵先锋、
+     * 死灵术士、鬼火、怨念集合体。
      */
     private void summonNecroMobs() {
         List<Mob> mobs = new ArrayList<>();
@@ -402,7 +406,6 @@ public class LichKing extends Boss {
         mobs.add(new NecroScout());
         mobs.add(new NecroWarlock());
         mobs.add(new Wisp());
-        mobs.add(new NecroAcolyte());
 
         //先确定所有召唤点（围绕巫妖），再随机分配死灵种类
         List<Integer> cells = findSummonCellsAround(mobs.size());
@@ -421,9 +424,7 @@ public class LichKing extends Boss {
             mob.pos = cell;
             GameScene.add(mob);
             Dungeon.level.occupyCell(mob);
-            if (mob.sprite != null) {
-                mob.sprite.emitter().startDelayed(
-                        Speck.factory(Speck.BLUE_LIGHT), 0.02f, particles, 0.05f);
+            if (mob.sprite != null) {mob.sprite.emitter().startDelayed(Speck.factory(Speck.BLUE_LIGHT), 0.02f, particles, 0.05f);
             }
         }
     }

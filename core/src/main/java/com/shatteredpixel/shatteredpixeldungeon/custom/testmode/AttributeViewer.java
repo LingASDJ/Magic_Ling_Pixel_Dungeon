@@ -326,6 +326,8 @@ public class AttributeViewer extends TestItem{
                 return "undead";
             case DEMONIC:
                 return "demonic";
+            case ORGANIC:
+                return "organic";
             case INORGANIC:
                 return "inorganic";
             case FIERY:

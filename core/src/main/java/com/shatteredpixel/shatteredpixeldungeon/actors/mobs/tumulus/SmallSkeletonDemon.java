@@ -16,6 +16,7 @@ public class SmallSkeletonDemon extends Mob {
         defenseSkill = 15;
         properties.add(Property.TUMULUS);
         properties.add(Property.UNDEAD);
+        properties.add(Property.INORGANIC);
         EXP = 0;
         maxLvl = -1;
     }

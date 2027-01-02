@@ -112,10 +112,8 @@ public class WndSwordMoves extends Window {
 
     private static String moveName(Hero hero, int idx) {
         String name = Messages.get(SwordMoves.class, "name_" + idx);
-        if (idx == SwordMoves.ULTIMATE) {
-            return name + Messages.get(SwordMoves.class, "cost_need_full_will");
-        }
-        if (idx == SwordMoves.FROST_ASH
+        if (idx == SwordMoves.ULTIMATE
+                || idx == SwordMoves.FROST_ASH
                 || (idx == SwordMoves.MIO && SwordMoves.isUltimate(hero))) {
             return name + Messages.get(SwordMoves.class, "cost_no_mana");
         }
@@ -132,7 +130,7 @@ public class WndSwordMoves extends Window {
         if (idx == SwordMoves.ULTIMATE) {
             return cd <= 0
                     && will != null
-                    && will.getWill() >= will.maxWill()
+                    && will.getWill() >= 1f
                     && hero.buff(ArcaneSwordSaintUltimate.class) == null;
         }
 

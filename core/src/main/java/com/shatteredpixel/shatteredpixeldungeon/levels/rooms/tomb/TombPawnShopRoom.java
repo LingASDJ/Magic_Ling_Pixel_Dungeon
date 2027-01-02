@@ -149,6 +149,21 @@ public class TombPawnShopRoom extends CustomLuaRoom.FullLuaCustomRoom {
         }
     }
 
+    @Override
+    public boolean canPlaceCharacter(Point p, Level l) {
+        if (!super.canPlaceCharacter(p, l)) {
+            return false;
+        }
+
+        boolean nearLeft = p.x <= left + 4;
+        boolean nearRight = p.x >= right - 4;
+        boolean nearTop = p.y <= top + 4;
+        boolean nearBottom = p.y >= bottom - 4;
+
+        // 四角由书架围出的封闭区域不能成为随机/传送落点
+        return !((nearLeft || nearRight) && (nearTop || nearBottom));
+    }
+
     private void replaceWallWithBookshelf(Level level, int x, int y) {
         //保留房间外圈边界墙
         if (x <= left || x >= right || y <= top || y >= bottom) {
